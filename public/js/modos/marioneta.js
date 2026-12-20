@@ -656,18 +656,18 @@ export function estadoBotones(vista) {
   const agarre = (i, nombre) => ({ texto: (q.ag[i] ? 'SOLTAR' : 'AGARRAR') + nombre, resaltado: !!q.ag[i] });
   const tipo = tipoGrupo(yo.grupo);
   if (tipo === 'todo') {
-    b.a = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
-    b.b = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
+    b.b = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
+    b.a = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
     b.c = { texto: q.ag[0] || q.ag[1] ? 'SOLTAR' : 'AGARRAR' };
     b.d = { texto: 'SALTAR', apagado: cai };
   } else if (tipo === 'brazos') {
-    b.a = agarre(0, ' IZQ.'); b.b = agarre(1, ' DER.');
+    b.b = agarre(0, ' IZQ.'); b.a = agarre(1, ' DER.');
   } else if (tipo === 'brazo') {
     const i = l[0] === 'bi' ? 0 : 1;
     b.a = agarre(i, '');
   } else if (tipo === 'piernas') {
-    b.a = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
-    b.b = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
+    b.b = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
+    b.a = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
     b.c = { texto: 'SALTAR', apagado: cai };
   } else {
     const lado = l[0] === 'pi' ? 'I' : 'D';
