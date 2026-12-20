@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- Sin zoom: el juego ocupa la pantalla y no se puede pellizcar -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1b2f">
+  <!-- Para "Añadir a pantalla de inicio" (sobre todo en iPhone) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="data:,">
+  <title>Fiesta de Cuerpos</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ============ PANTALLA 1: INICIO ============ -->
+  <div id="pantalla-inicio" class="pantalla activa">
+    <div class="inicio-caja">
+      <canvas id="inicio-logo" width="320" height="200"></canvas>
+      <h1 class="titulo">Fiesta de Cuerpos</h1>
+      <input id="i-nombre" class="campo" maxlength="12" placeholder="Tu nombre" autocomplete="off">
+      <button id="i-crear" class="btn grande">Crear sala</button>
+      <div class="fila-unirse">
+        <input id="i-codigo" class="campo codigo" maxlength="4" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters">
+        <button id="i-unirse" class="btn">Unirse</button>
+      </div>
+      <p id="i-error" class="error"></p>
+    </div>
+  </div>
+
+  <!-- ============ PANTALLA 2: VESTÍBULO ============ -->
+  <div id="pantalla-vestibulo" class="pantalla">
+    <header class="vest-cabecera">
+      <div class="codigo-sala">Sala <b id="v-codigo">----</b></div>
+      <button id="v-invitar" class="btn peq">Invitar</button>
+      <button id="v-musica" class="btn peq gris">♪ Música</button>
+      <button id="v-completa" class="btn peq gris">Pantalla completa</button>
+      <button id="v-salir" class="btn peq gris">Salir</button>
+    </header>
+    <div class="vest-cuerpo">
+      <section class="tarjeta">
+        <h2>Tu personaje <small>(¡tócalo!)</small></h2>
+        <canvas id="v-preview" class="preview"></canvas>
+        <div id="v-accesorios"></div>
+      </section>
+      <section class="tarjeta">
+        <h2>Jugadores <span id="v-num"></span></h2>
+        <p id="v-ayuda-equipos" class="ayuda"></p>
+        <div id="v-equipos" class="equipos"></div>
+        <button id="v-aleatorio" class="btn peq">Equipos aleatorios</button>
+      </section>
+      <section class="tarjeta">
+        <h2>Juegos <small>(toca uno para ver de qué va)</small></h2>
+        <div id="v-modos"></div>
+      </section>
+      <section class="tarjeta">
+        <h2>🏆 Marcador de la noche <small id="v-noche-partidas"></small></h2>
+        <div id="v-noche"></div>
+      </section>
+      <section class="tarjeta">
+        <div id="v-detalle" class="detalle-modo"></div>
+        <h3>Ajustes del modo elegido</h3>
+        <div id="v-ajustes"></div>
+      </section>
+    </div>
+    <footer class="vest-pie">
+      <button id="v-empezar" class="btn grande">¡Empezar partida!</button>
+      <p id="v-espera" class="ayuda">Esperando a que el admin empiece…</p>
+    </footer>
+  </div>
+
+  <!-- ============ PANTALLA 3: PARTIDA ============ -->
+  <div id="pantalla-juego" class="pantalla">
+    <canvas id="lienzo"></canvas>
+    <div id="hud">
+      <div id="hud-codigo"></div>
+      <div id="hud-centro">
+        <div id="hud-marcador"></div>
+        <div id="hud-tiempo"></div>
+      </div>
+      <div id="hud-derecha">
+        <span id="hud-ping"></span>
+        <button id="h-musica" class="btn-hud" title="Música">♪</button>
+        <button id="h-pausa" class="btn-hud">II</button>
+        <button id="h-terminar" class="btn-hud">■</button>
+      </div>
+    </div>
+    <div id="controles"></div>
+
+    <div id="capa-penalti" class="oculto">
+      <p id="pen-texto">¿A dónde chutas?</p>
+      <div class="pen-botones">
+        <button class="btn" data-lado="izquierda">◀ IZQUIERDA</button>
+        <button class="btn" data-lado="centro">● CENTRO</button>
+        <button class="btn" data-lado="derecha">DERECHA ▶</button>
+      </div>
+    </div>
+
+    <div id="capa-pausa" class="capa oculto">
+      <h1>PAUSA</h1>
+      <div id="pausa-admin">
+        <button id="p-seguir" class="btn grande">Continuar</button>
+        <button id="p-terminar" class="btn gris">Terminar partida</button>
+      </div>
+      <p id="pausa-espera" class="ayuda">El admin ha pausado la partida</p>
+    </div>
+    <div id="capa-tocar" class="capa oculto">
+      <button id="btn-tocar" class="btn grande">¡Toca para jugar!</button>
+    </div>
+    <div id="capa-girar" class="capa">
+      <div class="movil-girando"></div>
+      <p>Gira el móvil para jugar<br><small>(o toca aquí)</small></p>
+    </div>
+  </div>
+
+  <!-- ============ PANTALLA 4: RESULTADOS ============ -->
+  <div id="pantalla-resultados" class="pantalla">
+    <h1 class="titulo">¡Fin de la partida!</h1>
+    <p id="r-titulo"></p>
+    <canvas id="r-podio" class="podio oculto"></canvas>
+    <div id="r-premios" class="premios"></div>
+    <p id="r-record" class="ayuda"></p>
+    <div id="r-noche" class="campeonato oculto"></div>
+    <div id="r-nave" class="campeonato oculto"></div>
+    <div id="r-campeonato" class="campeonato oculto"></div>
+    <div class="r-botones">
+      <button id="r-siguiente" class="btn grande oculto">Siguiente partido</button>
+      <button id="r-volver" class="btn grande">Volver al vestíbulo</button>
+    </div>
+    <p id="r-espera" class="ayuda">Esperando al admin…</p>
+  </div>
+
+  <!-- ============ CAMPEÓN DE LA NOCHE (encima de todo) ============ -->
+  <div id="capa-campeon" class="oculto">
+    <h1 class="titulo">🏆 Campeón de la noche 🏆</h1>
+    <p id="cn-nombre"></p>
+    <canvas id="cn-podio" class="podio"></canvas>
+    <div id="cn-tabla" class="campeonato"></div>
+    <div class="r-botones">
+      <button id="cn-seguir" class="btn">Seguir jugando (sin borrar puntos)</button>
+      <button id="cn-nueva" class="btn gris">Nueva noche (puntos a cero)</button>
+    </div>
+    <p id="cn-espera" class="ayuda">El admin decide si seguís jugando…</p>
+  </div>
+
+  <!-- Avisos -->
+  <div id="aviso-conexion" class="oculto">Reconectando…</div>
+  <div id="toast" class="oculto"></div>
+
+  <!-- Socket.IO lo sirve el propio servidor en esta ruta -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

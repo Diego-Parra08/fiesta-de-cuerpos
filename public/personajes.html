@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- Página de ayuda: muestra todas las expresiones, accesorios y futbolistas. Ábrela en /personajes.html -->
+<html><head><meta charset="utf-8"><title>Hoja de personajes</title></head><body style="margin:0;background:#2f2f5a"><canvas id="c" width="1500" height="840"></canvas>
+<script type="module">
+import { AnimPersonaje, dibujarPersonaje } from './js/personaje.js';
+const ctx=document.getElementById('c').getContext('2d');
+const ex=['feliz','susto','esfuerzo','mareo','celebra'];
+const som=['copa','gorra','corona','fiesta','peluca','ninguno'];
+const car=['bigote','gafas','nariz','ninguno','bigote','nariz'];
+const cols=['#ff5a5f','#3ec1ff','#ffd23f','#7ae582','#b388ff','#ff9f1c'];
+const tipos=['rayo','muro','iman','canon','fantasma','hielo'];
+function pinta(x,y,datos,anim,txt){ ctx.save(); ctx.translate(x,y); dibujarPersonaje(ctx,{...datos,anim}); ctx.restore(); ctx.fillStyle='#fff'; ctx.font='20px sans-serif'; ctx.fillText(txt,x-50,y+25); }
+for(let i=0;i<6;i++){
+  for(let r=0;r<2;r++){
+    const a=new AnimPersonaje(); const e= r===0? ex[i%5] : (i===5?'feliz':ex[(i+2)%5]);
+    const z = (r===1 && i===5)? 40:0;
+    for(let k=0;k<50;k++) a.actualizar(0.02,{expr:e, z});
+    a.parpadeo=0;
+    pinta(130+i*240, 230+r*280, {color:cols[i],sombrero:som[i],cara:car[(i+r)%6],expr:e,z,escala:1.2, anillo: r? '#4cc9f0':null}, a, e);
+  }
+  const a=new AnimPersonaje(); for(let k=0;k<50;k++) a.actualizar(0.02,{expr:'feliz'}); a.parpadeo=0;
+  pinta(130+i*240, 800, {color:cols[i],tipo:tipos[i],camiseta: i%2?'#4cc9f0':'#ff4d6d',expr:'feliz',escala:1.1,anillo:i%2?'#4cc9f0':'#ff4d6d'}, a, tipos[i]);
+}
+window.listo=true;
+</script></body></html>

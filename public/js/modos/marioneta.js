@@ -1,0 +1,682 @@
+// ============================================================
+//  modos/marioneta.js — LA MARIONETA en el móvil
+// ------------------------------------------------------------
+//  Vista de lado que sigue a la marioneta de TU equipo.
+//  Las de los otros equipos se ven como fantasmas.
+//  Cada extremidad se pinta del color del jugador que la lleva,
+//  y la tuya brilla. Así se sabe a quién gritarle.
+//  Como es una vista tan distinta, este modo dibuja la pantalla
+//  entera (dibujarEspecial) y tiene su propia interpolación.
+// ============================================================
+
+import { sonido, vibrar } from '../audio.js';
+import { estrella, dibujarAccesorios } from '../personaje.js';
+
+const LINEA = '#1b1b2f';
+const NOMBRE_PARTE = { bi: 'BRAZO IZQ.', bd: 'BRAZO DER.', pi: 'PIERNA IZQ.', pd: 'PIERNA DER.' };
+const AYUDA_PARTE = {
+  brazo: 'Joystick: mover la mano · AGARRAR: coger / soltar (llave, palanca, bandeja, peldaños)',
+  brazos: 'Joystick: mover las dos manos · un botón para agarrar con cada mano',
+  pierna: 'PASO cuando te toque (¡turnaos con la otra pierna!) · Joystick ↑: paso alto · ←: hacia atrás · SALTAR: a la vez que la otra pierna',
+  piernas: 'PASO IZQ. y PASO DER. alternando (¡si repites pierna, al suelo!) · Joystick ↑: paso alto',
+  todo: 'Vas solo: joystick = manos · A/B = pasos (alternando) · C = agarrar · D = saltar',
+};
+// segmentos de cada extremidad: [desde, codo/rodilla, mano/pie]
+const MIEMBROS = { bi: [1, 3, 4], bd: [1, 5, 6], pi: [2, 7, 8], pd: [2, 9, 10] };
+const FONDOS = {
+  patio: ['#7ec8ff', '#d8f1ff', '#7bc96f'],
+  cocina: ['#ffd6a5', '#fff1d6', '#e9c46a'],
+  castillo: ['#3a2d6b', '#a77cc9', '#5b4b8a'],
+};
+
+export function iniciar(vista) {
+  vista.mr = {
+    cam: null, particulas: [], anuncio: null, temblor: 0, partePrev: '', textos: [],
+    nubes: Array.from({ length: 14 }, (_, i) => ({ x: i * 430 + Math.random() * 200, y: 40 + Math.random() * 140, s: 0.6 + Math.random() * 0.8 })),
+    cartel: null, faseAnt: null,
+  };
+}
+
+// ============================================================
+//  Interpolación
+// ============================================================
+function interpolar(vista) {
+  const f = vista.fotos;
+  if (!f.length) return null;
+  const t = vista.tiempoDibujo();
+  let i = f.length - 1;
+  while (i > 0 && f[i - 1].t > t) i--;
+  const B = f[i], A = i > 0 ? f[i - 1] : B;
+  const al = A === B ? 1 : Math.max(0, Math.min(1, (t - A.t) / (B.t - A.t)));
+  const mezcla = (a, b) => (a && b && a.length === b.length ? b.map((v, k) => a[k] + (v - a[k]) * al) : b);
+  const eq = B.eq.map((e) => {
+    const a = A.eq.find((x) => x.id === e.id) || e;
+    return {
+      ...e, p: mezcla(a.p, e.p),
+      ll: e.ll.map((l, k) => (a.ll[k] ? [...mezcla(a.ll[k].slice(0, 2), l.slice(0, 2)), l[2]] : l)),
+      ca: e.ca.map((c, k) => (a.ca[k] ? [...mezcla(a.ca[k].slice(0, 2), c.slice(0, 2)), c[2]] : c)),
+      ba: e.ba.map((b, k) => (a.ba[k] ? [...mezcla(a.ba[k].slice(0, 8), b.slice(0, 8)), b[8], b[9]] : b)),
+    };
+  });
+  return { eq, foto: B, tj: A.tj + (B.tj - A.tj) * al };
+}
+
+function miEquipo(vista, e) {
+  for (const q of e.eq) for (const g of q.gr) if (g.ids.includes(vista.miId)) return { eq: q, grupo: g };
+  // espectador: sigue al que va primero
+  const lider = e.eq.reduce((m, q) => (!m || q.p[4] > m.p[4] ? q : m), null);
+  return { eq: lider, grupo: null };
+}
+
+const pt = (q, i) => ({ x: q.p[i * 2], y: q.p[i * 2 + 1] });
+
+// ============================================================
+//  Dibujo
+// ============================================================
+export function dibujarEspecial(ctx, vista, _estado, dt, W, H) {
+  const mr = vista.mr;
+  const e = interpolar(vista);
+  const C = vista.init.circuito;
+  ctx.fillStyle = '#1b1b2f'; ctx.fillRect(0, 0, W, H);
+  if (!e || !C) return true;
+  const { eq: yo, grupo } = miEquipo(vista, e);
+  vista.mrYo = { eq: yo ? yo.id : null, grupo };
+  if (!yo) return true;
+
+  // --- cámara: sigue a la cadera, mirando un poco hacia delante ---
+  const s = Math.min(H / 470, W / 760);   // la marioneta grande, que se vea bien en el móvil
+  const cad = pt(yo, 2);
+  const objX = cad.x + yo.fa * 140, objY = Math.min(cad.y - 40, C.sueloY - 120);
+  if (!mr.cam) mr.cam = { x: objX, y: objY };
+  mr.cam.x += (objX - mr.cam.x) * Math.min(1, dt * 4);
+  mr.cam.y += (objY - mr.cam.y) * Math.min(1, dt * 3);
+  const cx = mr.cam.x, cy = mr.cam.y;
+
+  dibujarCielo(ctx, C, cx, W, H, s);
+
+  ctx.save();
+  ctx.translate(W / 2, H * 0.55);
+  if (mr.temblor > 0) { ctx.translate((Math.random() - 0.5) * mr.temblor, (Math.random() - 0.5) * mr.temblor); mr.temblor = Math.max(0, mr.temblor - dt * 40); }
+  ctx.scale(s, s);
+  ctx.translate(-cx, -cy);
+  const visible = { x0: cx - W / 2 / s - 100, x1: cx + W / 2 / s + 100 };
+
+  dibujarDecorFondo(ctx, C, yo, visible);
+  dibujarTerreno(ctx, C, visible);
+  dibujarPlataformas(ctx, C, e.tj);
+  dibujarPuertas(ctx, C, yo);
+  dibujarObjetos(ctx, C, yo, e.tj);
+
+  // fantasmas de los otros equipos
+  for (const q of e.eq) {
+    if (q === yo) continue;
+    ctx.save(); ctx.globalAlpha = 0.3;
+    dibujarMarioneta(ctx, vista, q, null, false);
+    ctx.restore();
+    const cab = pt(q, 0);
+    ctx.fillStyle = vista.coloresEquipo.get(q.id) || '#fff'; ctx.globalAlpha = 0.7;
+    ctx.font = 'bold 18px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(nombreEquipo(vista, q.id), cab.x, cab.y - 40);
+    ctx.globalAlpha = 1;
+  }
+  dibujarMarioneta(ctx, vista, yo, grupo, true);
+
+  // partículas
+  mr.particulas = mr.particulas.filter((p) => (p.vida -= dt) > 0);
+  for (const p of mr.particulas) {
+    p.vy += (p.g ?? 900) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    ctx.globalAlpha = Math.min(1, p.vida * 2);
+    if (p.tipo === 'estrella') estrella(ctx, p.x, p.y, p.r, p.color);
+    else { ctx.fillStyle = p.color; ctx.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r); }
+  }
+  ctx.globalAlpha = 1;
+  // textos que saltan
+  mr.textos = mr.textos.filter((t) => (t.vida -= dt) > 0);
+  for (const t of mr.textos) {
+    t.y -= 40 * dt;
+    ctx.globalAlpha = Math.min(1, t.vida * 2);
+    ctx.font = `bold ${t.tam || 30}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center';
+    ctx.lineWidth = 7; ctx.strokeStyle = LINEA; ctx.strokeText(t.txt, t.x, t.y);
+    ctx.fillStyle = t.color; ctx.fillText(t.txt, t.x, t.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  dibujarPantallaInfo(ctx, vista, e, yo, grupo, W, H);
+  return true;
+}
+
+function nombreEquipo(vista, id) {
+  return { rojo: 'Rojos', azul: 'Azules', verde: 'Verdes' }[id] || id;
+}
+
+// ---------- cielo y fondo lejano (se mueve más despacio: parallax) ----------
+function dibujarCielo(ctx, C, cx, W, H, s) {
+  const fondo = FONDOS[C.id] || FONDOS[Object.keys(FONDOS).find((k) => C.nombre.toLowerCase().includes(k))] || FONDOS.patio;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, fondo[0]); g.addColorStop(1, fondo[1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // colinas lejanas
+  ctx.fillStyle = fondo[2]; ctx.globalAlpha = 0.45;
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W + 20; x += 20) {
+    const wx = x / s + cx * 0.3;
+    ctx.lineTo(x, H * 0.62 - Math.sin(wx / 260) * 40 * s - Math.sin(wx / 97) * 14 * s);
+  }
+  ctx.lineTo(W, H); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function dibujarDecorFondo(ctx, C, yo, v) {
+  // nubes / farolillos
+  for (const d of C.decor) {
+    if (d.tipo === 'salida') {
+      ctx.fillStyle = '#ffffff';
+      for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? '#1b1b2f' : '#ffffff'; ctx.fillRect(d.x - 4, C.sueloY - 16 * (k + 1), 8, 16); }
+      ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 22px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('SALIDA', d.x, C.sueloY - 150);
+    }
+    if (d.tipo === 'foso') {
+      ctx.fillStyle = '#1b1b2f'; ctx.fillRect(d.x, C.sueloY, d.w, 600);
+      ctx.fillStyle = '#ff4d6d';
+      for (let x = d.x + 10; x < d.x + d.w; x += 30) { ctx.beginPath(); ctx.moveTo(x, C.sueloY + 260); ctx.lineTo(x + 15, C.sueloY + 220); ctx.lineTo(x + 30, C.sueloY + 260); ctx.fill(); }
+    }
+    if (d.tipo === 'escalera') {
+      ctx.strokeStyle = '#8d5524'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(d.x - 12, d.y1); ctx.lineTo(d.x - 12, d.y2); ctx.moveTo(d.x + 12, d.y1); ctx.lineTo(d.x + 12, d.y2); ctx.stroke();
+    }
+    if (d.tipo === 'poste') {
+      ctx.fillStyle = '#8d5524'; ctx.fillRect(d.x - 5, d.y, 10, C.sueloY - d.y);
+    }
+    if (d.tipo === 'horca') {
+      ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 12; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(d.x - 90, C.sueloY); ctx.lineTo(d.x - 90, d.y - 10); ctx.lineTo(d.x + 10, d.y - 10); ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+  }
+  // meta
+  if (C.meta) {
+    const x = C.meta.x;
+    ctx.fillStyle = '#ffffff';
+    for (let k = 0; k < 12; k++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (k + j) % 2 ? '#1b1b2f' : '#ffffff'; ctx.fillRect(x - 10 + j * 10, C.sueloY - 16 * (k + 1), 10, 16); }
+    ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 30px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('META', x, C.sueloY - 210);
+  }
+  // ventanilla de entrega de la bandeja
+  for (const m of C.mesas) {
+    if (m.tipo !== 'entregar') continue;
+    ctx.fillStyle = '#6d4c41'; ctx.fillRect(m.x - 10, m.y - 100, 10, 100 + (C.sueloY - m.y)); ctx.fillRect(m.x + m.w, m.y - 100, 10, 100 + (C.sueloY - m.y));
+    ctx.fillRect(m.x - 10, m.y - 108, m.w + 20, 14);
+    ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fillRect(m.x, m.y - 80, m.w, 90);
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.strokeRect(m.x, m.y - 80, m.w, 90); ctx.setLineDash([]);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('¡AQUÍ EL VASO!', m.x + m.w / 2, m.y - 116);
+  }
+}
+
+// ---------- suelo, piedras, maderas, repisas ----------
+function dibujarTerreno(ctx, C, v) {
+  for (const r of C.suelo) {
+    if (r.x > v.x1 || r.x + r.w < v.x0) continue;
+    const h = Math.min(r.h, 700);
+    if (r.tipo === 'tierra') {
+      ctx.fillStyle = '#8d5524'; ctx.fillRect(r.x, r.y, r.w, h);
+      ctx.fillStyle = '#6d3f1a';
+      for (let x = r.x + 20; x < r.x + r.w - 10; x += 55) ctx.fillRect(x, r.y + 40 + ((x * 7) % 60), 10, 8);
+      ctx.fillStyle = '#7bc96f'; ctx.fillRect(r.x, r.y, r.w, 16);
+      ctx.fillStyle = '#5fa855'; for (let x = r.x; x < r.x + r.w; x += 14) { ctx.beginPath(); ctx.moveTo(x, r.y + 16); ctx.lineTo(x + 7, r.y + 24); ctx.lineTo(x + 14, r.y + 16); ctx.fill(); }
+    } else if (r.tipo === 'piedra') {
+      ctx.fillStyle = '#8a8fa3'; ctx.fillRect(r.x, r.y, r.w, h);
+      ctx.strokeStyle = '#6b7085'; ctx.lineWidth = 3;
+      for (let y = r.y, fila = 0; y < r.y + h; y += 30, fila++) {
+        ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke();
+        for (let x = r.x + (fila % 2) * 30; x < r.x + r.w; x += 60) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.min(y + 30, r.y + h)); ctx.stroke(); }
+      }
+      ctx.fillStyle = '#a5aabd'; ctx.fillRect(r.x, r.y, r.w, 8);
+    } else if (r.tipo === 'madera' || r.tipo === 'mesa') {
+      ctx.fillStyle = '#c68642'; ctx.fillRect(r.x, r.y, r.w, h);
+      ctx.strokeStyle = '#8d5524'; ctx.lineWidth = 3; ctx.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, h - 3);
+    } else if (r.tipo === 'repisa') {
+      ctx.fillStyle = '#c68642'; ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = '#8d5524'; ctx.lineWidth = 2; ctx.strokeRect(r.x, r.y, r.w, r.h);
+    }
+    ctx.strokeStyle = LINEA; ctx.lineWidth = 4;
+    if (r.tipo !== 'tierra') ctx.strokeRect(r.x, r.y, r.w, h);
+  }
+  // peldaños
+  ctx.strokeStyle = '#c68642'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  for (const p of C.peldanos) { ctx.beginPath(); ctx.moveTo(p.x - 14, p.y); ctx.lineTo(p.x + 14, p.y); ctx.stroke(); }
+  ctx.lineCap = 'butt';
+}
+
+function dibujarPlataformas(ctx, C, tj) {
+  for (const p of C.plataformas) {
+    const cx = p.cx + p.amp * Math.sin((2 * Math.PI * tj) / p.per + p.fase);
+    const x = cx - p.w / 2;
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(x, p.y, p.w, p.h);
+    ctx.fillStyle = LINEA;
+    for (let k = 0; k < p.w; k += 24) ctx.fillRect(x + k, p.y + p.h - 8, 12, 8);
+    ctx.strokeStyle = LINEA; ctx.lineWidth = 4; ctx.strokeRect(x, p.y, p.w, p.h);
+  }
+}
+
+function dibujarPuertas(ctx, C, yo) {
+  C.puertas.forEach((p, i) => {
+    const prog = yo.po[i] || 0;
+    if (prog >= 1) return;
+    const y = p.y - p.h * prog;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(p.x - 4, C.sueloY - 400, p.w + 8, 400); ctx.clip();
+    if (p.tipo === 'puerta') {
+      ctx.fillStyle = '#a0522d'; ctx.fillRect(p.x, y, p.w, p.h);
+      ctx.strokeStyle = '#6d3f1a'; ctx.lineWidth = 3;
+      for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(p.x, y + (p.h * k) / 4); ctx.lineTo(p.x + p.w, y + (p.h * k) / 4); ctx.stroke(); }
+      // cerradura
+      const cy = p.cerradura.y - p.h * prog;
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(p.x, cy, 14, 0, 7); ctx.fill();
+      ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(p.x, cy - 3, 4, 0, 7); ctx.fill(); ctx.fillRect(p.x - 2, cy, 4, 8);
+    } else if (p.tipo === 'reja') {
+      ctx.strokeStyle = '#555a6e'; ctx.lineWidth = 6;
+      for (let k = 0; k <= p.w; k += 12) { ctx.beginPath(); ctx.moveTo(p.x + k, y); ctx.lineTo(p.x + k, y + p.h); ctx.stroke(); }
+      ctx.fillStyle = '#555a6e'; ctx.fillRect(p.x - 4, y + p.h - 14, p.w + 8, 14);
+    } else {
+      // puerta de la meta: cuadros
+      for (let k = 0; k < p.h / 15; k++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (k + j) % 2 ? '#1b1b2f' : '#ffffff'; ctx.fillRect(p.x + j * 15, y + k * 15, 15, 15); }
+      ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+      if (prog === 0) ctx.fillText('¡Faltan misiones!', p.x + 15, C.sueloY - 180);
+    }
+    ctx.strokeStyle = LINEA; ctx.lineWidth = 4; ctx.strokeRect(p.x, y, p.w, p.h);
+    ctx.restore();
+  });
+}
+
+function dibujarObjetos(ctx, C, yo, tj) {
+  // palancas
+  C.palancas.forEach((pc, i) => {
+    const a = yo.pa[i] ?? -1.1;
+    ctx.fillStyle = '#555a6e'; ctx.fillRect(pc.x - 22, pc.y, 44, C.sueloY - pc.y);
+    ctx.strokeStyle = LINEA; ctx.lineWidth = 4; ctx.strokeRect(pc.x - 22, pc.y, 44, C.sueloY - pc.y);
+    const hx = pc.x + Math.sin(a) * pc.largo, hy = pc.y - Math.cos(a) * pc.largo;
+    ctx.strokeStyle = '#8a8fa3'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(pc.x, pc.y); ctx.lineTo(hx, hy); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = a >= 1 ? '#7ae582' : '#ff4d6d'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(hx, hy, 11, 0, 7); ctx.fill(); ctx.stroke();
+    // indicador
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+    if (a < 1) ctx.fillText('2 MANOS →', pc.x, pc.y + 30);
+  });
+  // campanas
+  C.campanas.forEach((cb, i) => {
+    const c = yo.ca[i];
+    if (!c) return;
+    ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cb.x, cb.y); ctx.lineTo(c[0], c[1]); ctx.stroke();
+    const ang = Math.atan2(c[0] - cb.x, c[1] - cb.y);
+    ctx.save(); ctx.translate(c[0], c[1]); ctx.rotate(-ang);
+    ctx.fillStyle = c[2] ? '#7ae582' : '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-10, -14); ctx.quadraticCurveTo(-12, 8, -22, 14); ctx.lineTo(22, 14); ctx.quadraticCurveTo(12, 8, 10, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(0, 17, 5, 0, 7); ctx.fill();
+    ctx.restore();
+  });
+  // llaves
+  C.llaves.forEach((_, i) => {
+    const l = yo.ll[i];
+    if (!l || l[2]) return;
+    dibujarLlave(ctx, l[0], l[1]);
+  });
+  // bandejas con vaso
+  C.bandejas.forEach((_, i) => {
+    const b = yo.ba[i];
+    if (!b || b[8]) return;
+    if (b[9]) return; // rota: no se dibuja (salen cristales)
+    const [x1, y1, x2, y2, g1x, g1y, g2x, g2y] = b;
+    ctx.strokeStyle = '#b0b7c3'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.lineCap = 'butt';
+    // vaso
+    ctx.save(); ctx.translate(g1x, g1y + 6); ctx.rotate(Math.atan2(g2x - g1x, -(g2y - g1y)));
+    ctx.fillStyle = 'rgba(200,240,255,0.7)'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-7, 0); ctx.lineTo(7, 0); ctx.lineTo(9, -36); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(76,201,240,0.8)'; ctx.fillRect(-7, -22, 14, 21);
+    ctx.restore();
+  });
+}
+
+function dibujarLlave(ctx, x, y) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(-8, 0, 8, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillRect(-1, -3, 18, 6); ctx.strokeRect(-1, -3, 18, 6);
+  ctx.fillRect(10, 2, 4, 6); ctx.fillRect(15, 2, 3, 5);
+  ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(-8, 0, 3, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+// ============================================================
+//  La marioneta de trapo
+// ============================================================
+function colorDe(vista, id) { return (vista.jugadoresSala.get(id) || {}).color || '#cccccc'; }
+
+function dibujarMarioneta(ctx, vista, q, miGrupo, conHilos) {
+  const P = (i) => pt(q, i);
+  const colorEq = vista.coloresEquipo.get(q.id) || '#ff9f1c';
+  // color de cada extremidad = color de quien la lleva
+  const due = {};
+  for (const g of q.gr) for (const l of g.l) due[l] = g.ids;
+  const colorParte = (l) => (due[l] && due[l].length ? colorDe(vista, due[l][0]) : '#bbbbbb');
+  const mias = new Set(miGrupo ? miGrupo.l : []);
+  const t = performance.now() / 1000;
+
+  // hilos de la marioneta (cuelgan del cielo)
+  if (conHilos) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5;
+    for (const i of [0, 4, 6]) {
+      const p = P(i);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y - 700);
+      if (q.cai) ctx.quadraticCurveTo(p.x + 40, p.y - 200, p.x, p.y); else ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+  }
+
+  const miembro = (l, grosor) => {
+    const [a, b, c] = MIEMBROS[l].map(P);
+    const col = colorParte(l);
+    const brillo = mias.has(l);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (brillo) {
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.6 + 0.3 * Math.sin(t * 8)) + ')'; ctx.lineWidth = grosor + 14;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    }
+    ctx.strokeStyle = LINEA; ctx.lineWidth = grosor + 6;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = grosor;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    // costuras
+    ctx.strokeStyle = 'rgba(27,27,47,0.5)'; ctx.lineWidth = 2;
+    for (const [p1, p2] of [[a, b], [b, c]]) {
+      const dx = p2.x - p1.x, dy = p2.y - p1.y, d = Math.hypot(dx, dy) || 1;
+      const nx = -dy / d * 5, ny = dx / d * 5;
+      for (let k = 0.25; k < 1; k += 0.25) { const x = p1.x + dx * k, y = p1.y + dy * k; ctx.beginPath(); ctx.moveTo(x - nx, y - ny); ctx.lineTo(x + nx, y + ny); ctx.stroke(); }
+    }
+    // mano (manopla) o pie (calcetín)
+    ctx.lineWidth = 3; ctx.strokeStyle = LINEA;
+    if (l[0] === 'b') {
+      const cerrada = q.ag[l === 'bi' ? 0 : 1];
+      ctx.fillStyle = cerrada ? shade(col, -40) : col;
+      ctx.beginPath(); ctx.arc(c.x, c.y, cerrada ? 9 : 11, 0, 7); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.ellipse(c.x + q.fa * 6, c.y + 2, 14, 8, 0, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    if (brillo && l === miGrupo.l[0]) {   // un solo "TÚ" aunque lleves varias partes
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+      ctx.lineWidth = 5; ctx.strokeStyle = LINEA; ctx.strokeText('TÚ', c.x, c.y + (l[0] === 'b' ? -18 : 30)); ctx.fillText('TÚ', c.x, c.y + (l[0] === 'b' ? -18 : 30));
+    }
+  };
+
+  // detrás: las extremidades derechas
+  miembro('pd', 12); miembro('bd', 11);
+  // cuerpo de calcetín
+  const cue = P(1), cad = P(2), cab = P(0);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = LINEA; ctx.lineWidth = 40;
+  ctx.beginPath(); ctx.moveTo(cue.x, cue.y); ctx.lineTo(cad.x, cad.y); ctx.stroke();
+  ctx.strokeStyle = colorEq; ctx.lineWidth = 33;
+  ctx.beginPath(); ctx.moveTo(cue.x, cue.y); ctx.lineTo(cad.x, cad.y); ctx.stroke();
+  // rayas del calcetín
+  ctx.strokeStyle = shade(colorEq, 40); ctx.lineWidth = 6;
+  for (const k of [0.35, 0.65]) {
+    const x = cue.x + (cad.x - cue.x) * k, y = cue.y + (cad.y - cue.y) * k;
+    ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y); ctx.stroke();
+  }
+  // botones de la barriga
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = LINEA; ctx.lineWidth = 2;
+  for (const k of [0.3, 0.7]) { const x = cue.x + (cad.x - cue.x) * k + q.fa * 6, y = cue.y + (cad.y - cue.y) * k; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.stroke(); }
+  miembro('pi', 12);
+
+  // cabeza
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = shade(colorEq, 25); ctx.strokeStyle = LINEA; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(cab.x, cab.y, 26, 0, 7); ctx.fill(); ctx.stroke();
+  // costura de la cabeza
+  ctx.strokeStyle = 'rgba(27,27,47,0.4)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(cab.x, cab.y, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.setLineDash([]);
+  // ojos de botón (miran hacia donde va)
+  for (const k of [-1, 1]) {
+    const ex = cab.x + q.fa * 9 + k * 9, ey = cab.y - 4;
+    if (q.cai) {
+      ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(ex - 5, ey - 5); ctx.lineTo(ex + 5, ey + 5); ctx.moveTo(ex + 5, ey - 5); ctx.lineTo(ex - 5, ey + 5); ctx.stroke();
+    } else {
+      ctx.fillStyle = k < 0 ? '#ffffff' : '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(ex, ey, 7, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = LINEA;
+      const bx = ex + q.fa * 1.5;
+      for (const [hx, hy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { ctx.beginPath(); ctx.arc(bx + hx, ey + hy, 1.2, 0, 7); ctx.fill(); }
+    }
+  }
+  // boca cosida
+  ctx.strokeStyle = LINEA; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  const mx = cab.x + q.fa * 9;
+  if (q.cai) { ctx.arc(mx, cab.y + 16, 6, 0, 7); }
+  else { ctx.moveTo(mx - 9, cab.y + 10); ctx.quadraticCurveTo(mx, cab.y + 17, mx + 9, cab.y + 10); }
+  ctx.stroke();
+  for (let k = -6; k <= 6; k += 6) { ctx.beginPath(); ctx.moveTo(mx + k, cab.y + 9); ctx.lineTo(mx + k, cab.y + 16); ctx.stroke(); }
+  if (q.cai) {
+    for (let k = 0; k < 3; k++) { const a = t * 3 + k * 2.1; estrella(ctx, cab.x + Math.cos(a) * 32, cab.y - 30 + Math.sin(a) * 8, 7, '#ffd23f'); }
+  }
+  // accesorios: ¡una torre con los sombreros de todo el equipo! (y la cara del primero que lleve algo)
+  const miembros = q.gr.flatMap((g) => g.ids).map((id) => vista.jugadoresSala.get(id)).filter(Boolean);
+  const sombreros = miembros.map((j) => j.sombrero).filter((x) => x && x !== 'ninguno');
+  const cara = (miembros.find((j) => j.cara && j.cara !== 'ninguno') || {}).cara;
+  ctx.save();
+  ctx.translate(cab.x + q.fa * 4, cab.y); ctx.scale(0.8 * q.fa, 0.8);
+  if (cara) dibujarAccesorios(ctx, null, cara, t);
+  sombreros.forEach((so, k) => {
+    ctx.save(); ctx.translate(Math.sin(t * 3 + k) * k * 2, -k * 24); ctx.rotate(Math.sin(t * 2 + k) * 0.05 * k);
+    dibujarAccesorios(ctx, so, null, t, false);
+    ctx.restore();
+  });
+  ctx.restore();
+  // delante: brazo izquierdo
+  miembro('bi', 11);
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+}
+
+function shade(hex, d) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.max(0, Math.min(255, v + d));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+}
+
+// ============================================================
+//  Información en pantalla (misiones, carrera, avisos)
+// ============================================================
+function dibujarPantallaInfo(ctx, vista, e, yo, grupo, W, H) {
+  const mr = vista.mr;
+  const C = vista.init.circuito;
+  const f = e.foto;
+  ctx.textBaseline = 'middle';
+  // --- misiones (arriba a la izquierda) ---
+  const x0 = 10, y0 = 40;
+  ctx.fillStyle = 'rgba(27,27,47,0.75)';
+  const alto = 22 + C.misiones.length * 18;
+  ctx.beginPath(); ctx.roundRect(x0, y0, 210, alto, 10); ctx.fill();
+  ctx.font = 'bold 12px "Trebuchet MS", sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd23f';
+  ctx.fillText('MISIONES', x0 + 10, y0 + 12);
+  C.misiones.forEach((m, i) => {
+    const hecha = yo.mi[i];
+    ctx.fillStyle = hecha ? '#7ae582' : '#ffffff';
+    ctx.font = `${hecha ? 'bold ' : ''}12px "Trebuchet MS", sans-serif`;
+    ctx.fillText(`${hecha ? '✔' : '○'} ${m.nombre}`, x0 + 10, y0 + 30 + i * 18);
+  });
+  // --- la carrera: línea con un punto por equipo ---
+  const lx0 = W * 0.34, lx1 = W * 0.66, ly = 82;
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(lx0, ly); ctx.lineTo(lx1, ly); ctx.stroke();
+  for (const m of C.misiones) { const x = lx0 + (m.x / C.ancho) * (lx1 - lx0); ctx.fillStyle = '#ffd23f'; ctx.fillRect(x - 2, ly - 6, 4, 12); }
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🏁', lx1 + 10, ly);
+  for (const q of e.eq) {
+    const x = lx0 + Math.max(0, Math.min(1, q.p[4] / C.ancho)) * (lx1 - lx0);
+    ctx.fillStyle = vista.coloresEquipo.get(q.id) || '#fff'; ctx.strokeStyle = LINEA; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, ly, q === yo ? 8 : 6, 0, 7); ctx.fill(); ctx.stroke();
+  }
+
+  const grande = (txt, y, color, tam = 40) => {
+    ctx.font = `bold ${tam}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 9; ctx.strokeStyle = LINEA;
+    ctx.strokeText(txt, W / 2, y); ctx.fillStyle = color; ctx.fillText(txt, W / 2, y);
+  };
+  // --- cuenta atrás con tu parte ---
+  if (f.f === 'cuenta') {
+    grande(C.nombre.toUpperCase(), H * 0.28, '#ffd23f', 30);
+    if (grupo) {
+      grande(`ERES: ${nombreGrupo(grupo)}`, H * 0.42, '#ffffff', 28);
+      ctx.font = '13px "Trebuchet MS", sans-serif'; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+      ctx.lineWidth = 4; ctx.strokeStyle = LINEA;
+      const ay = AYUDA_PARTE[tipoGrupo(grupo)];
+      ctx.strokeText(ay, W / 2, H * 0.52, W * 0.94); ctx.fillText(ay, W / 2, H * 0.52, W * 0.94);
+    }
+    grande(String(Math.max(1, Math.ceil(3 - f.tf))), H * 0.66, '#ff9f1c', 48);
+  }
+  if (yo.fin !== null && yo.fin !== undefined) {
+    grande(`¡META! ${yo.pu}º puesto`, H * 0.38, '#7ae582', 40);
+  } else if (f.f === 'ultimos') {
+    const llegado = e.eq.find((q) => q.fin !== null);
+    if (llegado) grande(`¡Los ${nombreEquipo(vista, llegado.id)} han llegado! Quedan ${f.tiempo} s`, 96, '#ff4d6d', 18);
+  }
+  if (f.rt !== null && f.rt !== undefined && f.rt <= 5 && f.f !== 'cuenta') grande(`Cambio de extremidad en ${f.rt}…`, H - 70, '#ffd23f', 20);
+  // anuncio grande (misión cumplida, etc.)
+  if (mr.anuncio) {
+    const edad = (performance.now() - mr.anuncio.t0) / 1000;
+    if (edad > 2) mr.anuncio = null;
+    else {
+      const esc = edad < 0.2 ? 0.5 + edad * 2.5 : 1;
+      ctx.save(); ctx.translate(W / 2, H * 0.3); ctx.scale(esc, esc); ctx.translate(-W / 2, -H * 0.3);
+      grande(mr.anuncio.txt, H * 0.3, mr.anuncio.color, mr.anuncio.tam || 34);
+      ctx.restore();
+    }
+  }
+}
+
+function tipoGrupo(g) {
+  if (!g) return 'todo';
+  if (g.l.length === 4) return 'todo';
+  const br = g.l.filter((l) => l[0] === 'b').length, pi = g.l.filter((l) => l[0] === 'p').length;
+  if (br === 2) return 'brazos';
+  if (pi === 2) return 'piernas';
+  return br ? 'brazo' : 'pierna';
+}
+
+// ============================================================
+//  Eventos del servidor
+// ============================================================
+function chispas(mr, x, y, n, colores, vel = 300, tipo = 'cuadro', r = 6) {
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * Math.PI * 2, v = vel * (0.3 + Math.random() * 0.7);
+    mr.particulas.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - vel * 0.4, vida: 0.6 + Math.random() * 0.6, color: colores[k % colores.length], r, tipo });
+  }
+}
+
+export function efecto(vista, e) {
+  const mr = vista.mr;
+  if (!mr) return;
+  const yo = vista.mrYo || {};
+  const mio = e.eq === yo.eq;
+  const anuncio = (txt, color, tam) => { mr.anuncio = { txt, color, tam, t0: performance.now() }; };
+  const texto = (txt, x, y, color, tam) => mr.textos.push({ txt, x, y, color, tam, vida: 1.2 });
+  const foto = vista.ultimaFoto;
+  const q = foto && foto.eq.find((x) => x.id === e.eq);
+  const cab = q ? { x: q.p[0], y: q.p[1] } : { x: 0, y: 0 };
+  switch (e.t) {
+    case 'ya': anuncio('¡A ANDAR!', '#7ae582', 44); sonido.pitido(); break;
+    case 'paso': if (mio) sonido.toc(0.35); break;
+    case 'tropiezo':
+      if (mio) { texto('¡PLAF!', cab.x, cab.y - 30, '#ff4d6d', 34); chispas(mr, cab.x, cab.y, 8, ['#ffd23f'], 200, 'estrella', 8); sonido.plof(1); mr.temblor = 14; vibrar(150);
+        if (e.id === vista.miId) anuncio('¡Has repetido pierna!', '#ff4d6d', 24); }
+      break;
+    case 'cae': if (mio) sonido.plof(0.6); break;
+    case 'levanta': break;
+    case 'salto': if (mio) sonido.boing(1); break;
+    case 'quiereSaltar': if (mio) texto('¡SALTAD A LA VEZ!', cab.x, cab.y - 50, '#ffd23f', 20); break;
+    case 'agarra': if (mio) sonido.clic(); break;
+    case 'nada': if (mio) texto('nada que agarrar', cab.x, cab.y - 40, '#ffffff', 14); break;
+    case 'pesada': if (mio) { anuncio('¡Con las DOS manos!', '#ff9f1c', 28); sonido.pitido(); } break;
+    case 'puerta': if (mio) { sonido.caja(1); mr.temblor = 8; } break;
+    case 'campana': if (mio) { sonido.pitido(); sonido.caja(0.6); chispas(mr, e.x, e.y, 10, ['#ffd23f', '#ffffff'], 250); texto('¡DING!', e.x, e.y - 30, '#ffd23f', 28); } break;
+    case 'vasoRoto': if (mio) { sonido.crack(); chispas(mr, e.x, e.y, 18, ['#c8f0ff', '#ffffff', '#4cc9f0'], 280); anuncio('¡CRASH! Otra vez…', '#4cc9f0', 28); vibrar(200); } break;
+    case 'mision':
+      if (mio) { anuncio(`✔ ${e.nombre}`, '#7ae582', 26); sonido.gol(); chispas(mr, cab.x, cab.y - 40, 30, ['#ff4d6d', '#ffd23f', '#4cc9f0', '#7ae582'], 380); vibrar([60, 40, 60]); }
+      break;
+    case 'vacio': if (mio) { anuncio('¡AL VACÍO!', '#ff4d6d', 36); sonido.fiu(1); sonido.trombon(); vibrar(250); } break;
+    case 'meta':
+      if (mio) { anuncio(`¡META! ${e.puesto}º`, '#7ae582', 44); sonido.gol(); chispas(mr, cab.x, cab.y, 50, ['#ff4d6d', '#ffd23f', '#4cc9f0', '#7ae582'], 500); }
+      else { anuncio(`¡Los ${nombreEquipo(vista, e.eq)} llegan a la meta!`, '#ffd23f', 22); }
+      break;
+    case 'rotar': anuncio('¡CAMBIO DE EXTREMIDAD!', '#ffd23f', 30); sonido.alarma(); vibrar([100, 50, 100]); break;
+    case 'reparto': if (mio) anuncio('Se ha repartido el cuerpo otra vez', '#ffffff', 20); break;
+    default: break;
+  }
+}
+
+// ============================================================
+//  HUD y botones
+// ============================================================
+export function hud(vista) {
+  const f = vista.ultimaFoto;
+  if (!f || !vista.mrYo) return '';
+  const q = f.eq.find((x) => x.id === vista.mrYo.eq);
+  if (!q) return '';
+  const hechas = q.mi.filter(Boolean).length;
+  const g = vista.mrYo.grupo;
+  return `<span style="color:${vista.coloresEquipo.get(q.id) || '#fff'}">${nombreEquipo(vista, q.id).toUpperCase()}</span><span class="guion">·</span>`
+    + `<span style="color:#ffd23f">MISIONES ${hechas}/${q.mi.length}</span><span class="guion">·</span>`
+    + `<span style="color:#7ae582">${g ? 'TÚ: ' + nombreGrupo(g) : 'MIRANDO'}</span>`;
+}
+
+function nombreGrupo(g) {
+  const t = tipoGrupo(g);
+  if (t === 'todo') return 'TODO EL CUERPO';
+  if (t === 'brazos') return 'LOS 2 BRAZOS';
+  if (t === 'piernas') return 'LAS 2 PIERNAS';
+  return g.l.map((l) => NOMBRE_PARTE[l]).join(' + ');
+}
+
+export function estadoBotones(vista) {
+  const oculto = { oculto: true };
+  const b = { a: oculto, b: oculto, c: oculto, d: oculto };
+  const f = vista.ultimaFoto;
+  const yo = vista.mrYo;
+  if (!f || !yo || !yo.grupo) return { ...b, pista: '' };
+  const q = f.eq.find((x) => x.id === yo.eq);
+  if (!q) return { ...b, pista: '' };
+  const l = yo.grupo.l;
+  const cai = !!q.cai;
+  const turno = (lado) => q.ul !== lado;          // le toca a esa pierna si la última no fue ella
+  const agarre = (i, nombre) => ({ texto: (q.ag[i] ? 'SOLTAR' : 'AGARRAR') + nombre, resaltado: !!q.ag[i] });
+  const tipo = tipoGrupo(yo.grupo);
+  if (tipo === 'todo') {
+    b.a = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
+    b.b = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
+    b.c = { texto: q.ag[0] || q.ag[1] ? 'SOLTAR' : 'AGARRAR' };
+    b.d = { texto: 'SALTAR', apagado: cai };
+  } else if (tipo === 'brazos') {
+    b.a = agarre(0, ' IZQ.'); b.b = agarre(1, ' DER.');
+  } else if (tipo === 'brazo') {
+    const i = l[0] === 'bi' ? 0 : 1;
+    b.a = agarre(i, '');
+  } else if (tipo === 'piernas') {
+    b.a = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
+    b.b = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
+    b.c = { texto: 'SALTAR', apagado: cai };
+  } else {
+    const lado = l[0] === 'pi' ? 'I' : 'D';
+    b.a = { texto: 'PASO', resaltado: turno(lado) && !cai, apagado: cai };
+    b.b = { texto: 'SALTAR', apagado: cai };
+  }
+  const pistas = {
+    todo: 'Joystick: manos (y dirección)', brazos: 'Joystick: mover las manos', brazo: 'Joystick: mover la mano',
+    piernas: 'Joystick ↑: paso alto · ←: atrás', pierna: 'Joystick ↑: paso alto · ←: atrás',
+  };
+  return { ...b, pista: cai ? '¡Al suelo! Espera a que se levante…' : pistas[tipo] };
+}

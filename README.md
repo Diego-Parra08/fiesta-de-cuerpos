@@ -1,0 +1,374 @@
+# Fiesta de Cuerpos — Fase 5 (pulido) · versión 1.0
+
+Party game para jugar desde el navegador del móvil.
+
+## Novedades de la fase 5 (pulido)
+- **Accesorios nuevos**: sombreros vikingo, pirata, chef, gorra con hélice (gira), cresta punk y mago; caras con barba, monóculo, parche y gafas 3D. Ahora salen también:
+  - en **la marioneta**: ¡una torre con los sombreros de todo el equipo! (y la cara del primero que lleve algo),
+  - en **la nave**: el sombrero de cada tripulante asoma por su ventanilla,
+  - en el **podio**.
+- **Resultados con podio animado**: los escalones suben, los ganadores bailan y saltan con confeti, los segundos se alegran. Debajo de cada uno, los puntos que ha ganado para la noche.
+- **Anti-premios** (en gris y torcidos): *Turista* (fútbol, el que menos tocó el balón), *La estatua* (marioneta) y *De vacaciones* (nave). No dan puntos.
+- **Música de fondo** hecha con código, distinta en el vestíbulo, en cada modo y en los resultados. Botón **♪ Música** en el vestíbulo y **♪** en la partida para quitarla (el móvil lo recuerda).
+- **Marcador de la noche** (en el vestíbulo y en los resultados): cada partida reparte puntos:
+  - 1º: 5 · 2º: 3 · 3º: 2 · el resto: 1 por jugar,
+  - empate o partida cooperativa (nave sin villano): 2 para todos,
+  - +1 por cada premio (los anti-premios no cuentan).
+  - Fútbol: gana el equipo. Nave con villano: cada uno por sus puntos. Marioneta: por equipos según el orden de llegada.
+  - El admin pulsa **🏆 Coronar al campeón** y a todos les sale la pantalla del **campeón de la noche** (podio, confeti, tabla). Luego puede **seguir jugando** sin borrar o empezar una **noche nueva**.
+- **Limpieza**: se ha quitado todo el código del saboteador (votaciones y mensajes secretos), que ya no se usaba.
+
+### Qué probar de la fase 5
+1. Ponte un sombrero y una cara en el vestíbulo y entra en la marioneta con tu equipo: la torre de sombreros.
+2. Termina una partida: podio con baile y «+5 pts».
+3. Vuelve al vestíbulo: el marcador de la noche. Juega otra y mira cómo se suman.
+4. Admin: «Coronar al campeón» → todos ven el campeón. «Seguir jugando» la cierra.
+5. Música: toca la pantalla una vez (los navegadores no dejan sonar nada sin un toque) y quítala con ♪.
+
+### Errores típicos de la fase 5
+- **No suena la música**: el móvil está en silencio (en iPhone, el interruptor lateral silencia la web) o aún no has tocado la pantalla.
+- **El marcador de la noche se ha borrado**: el servidor gratuito de Render se reinicia si pasan 15 min sin nadie conectado, y la sala desaparece con sus puntos.
+- **Alguien sale como «(se fue)» en el marcador**: se salió de la sala; sus puntos se quedan.
+
+## Novedades de la fase 4: La Marioneta
+Cada equipo mueve **una marioneta de trapo** vista de lado. Cada jugador lleva una parte del cuerpo y **cada extremidad se pinta del color de quien la lleva** (la tuya brilla y pone «TÚ»).
+
+| Jugadores en el equipo | Reparto |
+|---|---|
+| 1 | Todo (para probar): joystick = manos · A/B = pasos · C = agarrar · D = saltar |
+| 2 | Los 2 brazos · las 2 piernas |
+| 3 | Brazo izq. · brazo der. · las 2 piernas |
+| 4 | Una extremidad cada uno |
+| 5 o más | Dos jugadores comparten una extremidad (se hace la media de sus joysticks) |
+
+### Controles
+- **Piernas**: botón **PASO**. Las piernas se tienen que **turnar** (izquierda, derecha, izquierda…). Si la misma pierna da dos pasos seguidos, **la marioneta tropieza y se cae de morros** (1,5 s en el suelo). El botón de la pierna a la que le toca se ilumina.
+  - Joystick ↑ al dar el paso: **paso alto** (para subir escalones, repisas…). Joystick ←: andar hacia atrás.
+  - **SALTAR**: si las piernas las llevan dos personas, **las dos tienen que pulsar SALTAR casi a la vez**.
+- **Brazos**: el joystick mueve la mano. **AGARRAR** coge lo que toque (llave, palanca, bandeja, peldaño); pulsando otra vez se suelta. Si sueltas el joystick, el brazo cuelga sin control.
+
+### Misiones (hay que hacerlas todas para que se abra la puerta de la meta)
+- **Llave**: cogerla de la repisa y llevarla a la cerradura de la puerta.
+- **Palanca**: solo se mueve si la agarran **las dos manos**; luego joystick hacia delante.
+- **Campana**: está alta: hay que **saltar** con la mano hacia arriba y darle un golpe.
+- **Escalera**: agarrar un peldaño y tirar del joystick hacia abajo para subir; agarrar el siguiente con la otra mano, soltar la de abajo… Los pasos (altos) también ayudan a trepar.
+- **Bandeja con vaso**: cogerla con las **dos manos** (una en cada punta), andar con cuidado (si la bandeja se inclina, el vaso resbala) y mantenerla un segundo dentro del recuadro «¡AQUÍ EL VASO!». Si el vaso cae: ¡crash! y vuelve a la repisa.
+- **Plataformas**: cruzar el foso sobre plataformas que se mueven. Si caes, vuelves al último punto de control.
+
+### Circuitos y opciones
+- **El patio** (fácil): llave, escalones, campana, palanca.
+- **La cocina**: bandeja, escalones, palanca, plataformas, campana.
+- **El castillo** (difícil): escalera, llave, plataformas, bandeja, campana.
+- Opciones del admin: circuito (o al azar), número de equipos (1 = contra el reloj), **cambiar de extremidad cada 30 o 60 s** y tiempo máximo.
+- Cuando un equipo llega a la meta, los demás tienen **45 s** para llegar.
+- Premios: MVP, Pies de plomo (más tropiezos), Manos de mantequilla (vasos rotos), El bailarín, Campanero mayor, Canguro, Pulpo, Escalador.
+
+### Decisiones de esta fase (y por qué)
+- **Mismo circuito, pero las marionetas no chocan**: cada equipo tiene su propio «mundo» y los demás se ven como fantasmas. Si chocaran, el primero que llega a la escalera o a la palanca taparía al resto y nadie podría hacer misiones.
+- **Física propia en vez de Matter.js para la marioneta**: un muñeco hecho de puntos unidos por palitos (se llama «Verlet»). Con Matter.js los muñecos articulados tiemblan y se descoyuntan; así queda blandito, como de trapo, y la controlamos mejor (por ejemplo, para que se mantenga de pie con «hilos» invisibles).
+- **El saboteador secreto no está**: en la nave lo cambiamos por un villano porque funcionaba mejor. Para la marioneta, propongo dejarlo fuera o hacer una versión nueva en la fase 5 (ver el mensaje del chat).
+
+### Qué probar de la marioneta
+1. Con 4 pestañas en 1 equipo: cada uno debe ver «ERES: …» y su extremidad brillando.
+2. Piernas: alternad PASO y la marioneta anda. Repetid pierna y se cae.
+3. Brazos: coged la llave y llevadla a la cerradura.
+4. Palanca con una sola mano → sale «¡Con las DOS manos!».
+5. Campana: saltad a la vez con el brazo arriba.
+6. Truco para probar un tramo concreto: `MARIONETA_X=2000 npm start` hace que las marionetas empiecen en esa x.
+
+## Novedades de la fase 3: La Nave a Ciegas (con VILLANO)
+Un jugador es el **villano** (todo el mundo lo sabe) y los demás forman la **tripulación** de una nave. Cada tripulante ve una pantalla distinta y **tiene su propio minijuego** para que su puesto funcione. Sin hablar mucho y rápido, no se sobrevive.
+
+### Rondas y rotación
+- La partida tiene **rondas**. En cada ronda **todos los puestos rotan**: con 5 jugadores y 5 rondas, cada uno habrá sido villano, piloto, radar, artillero y escudos una vez.
+- Cada ronda son X oleadas (2, 3, 4 o 6; por defecto 3) de **45 s**. Si la nave aguanta todas, gana la tripulación; si la destruyen, gana el villano.
+- **Todas las oleadas son "difíciles"**: el villano tiene **todas las cartas desde el principio** y la misma energía en cada ronda, así el primer villano tiene las mismas opciones que el último.
+- Entre ronda y ronda (9 s) sale quién ganó, **qué te toca ahora** y la clasificación provisional.
+
+### El villano
+Mueve una mirilla por el mapa, elige carta (◀ ▶) y LANZA. Cada carta cuesta energía (se recarga sola) y tiene tiempo de espera:
+meteorito · caza · kamikaze · lluvia de meteoritos · mina · **EMP** (avería en la nave) · **niebla** (tapa el radar) · torreta · **hackeo** (invierte los mandos del piloto) · agujero negro · **jefe** (1 por ronda, desde la oleada 2).
+
+Reglas para que la tripulación tenga tiempo de arreglar: no puede lanzar nada a menos de 350 px de la nave (círculo rojo), hay un máximo de enemigos, minas y asteroides, el EMP no se puede usar si ya hay 2 averías o en los últimos 15 s, etc. Si no puede, la carta sale apagada y dice por qué.
+
+### Los puestos y su minijuego
+| Puesto | Qué ve | Qué tiene que hacer |
+|---|---|---|
+| **Piloto** | Estrellas y bordes, **ningún peligro** | Mover la nave según lo que le digan. Si le hackean, los mandos van al revés |
+| **Radar** | Todo el mapa | Mantener la **sintonía** (aguja dentro de la franja verde) o la imagen se borra. Le salen **preguntas** (A/B/C); si falla o tarda, el radar se apaga 4 s. D = ¡ALERTA! |
+| **Artillero** | La nave y los enemigos, sin fondo | Apuntar y disparar. Tiene 12 balas; para **recargar** hay que pulsar los símbolos en el orden que salen |
+| **Escudos** | Solo lo que está muy cerca | Poner el escudo al lado del golpe. La energía se carga pulsando **CARGAR cuando el anillo está en verde**. Si lo pones justo antes del golpe → **parada perfecta** (devuelve la bala) |
+| **Ingeniero** | Un panel | Repartir energía (A/B/C), reparar averías con las flechas y **ventilar el reactor** (D) antes de que llegue a 100 |
+| **Artillero trasero** (6+) | Como el artillero | Cubrir la parte de atrás |
+
+Las **cápsulas** (casco/energía) solo las ven el radar y el villano: el radar tiene que guiar al piloto hasta ellas.
+
+### Puntos y premios
+Cada uno suma puntos **en el puesto que tenía en cada ronda** (villano: daño hecho y bonus si destruye la nave pronto; piloto: tiempo vivo, cápsulas, sin chocar; radar: respuestas y buena sintonía; artillero: lo que destruye; escudos: golpes parados y paradas perfectas; ingeniero: reparaciones y reactor controlado; todos: bonus por oleada superada y por victoria).
+Al final: **MVP** y **mejor villano / piloto / radar / artillero / escudos / ingeniero**, cada premio para quien más puntos sacó en ese puesto (si alguien es muy bueno, puede llevarse varios). También sale la tabla de puntos por puesto y el resumen de cada ronda.
+
+### Opciones del admin
+Villano sí/no (sin villano es el modo clásico de aguantar oleadas, con récord de la sala), número de rondas (una por jugador, 1 o 3), oleadas por ronda y dificultad.
+
+**5 niveles de dificultad**: Fácil, Normal, Difícil, Muy difícil y 💀 Hardcore. Cada nivel cambia a la vez:
+- el daño que recibe la nave y la velocidad y vida de los enemigos,
+- la energía del villano y lo que tardan en recargarse sus cartas,
+- lo cerca de la nave que puede lanzar (450 px en Fácil → 220 px en Hardcore) y cuántos enemigos puede tener a la vez,
+- cada cuánto puede usar el EMP,
+- los minijuegos: segundos para contestar al radar (9 → 4) y cuánto se apaga si falla (3 → 7 s).
+
+Idea para equilibrar: empezad en Normal. Si gana casi siempre la tripulación, subid un nivel; si gana casi siempre el villano, bajad. Hardcore está hecho para que casi nunca se gane.
+
+### Qué probar de la nave
+1. Con 5 pestañas: villano ON, oleadas 2. Cada uno ve una pantalla distinta y el cartel «ERES: …».
+2. Villano: lanza cartas cerca de la nave → sale el aviso de "demasiado cerca". Prueba EMP y hackeo.
+3. Radar: deja la aguja fuera de lo verde y mira cómo se borra; contesta mal una pregunta → se apaga.
+4. Artillero: gasta las 12 balas y recarga con la secuencia.
+5. Escudos: carga con el anillo en verde; pon el escudo justo antes de un golpe.
+6. Entre rondas: comprueba que a todos les cambia el puesto y que sale "TÚ SERÁS…".
+7. Al final: tabla de puntos por puesto y premios.
+8. Truco para probar rápido: arranca el servidor con `NAVE_OLEADA_SEG=5 npm start` (oleadas de 5 s).
+
+## Fase 2: Fútbol con superpoderes
+
+## Novedades de la fase 2: Fútbol con superpoderes
+- **Cada uno lleva a su futbolista**, visto desde arriba. Botones: **CHUTAR** (mantén pulsado para cargar; sale una barra bajo tu personaje), **PODER**, **OBJETO** y **SEGADA**.
+- **6 personajes, y su aspecto delata su poder** (se eligen en el vestíbulo):
+  | Personaje | Aspecto | Poder | Recarga |
+  |---|---|---|---|
+  | Rayo | flaco, con el pelo de punta | Sprint durante 2,5 s | 7 s |
+  | Muro | cuadrado y enorme | Levanta una pared delante durante 4 s | 10 s |
+  | Imán | imán en la cabeza | Atrae el balón durante 2,5 s | 9 s |
+  | Cañón | mecha de bomba encendida | El siguiente chut sale brutal | 8 s |
+  | Fantasma | medio transparente, con cola | Atraviesa a los jugadores 3 s | 8 s |
+  | Hielo | carámbanos en la frente | Congela 2 s al rival más cercano | 11 s |
+- **Cajas sorpresa** (máximo 2 en el campo): balón gigante, portería rival gigante, balón loco, controles al revés al rival más cercano y dos balones a la vez.
+- **3 mapas**: *Estadio Champiñón*, *Pista de Hielo* y *Laberinto Loco* (con portales para el balón). Los dos campos son simétricos, así que es justo para los dos equipos.
+- **3 tamaños de campo**: pequeño (1c1), mediano (3c3) y grande (5c5). En «Automático» se elige según el equipo más numeroso.
+- **Goles con cámara lenta**: el balón entra a cámara lenta, el público salta, todos celebran o se asustan y luego hay saque.
+- **Gol de oro**: si al acabar el tiempo hay empate, gana el siguiente gol.
+- **SEGADA (una por partido)**: solo si tu equipo está defendiendo (el último que tocó el balón es rival) y el balón está en tu campo. Da igual dónde estés. Hay cámara lenta, un deslizamiento por el suelo y un ¡CRACK! con sangre de dibujos animados que deja un charco en el césped. Después vienen los médicos en cámara rápida, con camilla y nube de curación, y el lesionado sigue jugando con escayola. Al final hay **penalti**.
+- **Penalti**: el que tira y el portero eligen en secreto **arriba, medio o abajo** (8 segundos). Si coinciden, hay **¡PARADÓN!** con estirada; si no, gol.
+- **Portero** (en equipos de 2 o más): lleva **guantes** y no puede pasar del medio campo. Su ventaja es que **atrapa el balón con las manos dentro de su área** (llega un poco más lejos que los demás) y, mientras lo tiene, **nadie se lo puede quitar**. Lo saca chutando. Si lo retiene más de 5 segundos, se le cae. Además, es él quien para los penaltis. En el vestíbulo puedes ofrecerte como portero; si nadie se ofrece, se elige al azar.
+- **Premios**: MVP, Pichichi, Traidor (autogoles), El que más estorbó (choques con tu propio equipo), Pies de mantequilla (chutes al aire), Superpoderoso, Coleccionista, Carnicero (segadas) y Manos de oro (paradas).
+
+### Añadido en la versión 2.1
+- **Cámara del penalti**: durante el penalti la vista cambia a una cámara en perspectiva detrás del que chuta, como en los videojuegos de fútbol. Se ven la portería con su red, el portero de frente, el que chuta de espaldas con su dorsal, las gradas, las vallas de publicidad y los focos. Al terminar, vuelve la cámara de arriba (si es gol, se queda un momento para ver el balón en la red). Los lados se eligen desde el punto de vista del que chuta: **IZQUIERDA, CENTRO o DERECHA**. El portero ve la misma cámara, así que «izquierda» es lo mismo para los dos.
+- **Se gana…**: por tiempo, **a 3, a 5 o a 10 goles**, y opción **«ganar por 2 goles de diferencia»**. La duración puede ser también «Sin límite». Si hay goles y tiempo, se acaba con lo primero que se cumpla (y si se acaba el tiempo con empate, hay gol de oro).
+- **Asistencias**: el compañero que tocó el balón justo antes del gol (en los 8 segundos anteriores).
+- **Campeonato** (ajuste «Campeonato (liga + final)»): una liga en la que los equipos se reparten de forma que cada pareja juegue al menos una vez **junta** y una vez **en contra**. Con 10 jugadores salen 5 partidos de 5 contra 5. Después hay **final: 1º y 4º contra 2º y 3º** (con 2 o 3 jugadores, 1º contra 2º). Entre partido y partido se ve la **clasificación**: partidos jugados, ganados, empatados y perdidos, goles, asistencias, paradas, segadas y autogoles. Para la final solo cuentan los partidos ganados; si hay empate, los empatados y luego goles + asistencias. Los equipos del vestíbulo no se usan: los decide el calendario.
+
+## Lo que ya había (fases 1 y 1.1)
+
+- Pantalla de inicio: escribes tu nombre y eliges **Crear sala** o **Unirse con código**.
+- Vestíbulo con lista de jugadores, accesorios y panel del admin (expulsar, modo, equipos arrastrando o aleatorios, ajustes, empezar).
+- Pausar, terminar y volver al vestíbulo. Pantalla de resultados con premios sencillos.
+- Reconexión: si se corta la conexión o recargas la página, vuelves a tu sitio. Si el admin se va, el admin pasa a otro jugador.
+- Mandos táctiles: joystick que aparece donde pones el pulgar y botones, con multitáctil y sin zoom ni scroll. El móvil vibra si te golpean (solo en Android).
+- **Zona de pruebas**: un parque donde correr, saltar, empujar y chutar un balón, con setas que rebotan, cajas, muros que se mueven, hielo, barro, flechas aceleradoras, trampolines y portales. El fútbol de la fase 2 reutilizará todas estas piezas.
+- **Vestíbulo con todos los juegos**: cualquiera puede tocar un juego y ver un dibujo animado con su explicación, y pulsar **«¡Quiero jugar a este!»**. Todos ven quién pide cada juego, al admin le sale un aviso y es él quien elige.
+- **Más fluidez**: tu propio personaje se mueve **al instante** gracias a la predicción, y el servidor envía 30 actualizaciones por segundo (antes, 20).
+- El personaje base gracioso: cabeza enorme, ojos saltones que se mueven solos y miran al balón, expresiones (feliz, susto, esfuerzo, mareo con ojos en espiral y estrellitas, celebración), cuerpo de gelatina y brazos de goma.
+
+---
+
+## 1. Estructura del proyecto
+
+```
+juego-fiesta/
+├── package.json            ← nombre del proyecto y librerías que usa (express, socket.io, matter-js)
+├── .gitignore              ← le dice a Git que NO suba node_modules
+├── README.md               ← este archivo
+│
+├── server/                 ← LO QUE SE EJECUTA EN EL SERVIDOR (Node.js)
+│   ├── index.js            ← arranca la web y Socket.IO
+│   ├── compartido.js       ← carga la física compartida (public/js/compartido/fisica.mjs)
+│   ├── rooms.js            ← salas, jugadores, admin, peticiones de juego, reconexión y el bucle del juego
+│   ├── mapa.js             ← convierte un mapa (setas, cajas, muros, portales…) en cuerpos de Matter.js
+│   └── modos/
+│       ├── index.js        ← lista de modos (aquí se irán añadiendo nave y marioneta)
+│       ├── pruebas.js      ← física y reglas de la Zona de pruebas (Matter.js)
+│       ├── futbol.js       ← FÚTBOL: chutes, poderes, cajas, goles, segada, penalti, portero
+│       └── futbol-mapas.js ← los 3 mapas del fútbol y los 3 tamaños de campo
+│
+└── public/                 ← LO QUE DESCARGA EL MÓVIL (HTML, CSS, JavaScript)
+    ├── index.html          ← las 4 pantallas: inicio, vestíbulo, partida y resultados
+    ├── manifest.json       ← para "Añadir a pantalla de inicio" (se abre en horizontal y sin barras)
+    ├── personajes.html     ← página de ayuda: muestra todas las caras y accesorios
+    ├── css/style.css       ← aspecto de los botones, tarjetas, etc.
+    └── js/
+        ├── compartido/
+        │   └── fisica.mjs  ← REGLAS DE MOVIMIENTO que usan a la vez el servidor y el móvil
+        ├── main.js         ← el "director": conexión, cambio de pantallas, reconexión, ping
+        ├── vestibulo.js    ← el vestíbulo (accesorios, equipos, arrastrar, juegos, ajustes)
+        ├── infoModos.js    ← explicación de cada juego y sus dibujos animados
+        ├── mapa.js         ← dibuja los elementos de un mapa (sirve para todos los modos)
+        ├── controles.js    ← joystick y botones táctiles (+ teclado para probar en el PC)
+        ├── juego.js        ← recibe el estado, predice tu personaje, interpola a los demás y dibuja
+        ├── personaje.js    ← EL PERSONAJE: animaciones blanditas y dibujo
+        ├── audio.js        ← sonidos generados con Web Audio (boing, plof, pitido…)
+        └── modos/
+            ├── pruebas.js  ← lo propio de la Zona de pruebas (el balón)
+            └── futbol.js   ← campo, porterías, público, poderes, segada, médicos, penalti, marcador
+```
+
+### Cómo funciona por dentro (la idea importante)
+
+```
+   MÓVIL                                    SERVIDOR
+ ┌──────────┐   "entrada": joystick y      ┌────────────────────┐
+ │ mandos   │ ───────── botones ─────────► │ física (Matter.js) │
+ │          │                              │ 60 pasos/segundo   │
+ │ dibujo   │ ◄──── "estado": posiciones ─ │                    │
+ └──────────┘       20 veces/segundo       └────────────────────┘
+```
+
+- **El servidor manda (autoritativo).** El móvil nunca decide dónde está un personaje: solo dice "estoy empujando el joystick a la derecha". Así nadie puede hacer trampas y todos ven lo mismo.
+- **Interpolación (para los demás).** Llegan 30 "fotos" por segundo, pero la pantalla se dibuja 60 veces por segundo o más. El móvil dibuja a los demás jugadores y el balón **80 ms en el pasado**, mezclando las dos fotos que tiene alrededor de ese instante. Por eso se ven fluidos.
+- **Predicción (para ti).** Tu personaje no espera al servidor: el móvil lo mueve en cuanto tocas el joystick, con **las mismas reglas** que usa el servidor (`compartido/fisica.mjs`, un archivo que cargan los dos). Cuando llega una foto, el móvil compara dónde dice el servidor que estabas con dónde creía él que estabas en ese momento (hace un "ping" de tiempo). Si no coincide, por ejemplo porque alguien te ha empujado, corrige poco a poco. En las pruebas, el error medio fue de unos 3 píxeles. Mientras estás mareado manda el servidor, porque es él quien sabe cómo te han empujado.
+- **Mapas como datos.** Un mapa es un objeto con listas: `setas`, `cajas`, `muros` (móviles), `zonas` (hielo/barro), `aceleradores`, `trampolines` y `portales`. `server/mapa.js` lo convierte en física y `public/js/mapa.js` lo dibuja. Para hacer un mapa nuevo solo hay que escribir otra lista. Así se harán los 3 mapas del fútbol.
+- **Muelles.** Toda la animación blandita (gelatina, ojos, brazos de goma, tambaleo al frenar) usa la misma fórmula de un muelle: `aceleración = −rigidez·(posición − objetivo) − freno·velocidad`. Con poco freno, se pasa del objetivo y rebota. Está explicado en `personaje.js`.
+- **Modos enchufables.** Cada modo es un archivo en `server/modos/` (física y reglas) y otro en `public/js/modos/` (dibujo). Las salas, el vestíbulo y los mandos no cambian al añadir un modo.
+
+---
+
+## 2. Probarlo en tu ordenador
+
+### Una sola vez: instalar Node.js
+1. Descarga la versión **LTS** de https://nodejs.org e instálala (siguiente, siguiente…).
+2. Abre una terminal (en Windows: "Símbolo del sistema" o PowerShell) y comprueba que funciona: `node -v`. Debe salir algo como `v22.x.x`.
+
+### Cada vez que quieras jugar
+```bash
+cd ruta/a/juego-fiesta
+npm install      # solo la primera vez (o si cambia package.json): descarga las librerías
+npm start        # arranca el servidor
+```
+Debe salir: `Servidor listo en http://localhost:3000`. Para pararlo: `Ctrl + C`.
+
+### Varias pestañas = varios jugadores
+1. Abre `http://localhost:3000` en una pestaña, escribe un nombre y pulsa **Crear sala**. Apunta el código de 4 letras.
+2. Abre más pestañas (o ventanas) con la misma dirección, pon **otros nombres** y únete con el código.
+3. Cada pestaña es un jugador. En el ordenador se juega con el **teclado**:
+   - Mover: `W A S D` o flechas
+   - Saltar: `Espacio` (o `J`)
+   - Empujón: `Shift` (o `K`)
+   - En el fútbol: CHUTAR = `Espacio` (mantener para cargar), PODER = `Shift`/`K`, OBJETO = `L`, SEGADA = `U`
+4. Truco: pulsa `F12` → icono de móvil ("Toggle device toolbar") para ver la pestaña como si fuera un móvil en horizontal. Así también puedes probar el joystick con el ratón.
+
+> Ojo: el teclado solo mueve al jugador de la pestaña que tiene el foco. Para mover a otro, haz clic en su pestaña.
+
+### Probarlo con móviles de verdad (misma wifi)
+1. Averigua la IP de tu ordenador en la red de casa:
+   - Windows: `ipconfig` → "Dirección IPv4" (algo como `192.168.1.35`)
+   - Mac: Ajustes → Wi-Fi → Detalles, o `ipconfig getifaddr en0`
+2. En el móvil (conectado a la **misma wifi**) abre `http://192.168.1.35:3000` (con tu IP).
+3. Si Windows pregunta si Node puede usar la red, dale a **Permitir** (redes privadas).
+
+> La wifi de la universidad (eduroam) suele bloquear las conexiones entre dispositivos. Para jugar allí, usa la versión subida a Render.
+
+---
+
+## 3. Subirlo gratis a Render (para jugar desde cualquier sitio)
+
+### Paso A: subir el código a GitHub
+1. Crea una cuenta en https://github.com si no tienes.
+2. Botón **New** (nuevo repositorio) → nombre `juego-fiesta` → **Public** o **Private** (las dos valen) → **Create repository**.
+3. La forma más fácil, sin comandos: en la página del repositorio vacío, pulsa **"uploading an existing file"** y arrastra **todo lo que hay dentro** de la carpeta `juego-fiesta` **excepto `node_modules`**. Luego **Commit changes**.
+   - Con Git (si ya lo usas):
+     ```bash
+     git init
+     git add .
+     git commit -m "Fase 1"
+     git branch -M main
+     git remote add origin https://github.com/TU_USUARIO/juego-fiesta.git
+     git push -u origin main
+     ```
+
+### Paso B: crear el servicio en Render
+1. Entra en https://render.com y regístrate **con tu cuenta de GitHub**.
+2. **New +** → **Web Service** → elige el repositorio `juego-fiesta` (si no aparece, "Configure account" y dale permiso).
+3. Rellena:
+   - **Runtime / Language:** Node
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+   - **Instance Type:** **Free**
+4. **Create Web Service** y espera a que salga "Live" (2–4 minutos).
+5. Tu juego estará en una dirección como `https://juego-fiesta-xxxx.onrender.com`. Pásasela a tus amigos (o usa el botón **Invitar** del vestíbulo).
+
+Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
+
+### Limitaciones del plan gratuito (importante)
+- **Se duerme:** si pasan 15 minutos sin que nadie entre ni juegue, el servidor se apaga. La primera persona que entre después esperará **alrededor de 1 minuto** a que despierte. Mientras estéis jugando no se duerme, porque los mandos cuentan como actividad.
+- **Se pierden las salas** cuando se duerme, se reinicia o subes cambios: hay que crear una sala nueva. (Las salas se guardan en memoria, no en una base de datos.)
+- **750 horas gratis al mes**: de sobra para un servidor que se duerme cuando no lo usáis.
+- **Latencia:** el servidor está lejos (normalmente en EE. UU. o Fráncfort; elige **Frankfurt** como región si te deja). Con 50–150 ms de ping se juega bien, pero notarás un pequeño retraso en tu personaje.
+
+---
+
+## 4. Qué probar en esta fase
+
+1. **Salas:** crear sala, unirse con el código, intentar entrar con un nombre repetido (debe dar error), con un código que no existe y con la sala llena (10).
+2. **Accesorios:** cambiar sombrero y cara y ver que los demás lo ven en la lista.
+3. **Admin:** arrastrar jugadores entre equipos, "Equipos aleatorios", cambiar a 3 equipos, cambiar ajustes, expulsar a alguien. Un jugador normal no debe poder tocar nada de eso.
+4. **Juegos en el vestíbulo:** desde un móvil que NO es admin, toca cada juego: debe salir su dibujo animado y la explicación. Pulsa «¡Quiero jugar a este!»: todos ven tu bolita de color en ese juego y al admin le sale un aviso. Pulsa otra vez para quitarlo. Solo el admin ve «Elegir este modo». Los juegos de fases futuras se ven pero no se pueden pedir todavía.
+5. **Partida:** empezar, moverse, saltar (aletea los brazos), empujar a otro (se marea, sale volando, estrellitas, temblor de pantalla y vibración en Android), chocar contra la pared con el empujón, chutar el balón (los personajes lo miran y se asustan si viene rápido hacia ellos).
+6. **El mapa:** resbalar en el hielo, ir lento en el barro, pisar las flechas (te lanzan y también lanzan el balón), botar en un trampolín (sale muy alto), entrar por un portal (sales por el otro; el balón también), rebotar en las setas, que te arrastre un muro que se mueve, esconderte detrás de una caja.
+7. **Fluidez:** tu personaje debe responder al momento aunque el ping sea alto. Si ves que tu personaje "da tirones" hacia atrás, apunta el ping que sale arriba a la derecha y dímelo.
+8. **Pausa y terminar:** solo el admin ve los botones ⏸ y ■. Al terminar sale la pantalla de premios.
+9. **Reconexión:** recarga una pestaña a mitad de partida → debe volver a la partida. Cierra la pestaña del admin → el admin pasa a otro. Vuelve a entrar con el mismo nombre → recuperas tu color y equipo.
+10. **Móvil:** en horizontal, botón "¡Toca para jugar!" (pone pantalla completa en Android), multitáctil (moverte y pulsar a la vez), que no haga zoom.
+11. **Personajes:** abre `/personajes.html` para ver todas las caras y accesorios juntos.
+
+### Qué probar del fútbol (fase 2)
+1. **Vestíbulo:** elige «Fútbol con superpoderes» (admin). Cada uno elige futbolista: el dibujo cambia y sale la explicación del poder. Ofrécete como portero: sale 🧤 junto a tu nombre.
+2. **Chutar:** acércate al balón, mantén CHUTAR (vas más lento y sale la barra) y suelta. Pulsar y soltar rápido es un pase flojo. Si no estás cerca: «¡al aire!».
+3. **Poderes:** prueba los 6. El botón PODER muestra el nombre del poder y un «quesito» oscuro mientras se recarga.
+4. **Cajas:** cada 7-12 s aparece una caja con «?». Cógela y el botón OBJETO late con el nombre del objeto. Prueba los 5.
+5. **Goles:** cámara lenta, «¡GOOOL!», el público salta y luego saque. Mete un gol en propia para ver el «Autogol».
+6. **Gol de oro:** pon 2 minutos y no marquéis: debe salir «¡GOL DE ORO!».
+7. **Portero (2c2 o más):** no puede cruzar el medio campo; si el balón entra en su área y lo toca, lo atrapa («¡ATRAPADA!»).
+8. **Cámara del penalti:** al llegar el penalti debe cambiar a la vista desde detrás del que chuta. Prueba a elegir lo mismo (parada) y lados distintos (gol).
+9. **A X goles:** pon «A 3 goles» con «ganar por 2» y comprueba que 3-2 no termina pero 4-2 sí.
+10. **Campeonato:** con 4 o 5 jugadores, activa «Campeonato», juega y mira la clasificación entre partidos. Al final, «¡Jugar la FINAL!» y los campeones.
+11. **Segada:** un equipo toca el balón y lo lleva al campo rival; un rival pulsa SEGADA (el botón late cuando se puede). Debe verse la cámara lenta, el ¡CRACK!, los médicos y luego el penalti con botones ARRIBA/MEDIO/ABAJO para el que tira y para el portero. Si eligen lo mismo: ¡PARADÓN!
+9. **Mapas y tamaños:** prueba los 3 mapas y los 3 tamaños de campo.
+
+## 5. Errores típicos y cómo arreglarlos
+
+| Qué pasa | Por qué | Solución |
+|---|---|---|
+| `'node' no se reconoce como un comando` | Node no está instalado o falta reiniciar la terminal | Instálalo y abre una terminal nueva |
+| `Cannot find module 'express'` | No has hecho `npm install` | Ejecuta `npm install` en la carpeta del proyecto |
+| `EADDRINUSE: address already in use :::3000` | Ya hay un servidor abierto | Cierra la otra terminal o usa `Ctrl + C`. O cambia de puerto: `PORT=3001 npm start` (en PowerShell: `$env:PORT=3001; npm start`) |
+| El móvil no carga `http://192.168…:3000` | Otra wifi, IP equivocada o el firewall | Misma wifi, revisa `ipconfig`, permite Node en el firewall |
+| "Reconectando…" todo el rato | El servidor se ha parado o se ha dormido (Render) | Mira la terminal o espera ~1 min en Render |
+| No hay sonido | Los navegadores solo dejan sonar tras tocar la pantalla; o el móvil está en silencio (iPhone) | Toca la pantalla; quita el modo silencio |
+| En iPhone no se pone a pantalla completa ni vibra | Safari no lo permite en páginas web | Compartir → **Añadir a pantalla de inicio** y abrirlo desde el icono (se ve casi a pantalla completa). La vibración no tiene solución en iPhone |
+| Tras subir cambios a Render, la sala ha desaparecido | Al desplegar se reinicia el servidor | Crea una sala nueva |
+| Los cambios en el código no se ven | El navegador guarda la versión vieja | Recarga forzada (`Ctrl + Shift + R`) y reinicia `npm start` si cambiaste algo de `server/` |
+| La consola del navegador (F12) dice `Failed to load module script` | Abriste `index.html` con doble clic | Ábrelo siempre a través de `http://localhost:3000` |
+| Tu personaje va a tirones o "vuelve atrás" | Ping muy alto o variable (wifi mala, datos móviles) | Acércate al router. Si pasa siempre, dime el ping que sale arriba a la derecha |
+| El botón SEGADA está apagado | Solo se puede si defiendes (el último que tocó el balón es rival), el balón está en tu campo y no la has gastado | Es normal: espera a que el botón lata |
+| Tras una segada no me deja moverme | Durante la cámara lenta, los médicos y el penalti, el juego está en "cine" | Espera; el partido sigue solo |
+| Ves que te mueves pero los demás te ven más tarde | Es normal: los demás te ven con ~80 ms + ping de retraso | Nada; así funcionan todos los juegos online |
+
+---
+
+## 6. Decisiones que he tomado (y por qué)
+
+- **Zona de pruebas** como primer modo (no estaba en tu lista): para poder probar ya los mandos, la red y el personaje en una partida de verdad. El fútbol reutilizará este código.
+- **Nombre del juego "Fiesta de Cuerpos"**: es provisional; cámbialo en `index.html` y `manifest.json` si se te ocurre otro.
+- **Reconexión con "ficha" secreta**: además del nombre, el móvil guarda una ficha invisible. Así, si cambias de wifi a datos y el servidor aún cree que sigues conectado, te deja entrar igualmente. Sin ficha, el mismo nombre solo sirve cuando el jugador antiguo ya está desconectado.
+- **Si el admin original vuelve**, no recupera el admin: se queda con quien lo tenga (así no cambia de manos todo el rato).
+- **Un jugador desconectado 3 minutos** desaparece de la sala; una sala sin nadie conectado se borra a los 2 minutos.
+- **Arrastrar en el móvil**: el "arrastrar y soltar" normal de HTML no funciona con el dedo, así que está hecho a mano con Pointer Events.
+- **Predicción solo de lo que no se mueve**: el móvil predice tus choques con bordes, cajas, setas y muros, pero no con otros jugadores ni con el balón (sería mucho más complicado y casi no se nota). Esos choques los corrige el servidor en unas centésimas.
+- **Los muros móviles se dibujan "en el presente"** (igual que tu personaje predicho) para que choques justo donde los ves. Por eso van despacio: así casi no se nota la diferencia con los demás jugadores, que se ven 80 ms en el pasado.
+- **Formato del fútbol**: el tamaño del campo se adapta (1c1, 3c3, 5c5), pero no obligo a que los equipos sean iguales. Si sois 7, juegan 4 contra 3. Me pareció mejor que dejar a alguien sin jugar.
+- **Penalti «izquierda, centro, derecha»**: con la cámara detrás del que chuta, los lados se ven igual que en la tele.
+- **Campeonato**: si alguien entra a mitad de un partido del campeonato, mira (no está en el calendario). Si el admin pulsa «Abandonar campeonato», se vuelve al vestíbulo y se pierde la clasificación.
+- **El que hace la segada puede ser el portero** si su equipo no tiene otro. En 1c1 el que hace la segada es el que se pone de portero en el penalti.
+- **La sangre es de dibujos animados**: gotas rojas, charco que se seca en 40 s, estrellitas y escayola. Nada realista.
+- **Los botones se esconden** durante la segada, el penalti y la celebración de un gol, para que no tapen la portería de la derecha.
+- **Peticiones de juego**: el admin decide igualmente, pero todos ven quién pide qué. Las peticiones se borran al empezar cada partida.

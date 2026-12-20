@@ -1,0 +1,9 @@
+{
+  "name": "Fiesta de Cuerpos",
+  "short_name": "Fiesta",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b1b2f",
+  "theme_color": "#1b1b2f"
+}

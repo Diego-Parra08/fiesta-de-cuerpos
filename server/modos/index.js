@@ -1,0 +1,34 @@
+// ============================================================
+//  server/modos/index.js  —  Lista de modos de juego
+// ------------------------------------------------------------
+//  Cada modo es un archivo que exporta:
+//    info  -> nombre, botones, ajustes, equipos...
+//    Juego -> clase con la simulación (física, reglas, puntos)
+//  En cada fase añadiremos aquí un modo nuevo.
+// ============================================================
+
+const pruebas = require('./pruebas');
+const futbol = require('./futbol');
+const nave = require('./nave');
+const marioneta = require('./marioneta');
+
+const MODOS = {
+  pruebas,
+  futbol,
+  nave,
+  marioneta,
+};
+
+// Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
+const CATALOGO = [
+  { id: 'pruebas', nombre: 'Zona de pruebas', disponible: true,
+    desc: 'Corre, salta y empuja a tus amigos para probar los controles.' },
+  { id: 'futbol', nombre: 'Fútbol con superpoderes', disponible: true,
+    desc: 'Cada uno lleva a su futbolista, con superpoderes y cajas sorpresa.' },
+  { id: 'nave', nombre: 'La Nave a Ciegas', disponible: true,
+    desc: 'Todos manejáis una nave y cada uno ve una pantalla distinta.' },
+  { id: 'marioneta', nombre: 'La Marioneta', disponible: true,
+    desc: 'Cada equipo mueve una marioneta de trapo: uno lleva cada brazo y cada pierna.' },
+];
+
+module.exports = { MODOS, CATALOGO };

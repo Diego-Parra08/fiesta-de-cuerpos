@@ -1,0 +1,534 @@
+// ============================================================
+//  main.js — El "director" del lado del móvil
+// ------------------------------------------------------------
+//  - Se conecta al servidor con Socket.IO
+//  - Cambia de pantalla según la fase de la sala:
+//      inicio -> vestíbulo -> partida -> resultados -> vestíbulo...
+//  - Envía los mandos al servidor y le pasa a juego.js lo que llega
+//  - Se reconecta solo si se corta la conexión
+// ============================================================
+
+import { Vestibulo } from './vestibulo.js';
+import { VistaJuego } from './juego.js';
+import { Controles } from './controles.js';
+import { AnimPersonaje, dibujarPersonaje, retrato } from './personaje.js';
+import { desbloquearAudio, sonido, musica } from './audio.js';
+import { Podio } from './podio.js';
+
+const $ = (id) => document.getElementById(id);
+const socket = io();   // "io" viene de /socket.io/socket.io.js
+
+// ---------- estado de este móvil ----------
+const app = {
+  miId: null,
+  sesion: cargarSesion(),   // {codigo, nombre, ficha} para reconectar
+  sala: null,
+  toast,
+};
+
+const vestibulo = new Vestibulo(socket, app);
+const podioResultados = new Podio($('r-podio'));
+const podioNoche = new Podio($('cn-podio'));
+const vista = new VistaJuego($('lienzo'));
+const controles = new Controles($('controles'), enviarEntrada);
+vista.entrada = controles.estado;   // la predicción lee los mandos directamente
+vista.enviarAccion = (datos) => socket.emit('accion', datos); // acciones especiales (elegir lado del penalti)
+window.vista = vista;               // para curiosear desde la consola (F12): escribe vista
+
+// ============================================================
+//  Pantallas
+// ============================================================
+let pantallaActual = 'inicio';
+function mostrar(nombre) {
+  if (pantallaActual === nombre) return;
+  document.querySelectorAll('.pantalla').forEach((p) => p.classList.remove('activa'));
+  $('pantalla-' + nombre).classList.add('activa');
+  pantallaActual = nombre;
+  if (nombre === 'vestibulo') vestibulo.mostrar(); else vestibulo.ocultar();
+  if (nombre === 'juego') { controles.activar(); vista.ajustarTamano(); pedirPantallaDespierta(); }
+  else { controles.desactivar(); vista.parar(); }
+  if (nombre !== 'resultados') podioResultados.parar();
+  ponerMusica();
+}
+
+// ---------- música: un tema para cada pantalla / modo ----------
+function ponerMusica() {
+  if (pantallaActual === 'juego') musica.tocar(app.sala ? app.sala.modo : 'pruebas');
+  else if (pantallaActual === 'resultados') musica.tocar('resultados');
+  else if (pantallaActual === 'vestibulo') musica.tocar('vestibulo');
+  else musica.tocar(null);
+}
+function pintarBotonMusica() {
+  const on = musica.activa();
+  $('v-musica').textContent = on ? '♪ Música' : '♪ Sin música';
+  $('h-musica').textContent = on ? '♪' : '✕';
+  $('h-musica').style.opacity = on ? '1' : '0.5';
+}
+for (const id of ['v-musica', 'h-musica']) {
+  $(id).addEventListener('click', () => { desbloquearAudio(); musica.alternar(); pintarBotonMusica(); });
+}
+pintarBotonMusica();
+window.addEventListener('pointerdown', () => { desbloquearAudio(); musica.reintentar(); }, { once: true });
+
+function toast(texto, ms = 2500) {
+  const t = $('toast');
+  t.textContent = texto;
+  t.classList.remove('oculto');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.add('oculto'), ms);
+}
+
+// ============================================================
+//  Sesión guardada (para volver a entrar si recargas la página)
+// ============================================================
+// Usamos sessionStorage (es de cada pestaña y sobrevive a recargar la página).
+// Si usáramos localStorage, todas las pestañas del mismo navegador compartirían
+// la sesión y al probar con varias pestañas se "robarían" el jugador unas a otras.
+function cargarSesion() {
+  try { return JSON.parse(sessionStorage.getItem('fiesta-sesion')) || null; } catch { return null; }
+}
+function guardarSesion(s) {
+  app.sesion = s;
+  try {
+    if (s) sessionStorage.setItem('fiesta-sesion', JSON.stringify(s));
+    else sessionStorage.removeItem('fiesta-sesion');
+  } catch { /* modo incógnito: da igual */ }
+}
+
+// ============================================================
+//  Pantalla de inicio
+// ============================================================
+const params = new URLSearchParams(location.search);
+$('i-nombre').value = (app.sesion && app.sesion.nombre) || localStorage.getItem('fiesta-nombre') || '';
+$('i-codigo').value = params.get('sala') || '';
+
+function leerNombre() {
+  const n = $('i-nombre').value.trim();
+  if (!n) { $('i-error').textContent = 'Escribe tu nombre primero'; return null; }
+  try { localStorage.setItem('fiesta-nombre', n); } catch { /* nada */ }
+  return n;
+}
+
+function alEntrar(r, nombre) {
+  if (!r || !r.ok) {
+    $('i-error').textContent = (r && r.error) || 'No se pudo conectar';
+    return false;
+  }
+  $('i-error').textContent = '';
+  app.miId = r.id;
+  guardarSesion({ codigo: r.codigo, nombre, ficha: r.ficha });
+  history.replaceState(null, '', '?sala=' + r.codigo); // así el enlace sirve para invitar
+  return true;
+}
+
+$('i-crear').addEventListener('click', () => {
+  desbloquearAudio();
+  const nombre = leerNombre();
+  if (!nombre) return;
+  socket.emit('crearSala', { nombre }, (r) => alEntrar(r, nombre));
+});
+
+$('i-unirse').addEventListener('click', () => {
+  desbloquearAudio();
+  const nombre = leerNombre();
+  const codigo = $('i-codigo').value.trim().toUpperCase();
+  if (!nombre) return;
+  if (codigo.length !== 4) { $('i-error').textContent = 'El código tiene 4 letras'; return; }
+  const ficha = app.sesion && app.sesion.codigo === codigo ? app.sesion.ficha : undefined;
+  socket.emit('unirse', { nombre, codigo, ficha }, (r) => alEntrar(r, nombre));
+});
+$('i-codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('i-unirse').click(); });
+
+// Logo animado de la portada: un personaje saludando
+(function logo() {
+  const c = $('inicio-logo');
+  const ctx = c.getContext('2d');
+  const anims = [new AnimPersonaje(), new AnimPersonaje(), new AnimPersonaje()];
+  const cols = ['#ff5a5f', '#3ec1ff', '#ffd23f'];
+  const sombreros = ['fiesta', 'corona', 'copa'];
+  let ultimo = performance.now();
+  function frame(t) {
+    requestAnimationFrame(frame);
+    if (pantallaActual !== 'inicio') return;
+    const dt = Math.min(0.05, (t - ultimo) / 1000); ultimo = t;
+    ctx.clearRect(0, 0, c.width, c.height);
+    anims.forEach((a, i) => {
+      const z = Math.max(0, Math.sin(t / 300 + i * 1.3)) * 30;
+      a.actualizar(dt, { z, expr: i === 1 ? 'celebra' : 'feliz' });
+      ctx.save();
+      ctx.translate(70 + i * 90, 190);
+      dibujarPersonaje(ctx, { color: cols[i], sombrero: sombreros[i], anim: a, z, expr: i === 1 ? 'celebra' : 'feliz', escala: 0.95 });
+      ctx.restore();
+    });
+  }
+  requestAnimationFrame(frame);
+})();
+
+// ============================================================
+//  Vestíbulo: botones de la cabecera
+// ============================================================
+$('v-salir').addEventListener('click', () => {
+  if (!confirm('¿Salir de la sala?')) return;
+  socket.emit('salir');
+  guardarSesion(null);
+  app.miId = null;
+  history.replaceState(null, '', '/');
+  mostrar('inicio');
+});
+
+$('v-invitar').addEventListener('click', async () => {
+  const url = `${location.origin}/?sala=${app.sala.codigo}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Fiesta de Cuerpos', text: `¡Únete a mi sala ${app.sala.codigo}!`, url });
+    else { await navigator.clipboard.writeText(url); toast('Enlace copiado'); }
+  } catch { toast(`Código: ${app.sala.codigo}`); }
+});
+
+$('v-completa').addEventListener('click', () => { desbloquearAudio(); pantallaCompleta(); });
+// En iPhone no existe la pantalla completa para páginas web: escondemos el botón
+if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) {
+  $('v-completa').classList.add('oculto');
+}
+// Tocar el aviso de "gira el móvil" intenta ponerlo en horizontal (en Android funciona)
+$('capa-girar').addEventListener('click', () => { desbloquearAudio(); pantallaCompleta(); });
+
+// ============================================================
+//  Resultados
+// ============================================================
+$('r-volver').addEventListener('click', () => {
+  if (app.sala && app.sala.campeonato && !app.sala.campeonato.campeones && !confirm('¿Abandonar el campeonato?')) return;
+  socket.emit('admin:vestibulo');
+});
+$('r-siguiente').addEventListener('click', () => {
+  socket.emit('admin:siguiente', {}, (r) => { if (r && !r.ok) toast(r.error); });
+});
+
+function pintarResultados(sala) {
+  const res = sala.resultados || { premios: [] };
+  $('r-titulo').textContent = res.titulo && res.titulo !== 'Zona de pruebas' ? res.titulo : '';
+  $('r-titulo').style.color = res.ganador === 'rojo' ? '#ff4d6d' : res.ganador === 'azul' ? '#4cc9f0' : 'white';
+  const caja = $('r-premios');
+  if (!res.premios.length) {
+    caja.innerHTML = '<p class="ayuda">Nadie ha hecho nada digno de premio… ¡vaya partida!</p>';
+  } else {
+    caja.innerHTML = res.premios.map((p, i) => `
+      <div class="premio${p.anti ? ' anti' : ''}" style="animation-delay:${i * 0.25}s">
+        <b>${p.titulo}</b>
+        <canvas></canvas>
+        <div class="quien"></div>
+        <div class="desc">${p.desc}</div>
+      </div>`).join('');
+    caja.querySelectorAll('.premio').forEach((el, i) => {
+      const p = res.premios[i];
+      const j = sala.jugadores.find((x) => x.id === p.id) || { color: '#ccc' };
+      el.querySelector('.quien').textContent = p.nombre;
+      el.querySelector('.quien').style.color = j.color;
+      retrato(el.querySelector('canvas'), { ...j, tipo: sala.modoInfo.personajes ? j.personaje : null }, 'celebra');
+    });
+  }
+  const admin = sala.adminId === app.miId;
+  pintarCampeonato(sala, admin);
+  pintarNave(res);
+  pintarPodio(sala, res);
+  pintarNocheResultados(sala, res);
+  $('r-record').textContent = typeof res.record === 'number'
+    ? (res.nuevoRecord ? `🏆 ¡NUEVO RÉCORD DE LA SALA: ${res.record}!` : `Récord de la sala: ${res.record}`) : '';
+  $('r-volver').classList.toggle('oculto', !admin);
+  $('r-espera').classList.toggle('oculto', admin);
+}
+
+// Nave con villano: puntos de cada uno en cada puesto y resumen de las rondas
+function pintarNave(res) {
+  const caja = $('r-nave');
+  if (!res.tablaNave) { caja.classList.add('oculto'); return; }
+  caja.classList.remove('oculto');
+  const puestos = [['villano', 'Villano'], ['piloto', 'Piloto'], ['radar', 'Radar'], ['artillero', 'Artillero'], ['escudos', 'Escudos'], ['ingeniero', 'Ingeniero']]
+    .filter(([k]) => res.tablaNave.some((t) => t.roles[k] !== undefined));
+  const filas = res.tablaNave.map((t, i) => `<tr class="${i === 0 ? 'top' : ''}"><td>${i + 1}</td><td class="nombre">${esc(t.nombre)}</td>
+      <td class="v">${t.total}</td>${puestos.map(([k]) => `<td>${t.roles[k] ?? '–'}</td>`).join('')}</tr>`).join('');
+  const rondas = (res.rondasNave || []).map((r) => `Ronda ${r.ronda}: villano ${esc(r.villano)} → ${r.gano === 'villano' ? '<b style="color:#ff4d6d">gana el villano</b>' : '<b style="color:#7ae582">gana la tripulación</b>'} (oleada ${r.oleada})`).join('<br>');
+  caja.innerHTML = `<h2>Puntos por puesto</h2>
+    <div class="tabla-wrap"><table class="tabla">
+      <tr><th>#</th><th>Jugador</th><th>Total</th>${puestos.map(([, n]) => `<th>${n}</th>`).join('')}</tr>${filas}
+    </table></div><p class="siguiente">${rondas}</p>`;
+}
+
+// ---------- podio de la partida ----------
+function jugadorParaDibujo(sala, id) {
+  const j = sala.jugadores.find((x) => x.id === id);
+  if (!j) return null;
+  return { ...j, tipo: sala.modo === 'futbol' ? j.personaje : null };
+}
+function pintarPodio(sala, res) {
+  const c = $('r-podio');
+  if (!res.podio || !res.podio.length) { c.classList.add('oculto'); podioResultados.parar(); return; }
+  c.classList.remove('oculto');
+  const grupos = res.podio.map((g) => g.map((id) => jugadorParaDibujo(sala, id)).filter(Boolean));
+  const pts = res.puntosNoche || {};
+  podioResultados.mostrar(grupos, { etiqueta: (j) => (pts[j.id] ? `+${pts[j.id]} pts` : '') });
+}
+
+// ---------- marcador de la noche ----------
+function tablaNoche(sala, limite = 99, resaltar = null) {
+  const filas = (sala.noche || []).slice(0, limite).map((n, i) => {
+    const j = sala.jugadores.find((x) => x.id === n.id);
+    const mas = resaltar && resaltar[n.id] ? ` <small style="color:#7ae582">+${resaltar[n.id]}</small>` : '';
+    return `<tr class="${i === 0 ? 'top' : ''}"><td>${i === 0 ? '👑' : i + 1}</td>
+      <td class="nombre" style="color:${j ? j.color : '#999'}">${esc(n.nombre)}</td>
+      <td class="v">${n.puntos}${mas}</td><td>${n.victorias}</td><td>${n.podios}</td><td>${n.premios}</td><td>${n.partidas}</td></tr>`;
+  }).join('');
+  return `<div class="tabla-wrap"><table class="tabla">
+    <tr><th>#</th><th>Jugador</th><th>Puntos</th><th>Victorias</th><th>Podios</th><th>Premios</th><th>Partidas</th></tr>${filas}</table></div>`;
+}
+function pintarNocheResultados(sala, res) {
+  const caja = $('r-noche');
+  if (!sala.noche || !sala.noche.length) { caja.classList.add('oculto'); return; }
+  caja.classList.remove('oculto');
+  caja.innerHTML = `<h2>🏆 Marcador de la noche</h2>${tablaNoche(sala, 10, res.puntosNoche)}
+    <p class="siguiente">1º: 5 puntos · 2º: 3 · 3º: 2 · por jugar: 1 · empate o cooperativo: 2 · +1 por cada premio</p>`;
+}
+function pintarNocheVestibulo(sala) {
+  const admin = sala.adminId === app.miId;
+  $('v-noche-partidas').textContent = sala.partidasNoche ? `(${sala.partidasNoche} ${sala.partidasNoche === 1 ? 'partida' : 'partidas'})` : '';
+  if (!sala.noche || !sala.noche.length) {
+    $('v-noche').innerHTML = '<p class="ayuda">Cada partida reparte puntos: 1º 5, 2º 3, 3º 2, por jugar 1, y +1 por premio. Al final, el admin corona al campeón de la noche.</p>';
+    return;
+  }
+  $('v-noche').innerHTML = tablaNoche(sala, 10) + (admin ? `<div class="r-botones">
+      <button class="btn peq" id="v-cerrar-noche">🏆 Coronar al campeón</button>
+      <button class="btn peq gris" id="v-reiniciar-noche">Puntos a cero</button></div>` : '');
+  $('v-cerrar-noche')?.addEventListener('click', () => socket.emit('admin:cerrarNoche', {}, (r) => { if (r && !r.ok) toast(r.error); }));
+  $('v-reiniciar-noche')?.addEventListener('click', () => { if (confirm('¿Borrar los puntos de la noche?')) socket.emit('admin:nuevaNoche'); });
+}
+
+// ---------- campeón de la noche ----------
+let campeonMostrado = false;
+function pintarCampeon(sala) {
+  const capa = $('capa-campeon');
+  const cn = sala.campeonNoche;
+  if (!cn) { capa.classList.add('oculto'); podioNoche.parar(); campeonMostrado = false; return; }
+  const admin = sala.adminId === app.miId;
+  capa.classList.remove('oculto');
+  $('cn-seguir').classList.toggle('oculto', !admin);
+  $('cn-nueva').classList.toggle('oculto', !admin);
+  $('cn-espera').classList.toggle('oculto', admin);
+  // grupos por puntos (los empatados comparten escalón)
+  const grupos = [];
+  for (const n of cn.tabla) {
+    const ult = grupos[grupos.length - 1];
+    if (ult && ult.puntos === n.puntos) ult.ids.push(n.id); else grupos.push({ puntos: n.puntos, ids: [n.id] });
+  }
+  const dib = grupos.slice(0, 3).map((g) => g.ids.map((id) => jugadorParaDibujo(sala, id)).filter(Boolean));
+  const ganadores = grupos[0].ids.map((id) => sala.jugadores.find((j) => j.id === id)?.nombre || '?');
+  $('cn-nombre').textContent = `${ganadores.join(' y ')} · ${grupos[0].puntos} puntos en ${cn.partidas} ${cn.partidas === 1 ? 'partida' : 'partidas'}`;
+  $('cn-tabla').innerHTML = tablaNoche({ ...sala, noche: cn.tabla });
+  if (!campeonMostrado) {
+    campeonMostrado = true;
+    sonido.gol(); setTimeout(() => sonido.trombon && sonido.pitido(), 600);
+    musica.tocar('resultados');
+  }
+  podioNoche.mostrar(dib);
+}
+$('cn-seguir').addEventListener('click', () => socket.emit('admin:seguirNoche'));
+$('cn-nueva').addEventListener('click', () => { if (confirm('¿Empezar una noche nueva? Los puntos se borran.')) socket.emit('admin:nuevaNoche'); });
+
+// Campeonato: clasificación y siguiente partido
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function pintarCampeonato(sala, admin) {
+  const c = sala.campeonato;
+  const caja = $('r-campeonato');
+  const sig = $('r-siguiente');
+  if (!c) {
+    caja.classList.add('oculto'); sig.classList.add('oculto');
+    $('r-volver').textContent = 'Volver al vestíbulo'; $('r-volver').classList.remove('gris');
+    return;
+  }
+  caja.classList.remove('oculto');
+  const titulo = c.campeones ? '🏆 ¡Campeonato terminado!'
+    : c.ultimo && c.ultimo.esFinal ? 'Final' : `Campeonato · jugados ${Math.min(c.jugados, c.totalLiga)} de ${c.totalLiga} partidos de liga`;
+  const filas = c.tabla.map((t, i) => `<tr class="${i < 4 && !c.campeones ? 'top' : ''}">
+      <td>${i + 1}</td><td class="nombre">${esc(t.nombre)}</td><td>${t.pj}</td><td class="v">${t.v}</td><td>${t.e}</td><td>${t.d}</td>
+      <td>${t.goles}</td><td>${t.asistencias}</td><td>${t.paradas}</td><td>${t.segadas}</td><td>${t.autogoles}</td></tr>`).join('');
+  let siguiente = '';
+  if (c.campeones) siguiente = `<p class="campeones">Campeones: ${c.campeones.map(esc).join(' y ')}</p>`;
+  else if (c.siguiente) {
+    siguiente = `<p class="siguiente">${c.siguiente.esFinal ? '<b>FINAL</b> (1º y 4º contra 2º y 3º)' : `Siguiente: partido ${c.siguiente.numero} de ${c.totalLiga}`}<br>
+      <span style="color:#ff4d6d">${c.siguiente.rojo.map(esc).join(', ')}</span> contra
+      <span style="color:#4cc9f0">${c.siguiente.azul.map(esc).join(', ')}</span></p>`;
+  }
+  caja.innerHTML = `<h2>${titulo}</h2>
+    <div class="tabla-wrap"><table class="tabla">
+      <tr><th>#</th><th>Jugador</th><th>PJ</th><th>Ganados</th><th>E</th><th>P</th><th>Goles</th><th>Asist.</th><th>Paradas</th><th>Segadas</th><th>Autog.</th></tr>
+      ${filas}
+    </table></div>${siguiente}`;
+  const hay = !c.campeones && c.siguiente;
+  sig.classList.toggle('oculto', !admin || !hay);
+  sig.textContent = hay && c.siguiente.esFinal ? '¡Jugar la FINAL!' : 'Siguiente partido';
+  $('r-volver').textContent = c.campeones ? 'Volver al vestíbulo' : 'Abandonar campeonato';
+  $('r-volver').classList.toggle('gris', !c.campeones);
+}
+
+// ============================================================
+//  Partida: HUD, pausa, pantalla completa
+// ============================================================
+$('h-pausa').addEventListener('click', () => socket.emit('admin:pausa', { pausa: true }));
+$('h-terminar').addEventListener('click', () => {
+  if (confirm('¿Terminar la partida ahora?')) socket.emit('admin:terminar');
+});
+$('p-seguir').addEventListener('click', () => socket.emit('admin:pausa', { pausa: false }));
+$('p-terminar').addEventListener('click', () => socket.emit('admin:terminar'));
+$('btn-tocar').addEventListener('click', () => {
+  desbloquearAudio();
+  pantallaCompleta();
+  $('capa-tocar').classList.add('oculto');
+});
+
+function estaEnPantallaCompleta() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement)
+    || matchMedia('(display-mode: fullscreen)').matches
+    || matchMedia('(display-mode: standalone)').matches
+    || navigator.standalone;
+}
+
+async function pantallaCompleta() {
+  const el = document.documentElement;
+  try {
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch { /* iPhone: no se puede, no pasa nada */ }
+  try { await screen.orientation.lock('landscape'); } catch { /* no todos los móviles lo permiten */ }
+}
+
+let bloqueoPantalla = null;
+async function pedirPantallaDespierta() {
+  // Que la pantalla no se apague mientras juegas
+  try { if ('wakeLock' in navigator && !bloqueoPantalla) bloqueoPantalla = await navigator.wakeLock.request('screen'); } catch { /* nada */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { bloqueoPantalla = null; if (pantallaActual === 'juego') pedirPantallaDespierta(); }
+});
+
+// Los mandos: mandamos como mucho ~30 mensajes por segundo
+let ultimoEnvio = 0;
+let envioPendiente = null;
+function enviarEntrada(estado) {
+  const ahora = performance.now();
+  const mandar = () => {
+    ultimoEnvio = performance.now();
+    envioPendiente = null;
+    socket.emit('entrada', { x: controles.estado.x, y: controles.estado.y, b: { ...controles.estado.b } });
+  };
+  if (ahora - ultimoEnvio > 33) mandar();
+  else if (!envioPendiente) envioPendiente = setTimeout(mandar, 33 - (ahora - ultimoEnvio));
+}
+
+// Medir el ping (ida y vuelta) cada segundo. La predicción lo necesita
+// para saber "cuánto tiempo atrás" está cada foto del servidor.
+function medirPing() {
+  if (!socket.connected) return;
+  const t0 = performance.now();
+  socket.emit('latencia', t0, () => {
+    const rtt = performance.now() - t0;
+    vista.rtt += (Math.min(rtt, 600) - vista.rtt) * 0.3;   // media suavizada
+    $('hud-ping').textContent = Math.round(vista.rtt) + ' ms';
+  });
+}
+setInterval(() => { if (pantallaActual === 'juego') medirPing(); }, 1000);
+
+// Marcador y botones del modo (PODER con su recarga, OBJETO...)
+let ultimoHud = '';
+setInterval(() => {
+  if (pantallaActual !== 'juego') return;
+  const h = vista.hud() || '';
+  if (h !== ultimoHud) { $('hud-marcador').innerHTML = h; ultimoHud = h; }
+  controles.actualizarBotones(vista.estadoBotones());
+  $('controles').classList.toggle('sin-mandos', vista.ocultarMandos());
+}, 100);
+
+// Reloj de la partida
+setInterval(() => {
+  const t = vista.tiempoRestante;
+  const el = $('hud-tiempo');
+  if (t === null || t === undefined) { el.textContent = ''; return; }
+  el.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  el.classList.toggle('poco', t <= 10);
+}, 250);
+
+// ============================================================
+//  Mensajes del servidor
+// ============================================================
+socket.on('sala', (sala) => {
+  const faseAntes = app.sala && app.sala.fase;
+  app.sala = sala;
+  vista.miId = app.miId;
+  vista.actualizarSala(sala);
+  if (!sala.jugadores.some((j) => j.id === app.miId)) return; // ya no estoy en esta sala
+
+  const admin = sala.adminId === app.miId;
+  pintarCampeon(sala);
+  if (sala.fase === 'vestibulo') {
+    mostrar('vestibulo');
+    vestibulo.render(sala);
+    pintarNocheVestibulo(sala);
+  } else if (sala.fase === 'partida') {
+    mostrar('juego');
+    $('hud-codigo').textContent = 'Sala ' + sala.codigo;
+    $('h-pausa').classList.toggle('oculto', !admin);
+    $('h-terminar').classList.toggle('oculto', !admin);
+    $('capa-pausa').classList.toggle('oculto', !sala.pausa);
+    $('pausa-admin').classList.toggle('oculto', !admin);
+    $('pausa-espera').classList.toggle('oculto', admin);
+  } else if (sala.fase === 'resultados') {
+    if (faseAntes === 'partida') sonido.pitido();
+    mostrar('resultados');
+    pintarResultados(sala);
+  }
+});
+
+socket.on('inicio', (init) => {
+  mostrar('juego');
+  controles.configurar(init.botones);
+  controles.activar();
+  ultimoHud = '';
+  $('hud-marcador').innerHTML = '';
+  vista.empezar(init, app.miId);
+  medirPing();
+  sonido.pitido();
+  // El navegador solo deja poner pantalla completa tras un toque del usuario
+  if (!estaEnPantallaCompleta()) $('capa-tocar').classList.remove('oculto');
+});
+
+socket.on('estado', (foto) => vista.alEstado(foto));
+socket.on('peticion', (d) => { toast(`${d.nombre} quiere jugar a ${d.modo}`); sonido.clic(); });
+socket.on('fx', (paquete) => vista.alEfectos(paquete));
+
+socket.on('expulsado', () => {
+  guardarSesion(null);
+  app.miId = null;
+  history.replaceState(null, '', '/');
+  mostrar('inicio');
+  toast('El admin te ha sacado de la sala', 4000);
+});
+
+// ---------- conexión / reconexión ----------
+socket.on('disconnect', () => $('aviso-conexion').classList.remove('oculto'));
+socket.on('connect', () => {
+  $('aviso-conexion').classList.add('oculto');
+  // Si teníamos sala (porque se cortó o porque recargamos la página), volvemos a entrar
+  const s = app.sesion;
+  if (!s) return;
+  socket.emit('unirse', { nombre: s.nombre, codigo: s.codigo, ficha: s.ficha }, (r) => {
+    if (r && r.ok) { app.miId = r.id; return; }
+    // La sala ya no existe o el nombre está cogido: volvemos al inicio
+    guardarSesion(null);
+    app.miId = null;
+    mostrar('inicio');
+    $('i-codigo').value = s.codigo;
+    if (r && r.error) $('i-error').textContent = r.error;
+  });
+});
+
+// Evitar el zoom con gestos en iPhone
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('dblclick', (e) => e.preventDefault());
+// Desbloquear el audio con el primer toque en cualquier sitio

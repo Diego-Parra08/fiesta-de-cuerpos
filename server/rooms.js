@@ -1,0 +1,597 @@
+// ============================================================
+//  server/rooms.js  —  Salas, jugadores y administrador
+// ------------------------------------------------------------
+//  Aquí vive TODO lo que no es física:
+//   - crear salas con código de 4 letras
+//   - unirse, salir, reconectarse con el mismo nombre
+//   - el admin: expulsar, elegir modo, equipos, ajustes,
+//     empezar / pausar / terminar
+//   - el "bucle de juego": 60 pasos de física por segundo y
+//     20 envíos de estado por segundo a los móviles
+// ============================================================
+
+const crypto = require('crypto');
+const { MODOS, CATALOGO } = require('./modos');
+const { Campeonato } = require('./campeonato');
+
+const MAX_JUGADORES = 10;
+const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sin I ni O para no confundir con 1 y 0
+const COLORES = ['#ff5a5f', '#3ec1ff', '#ffd23f', '#7ae582', '#b388ff',
+                 '#ff9f1c', '#ff70c8', '#2ee6c9', '#c0ff3e', '#f4f1de'];
+const SOMBREROS = ['ninguno', 'copa', 'gorra', 'corona', 'fiesta', 'peluca', 'vikingo', 'pirata', 'chef', 'helice', 'cresta', 'mago'];
+const CARAS = ['ninguno', 'bigote', 'gafas', 'nariz', 'barba', 'monoculo', 'parche', 'gafas3d'];
+
+const PASO_MS = 1000 / 60;            // un paso de física = 1/60 s
+const ENVIO_MS = 33;                  // enviamos el estado cada 33 ms (30 veces/s)
+const BORRAR_DESCONECTADO_MS = 3 * 60 * 1000; // si no vuelve en 3 min, se le quita
+const BORRAR_SALA_VACIA_MS = 2 * 60 * 1000;   // sala sin nadie conectado: 2 min
+
+function limpiarNombre(n) {
+  if (typeof n !== 'string') return '';
+  return n.replace(/[<>"'&]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
+}
+const mismoNombre = (a, b) => a.toLowerCase() === b.toLowerCase();
+const fichaAleatoria = () => crypto.randomBytes(12).toString('hex');
+const nuevoId = () => crypto.randomBytes(6).toString('hex');
+
+// ------------------------------------------------------------
+//  Una sala
+// ------------------------------------------------------------
+class Sala {
+  constructor(gestor, codigo) {
+    this.gestor = gestor;
+    this.io = gestor.io;
+    this.codigo = codigo;
+    this.jugadores = [];        // en orden de llegada
+    this.adminId = null;
+    this.fase = 'vestibulo';    // 'vestibulo' | 'partida' | 'resultados'
+    this.modo = 'pruebas';
+    this.ajustes = valoresPorDefecto(MODOS[this.modo].info);
+    this.juego = null;
+    this.bucle = null;
+    this.pausa = false;
+    this.resultados = null;
+    this.campeonato = null;      // liga + final (solo fútbol)
+    this.records = {};           // mejor puntuación de la sala en cada modo (p. ej. oleada de la nave)
+    this.noche = {};             // marcador de la noche: id -> {puntos, victorias, podios, premios, partidas}
+    this.partidasNoche = 0;
+    this.campeonNoche = null;    // cuando el admin cierra la noche: la clasificación final
+    this.timerBorrarSala = null;
+  }
+
+  // ---------- utilidades ----------
+  jugador(id) { return this.jugadores.find((j) => j.id === id); }
+  conectados() { return this.jugadores.filter((j) => j.conectado); }
+  equiposDelModo() { return MODOS[this.modo].info.equipos(this.ajustes); }
+
+  colorLibre() {
+    const usados = new Set(this.jugadores.map((j) => j.color));
+    return COLORES.find((c) => !usados.has(c)) || COLORES[0];
+  }
+
+  // Lo que ven todos los móviles de la sala (nunca mandamos las fichas secretas)
+  publico() {
+    const info = MODOS[this.modo].info;
+    return {
+      codigo: this.codigo,
+      adminId: this.adminId,
+      fase: this.fase,
+      pausa: this.pausa,
+      modo: this.modo,
+      ajustes: this.ajustes,
+      catalogo: CATALOGO,
+      modoInfo: {
+        nombre: info.nombre,
+        equipos: this.equiposDelModo(),
+        ajustes: info.ajustes,
+        minJugadores: info.minJugadores,
+        personajes: info.personajes || null,
+      },
+      jugadores: this.jugadores.map((j) => ({
+        id: j.id, nombre: j.nombre, color: j.color,
+        sombrero: j.sombrero, cara: j.cara,
+        equipo: j.equipo, conectado: j.conectado,
+        voto: j.voto,
+        personaje: j.personaje,
+        portero: j.portero,
+      })),
+      resultados: this.resultados,
+      campeonato: this.campeonato ? this.campeonato.publico((id) => this.jugador(id)?.nombre || '(se fue)') : null,
+      records: this.records,
+      noche: this.nochePublica(),
+      partidasNoche: this.partidasNoche,
+      campeonNoche: this.campeonNoche,
+    };
+  }
+
+  // ---------- marcador de la noche ----------
+  // Cada partida reparte puntos según el "ranking" que da el modo (grupos de empatados):
+  //   1º grupo: 5 · 2º: 3 · 3º: 2 · resto: 1 (por jugar)  +1 por cada premio
+  apuntarNoche(res, participantes) {
+    const PUNTOS = [5, 3, 2];
+    const ranking = (res.ranking && res.ranking.length) ? res.ranking : [participantes];
+    const ganados = {};
+    // un solo grupo = empate o partida cooperativa: 2 puntos para todos
+    ranking.forEach((grupo, i) => {
+      for (const id of grupo) ganados[id] = (ganados[id] || 0) + (ranking.length === 1 ? 2 : (PUNTOS[i] ?? 1));
+    });
+    for (const id of participantes) if (ganados[id] === undefined) ganados[id] = 1;
+    // +1 por premio (los anti-premios, como Turista, no dan puntos)
+    for (const p of res.premios || []) if (p.id && !p.anti && ganados[p.id] !== undefined) ganados[p.id] += 1;
+    for (const [id, pts] of Object.entries(ganados)) {
+      const j = this.jugador(id);
+      if (!j) continue;
+      const n = this.noche[id] || (this.noche[id] = { puntos: 0, victorias: 0, podios: 0, premios: 0, partidas: 0 });
+      n.puntos += pts; n.partidas++;
+      const pos = ranking.findIndex((g) => g.includes(id));
+      if (pos === 0 && ranking.length > 1) n.victorias++;
+      if (pos >= 0 && pos < 3 && ranking.length > 1) n.podios++;
+      n.premios += (res.premios || []).filter((p) => p.id === id && !p.anti).length;
+    }
+    this.partidasNoche++;
+    res.puntosNoche = ganados;
+    // el podio de esta partida (los 3 primeros grupos, con sus nombres)
+    res.podio = ranking.length > 1 ? ranking.slice(0, 3).map((g) => g.filter((id) => this.jugador(id))) : null;
+  }
+
+  nochePublica() {
+    return Object.entries(this.noche)
+      .map(([id, n]) => ({ id, nombre: this.jugador(id)?.nombre || '(se fue)', ...n }))
+      .sort((a, b) => b.puntos - a.puntos || b.victorias - a.victorias || b.premios - a.premios);
+  }
+
+  cerrarNoche() {
+    if (this.fase === 'partida') return 'Termina antes la partida';
+    const tabla = this.nochePublica();
+    if (!tabla.length) return 'Todavía no se ha jugado ninguna partida';
+    this.campeonNoche = { tabla, partidas: this.partidasNoche };
+  }
+
+  nuevaNoche() {
+    this.noche = {}; this.partidasNoche = 0; this.campeonNoche = null;
+  }
+
+  enviarSala() { this.io.to(this.codigo).emit('sala', this.publico()); }
+
+  // ---------- entrar / salir ----------
+  anadirJugador(nombre, socket) {
+    const j = {
+      id: nuevoId(),
+      ficha: fichaAleatoria(),   // "contraseña" invisible para reconectarse
+      nombre,
+      color: this.colorLibre(),
+      sombrero: 'ninguno',
+      cara: 'ninguno',
+      voto: null,                // a qué modo quiere jugar
+      personaje: null,           // futbolista elegido (null = al azar)
+      portero: false,            // se ofrece para ser portero
+      equipo: null,
+      conectado: false,
+      socketId: null,
+      timerBorrar: null,
+    };
+    this.jugadores.push(j);
+    if (!this.adminId) this.adminId = j.id;
+    this.colocarEnEquipo(j);
+    this.conectar(j, socket);
+    // En un campeonato, quien llega a mitad de partido mira (no está en el calendario)
+    if (this.fase === 'partida' && this.juego && !this.campeonato) this.juego.anadirJugador(this.datosJuego(j));
+    return j;
+  }
+
+  conectar(j, socket) {
+    // Si había otro socket "viejo" con este jugador (cambio de wifi a datos...), lo echamos
+    if (j.socketId && j.socketId !== socket.id) {
+      const viejo = this.io.sockets.sockets.get(j.socketId);
+      if (viejo) { viejo.data.salaCodigo = null; viejo.leave(this.codigo); viejo.disconnect(true); }
+    }
+    j.conectado = true;
+    j.socketId = socket.id;
+    clearTimeout(j.timerBorrar);
+    clearTimeout(this.timerBorrarSala);
+    socket.join(this.codigo);
+    socket.data.salaCodigo = this.codigo;
+    socket.data.jugadorId = j.id;
+    // Si el admin no está conectado, el admin pasa a quien llega
+    const admin = this.jugador(this.adminId);
+    if (!admin || !admin.conectado) this.adminId = j.id;
+    // Si hay partida en marcha, le mandamos el mapa para que pueda verla
+    if (this.fase === 'partida' && this.juego) { socket.emit('inicio', this.juego.datosIniciales()); }
+  }
+
+  desconectar(j, socketId) {
+    if (j.socketId !== socketId) return; // ya se reconectó con otro socket
+    j.conectado = false;
+    j.socketId = null;
+    if (this.adminId === j.id) this.pasarAdmin();
+    j.timerBorrar = setTimeout(() => {
+      if (!j.conectado) { this.quitarJugador(j.id); this.enviarSala(); }
+    }, BORRAR_DESCONECTADO_MS);
+    if (this.conectados().length === 0) {
+      this.timerBorrarSala = setTimeout(() => this.gestor.borrarSala(this.codigo), BORRAR_SALA_VACIA_MS);
+    }
+  }
+
+  pasarAdmin() {
+    const siguiente = this.conectados()[0];
+    if (siguiente) this.adminId = siguiente.id;
+    // si no hay nadie conectado, se queda como está; el primero que vuelva será admin
+  }
+
+  quitarJugador(id) {
+    const j = this.jugador(id);
+    if (!j) return;
+    clearTimeout(j.timerBorrar);
+    this.jugadores = this.jugadores.filter((x) => x.id !== id);
+    if (this.juego) this.juego.quitarJugador(id);
+    if (this.adminId === id) { this.adminId = null; this.pasarAdmin(); }
+    if (this.jugadores.length === 0) this.gestor.borrarSala(this.codigo);
+  }
+
+  // ---------- equipos ----------
+  colocarEnEquipo(j) {
+    const equipos = this.equiposDelModo();
+    if (equipos.length === 0) { j.equipo = null; return; }
+    // al equipo con menos gente
+    const cuenta = equipos.map((e) => this.jugadores.filter((x) => x.equipo === e.id).length);
+    j.equipo = equipos[cuenta.indexOf(Math.min(...cuenta))].id;
+  }
+
+  revisarEquipos() {
+    const ids = new Set(this.equiposDelModo().map((e) => e.id));
+    for (const j of this.jugadores) {
+      if (!ids.has(j.equipo)) { j.equipo = null; }
+    }
+    for (const j of this.jugadores) if (j.equipo === null) this.colocarEnEquipo(j);
+  }
+
+  equiposAleatorios() {
+    const equipos = this.equiposDelModo();
+    if (equipos.length === 0) return;
+    const mezcla = [...this.jugadores];
+    for (let i = mezcla.length - 1; i > 0; i--) { // barajar (Fisher-Yates)
+      const k = Math.floor(Math.random() * (i + 1));
+      [mezcla[i], mezcla[k]] = [mezcla[k], mezcla[i]];
+    }
+    mezcla.forEach((j, i) => { j.equipo = equipos[i % equipos.length].id; });
+  }
+
+  // ---------- partida ----------
+  datosJuego(j) {
+    return { id: j.id, nombre: j.nombre, color: j.color, equipo: j.equipo, personaje: j.personaje, portero: j.portero };
+  }
+
+  empezar() {
+    if (this.fase !== 'vestibulo') return 'Ya hay una partida en marcha';
+    const def = MODOS[this.modo];
+    if (this.conectados().length < def.info.minJugadores) {
+      return `Este modo necesita al menos ${def.info.minJugadores} jugadores`;
+    }
+    let participantes = this.jugadores;
+    if (this.modo === 'futbol' && this.ajustes.campeonato) {
+      // Campeonato: si no hay uno en marcha, se crea con los conectados
+      if (!this.campeonato) {
+        if (this.conectados().length < 2) return 'El campeonato necesita al menos 2 jugadores';
+        this.campeonato = new Campeonato(this.conectados());
+      }
+      const p = this.campeonato.partidoActual();
+      if (!p) { this.campeonato = null; return 'El campeonato ya ha terminado'; }
+      // los equipos los decide el calendario
+      for (const j of this.jugadores) j.equipo = p.rojo.includes(j.id) ? 'rojo' : p.azul.includes(j.id) ? 'azul' : j.equipo;
+      participantes = this.jugadores.filter((j) => j.conectado && (p.rojo.includes(j.id) || p.azul.includes(j.id)));
+    } else {
+      this.campeonato = null;
+    }
+    this.juego = new def.Juego(this.ajustes, participantes.map((j) => this.datosJuego(j)));
+    this.fase = 'partida';
+    this.pausa = false;
+    this.resultados = null;
+    for (const j of this.jugadores) j.voto = null; // las peticiones se borran al empezar
+    this.campeonNoche = null;
+    this.participantes = participantes.map((j) => j.id);
+    this.io.to(this.codigo).emit('inicio', this.juego.datosIniciales());
+
+    // Bucle con "paso fijo": aunque setInterval se retrase un poco,
+    // la física siempre avanza en trozos exactos de 1/60 s.
+    let acumulado = 0;
+    let ultimo = Date.now();
+    let ultimoEnvio = 0;
+    this.bucle = setInterval(() => {
+      const ahora = Date.now();
+      acumulado += Math.min(ahora - ultimo, 250);
+      ultimo = ahora;
+      while (acumulado >= PASO_MS) {
+        if (!this.pausa) this.juego.actualizar(PASO_MS / 1000);
+        acumulado -= PASO_MS;
+      }
+      if (ahora - ultimoEnvio >= ENVIO_MS - 5) { // -5: margen porque setInterval no es exacto
+        ultimoEnvio = ahora;
+        this.io.to(this.codigo).volatile.emit('estado', this.juego.estado());
+      }
+      const efectos = this.juego.sacarEventos();
+      if (efectos.length) this.io.to(this.codigo).emit('fx', { t: ahora, l: efectos });
+      if (this.juego.terminado()) this.terminar();
+    }, PASO_MS);
+    return null;
+  }
+
+  terminar() {
+    if (this.fase !== 'partida') return;
+    clearInterval(this.bucle);
+    this.bucle = null;
+    this.resultados = this.juego.resultados();
+    if (this.campeonato) this.campeonato.registrar(this.resultados);
+    this.apuntarNoche(this.resultados, this.participantes || []);
+    // Récord de la sala
+    if (typeof this.resultados.puntuacion === 'number') {
+      const antes = this.records[this.modo] || 0;
+      this.resultados.nuevoRecord = this.resultados.puntuacion > antes;
+      this.records[this.modo] = Math.max(antes, this.resultados.puntuacion);
+      this.resultados.record = this.records[this.modo];
+    }
+    this.juego.destruir();
+    this.juego = null;
+    this.fase = 'resultados';
+    this.pausa = false;
+    this.enviarSala();
+  }
+
+  volverAlVestibulo() {
+    if (this.fase === 'partida') this.terminar();
+    this.fase = 'vestibulo';
+    this.resultados = null;
+    this.campeonato = null;   // volver al vestíbulo abandona el campeonato
+    this.enviarSala();
+  }
+
+  // Campeonato: pasar al siguiente partido directamente desde los resultados
+  siguientePartido() {
+    if (this.fase !== 'resultados' || !this.campeonato || this.campeonato.terminado()) return 'No hay siguiente partido';
+    this.fase = 'vestibulo';
+    return this.empezar();
+  }
+
+  destruir() {
+    clearInterval(this.bucle);
+    if (this.juego) this.juego.destruir();
+    for (const j of this.jugadores) clearTimeout(j.timerBorrar);
+    clearTimeout(this.timerBorrarSala);
+  }
+}
+
+function valoresPorDefecto(info) {
+  const r = {};
+  for (const a of info.ajustes) r[a.clave] = a.defecto;
+  return r;
+}
+
+function valorValido(def, valor) {
+  if (def.tipo === 'interruptor') return typeof valor === 'boolean';
+  if (def.tipo === 'opciones') return def.opciones.some((o) => o.v === valor);
+  return false;
+}
+
+// ------------------------------------------------------------
+//  El gestor: recibe los mensajes de los móviles
+// ------------------------------------------------------------
+class GestorSalas {
+  constructor(io) {
+    this.io = io;
+    this.salas = new Map();
+  }
+
+  codigoNuevo() {
+    let c;
+    do {
+      c = '';
+      for (let i = 0; i < 4; i++) c += LETRAS[Math.floor(Math.random() * LETRAS.length)];
+    } while (this.salas.has(c));
+    return c;
+  }
+
+  borrarSala(codigo) {
+    const s = this.salas.get(codigo);
+    if (!s) return;
+    s.destruir();
+    this.salas.delete(codigo);
+    console.log(`Sala ${codigo} borrada`);
+  }
+
+  salaDe(socket) { return this.salas.get(socket.data.salaCodigo); }
+
+  salirDeSalaActual(socket, quitar) {
+    const s = this.salaDe(socket);
+    if (!s) return;
+    const j = s.jugador(socket.data.jugadorId);
+    socket.leave(s.codigo);
+    socket.data.salaCodigo = null;
+    if (j) {
+      if (quitar) s.quitarJugador(j.id); else s.desconectar(j, socket.id);
+    }
+    if (this.salas.has(s.codigo)) s.enviarSala();
+  }
+
+  nuevaConexion(socket) {
+    // Atajo: ejecuta "fn" solo si quien manda el mensaje es el admin de su sala
+    const comoAdmin = (fn) => (datos, ack) => {
+      const s = this.salaDe(socket);
+      if (!s || s.adminId !== socket.data.jugadorId) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Solo el admin puede hacer eso' });
+        return;
+      }
+      const error = fn(s, datos || {});
+      if (typeof ack === 'function') ack(error ? { ok: false, error } : { ok: true });
+      s.enviarSala();
+    };
+    const responder = (ack, r) => { if (typeof ack === 'function') ack(r); };
+
+    // ---- crear sala ----
+    socket.on('crearSala', (datos, ack) => {
+      const nombre = limpiarNombre(datos && datos.nombre);
+      if (!nombre) return responder(ack, { ok: false, error: 'Escribe un nombre' });
+      this.salirDeSalaActual(socket, true);
+      const codigo = this.codigoNuevo();
+      const sala = new Sala(this, codigo);
+      this.salas.set(codigo, sala);
+      const j = sala.anadirJugador(nombre, socket);
+      console.log(`Sala ${codigo} creada por ${nombre}`);
+      responder(ack, { ok: true, codigo, id: j.id, ficha: j.ficha });
+      sala.enviarSala();
+    });
+
+    // ---- unirse (o reconectarse) ----
+    socket.on('unirse', (datos, ack) => {
+      datos = datos || {};
+      const nombre = limpiarNombre(datos.nombre);
+      const codigo = String(datos.codigo || '').toUpperCase().trim();
+      if (!nombre) return responder(ack, { ok: false, error: 'Escribe un nombre' });
+      const sala = this.salas.get(codigo);
+      if (!sala) return responder(ack, { ok: false, error: 'No existe ninguna sala con ese código' });
+
+      if (socket.data.salaCodigo && socket.data.salaCodigo !== codigo) this.salirDeSalaActual(socket, false);
+
+      let j = sala.jugadores.find((x) => mismoNombre(x.nombre, nombre));
+      if (j) {
+        // Ya existe alguien con ese nombre: ¿es él mismo volviendo?
+        const esElMismo = datos.ficha && datos.ficha === j.ficha;
+        if (j.conectado && !esElMismo) {
+          return responder(ack, { ok: false, error: 'Ese nombre ya está en uso en la sala' });
+        }
+        sala.conectar(j, socket);  // recupera su sitio (color, equipo, accesorios...)
+      } else {
+        if (sala.jugadores.length >= MAX_JUGADORES) {
+          return responder(ack, { ok: false, error: 'La sala está llena (10 jugadores)' });
+        }
+        j = sala.anadirJugador(nombre, socket);
+      }
+      responder(ack, { ok: true, codigo, id: j.id, ficha: j.ficha });
+      sala.enviarSala();
+    });
+
+    // ---- salir voluntariamente ----
+    socket.on('salir', () => this.salirDeSalaActual(socket, true));
+
+    // ---- accesorios (cada jugador los suyos) ----
+    socket.on('accesorio', (datos) => {
+      const s = this.salaDe(socket);
+      if (!s || !datos) return;
+      const j = s.jugador(socket.data.jugadorId);
+      if (!j) return;
+      if (datos.tipo === 'sombrero' && SOMBREROS.includes(datos.valor)) j.sombrero = datos.valor;
+      if (datos.tipo === 'cara' && CARAS.includes(datos.valor)) j.cara = datos.valor;
+      s.enviarSala();
+    });
+
+    // ---- elegir personaje (en los modos que tienen personajes, como el fútbol) ----
+    socket.on('personaje', (datos) => {
+      const s = this.salaDe(socket);
+      if (!s || !datos) return;
+      const j = s.jugador(socket.data.jugadorId);
+      const lista = MODOS[s.modo].info.personajes || [];
+      if (!j || !(datos.id === null || lista.some((p) => p.id === datos.id))) return;
+      j.personaje = datos.id;
+      s.enviarSala();
+    });
+
+    // ---- ofrecerse de portero ----
+    socket.on('portero', (datos) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j) return;
+      j.portero = !!(datos && datos.quiere);
+      s.enviarSala();
+    });
+
+    // ---- acciones especiales durante la partida (p. ej. elegir lado en un penalti) ----
+    socket.on('accion', (datos) => {
+      const s = this.salaDe(socket);
+      if (!s || !s.juego || !datos || typeof s.juego.accion !== 'function') return;
+      s.juego.accion(socket.data.jugadorId, datos);
+    });
+
+    // ---- pedir un modo de juego (cualquiera puede) ----
+    socket.on('votar', (datos) => {
+      const s = this.salaDe(socket);
+      if (!s || !datos || s.fase === 'partida') return;
+      const j = s.jugador(socket.data.jugadorId);
+      const cat = CATALOGO.find((m) => m.id === datos.modo);
+      if (!j || !cat || !cat.disponible) return;
+      j.voto = j.voto === cat.id ? null : cat.id;   // pulsar otra vez = quitar la petición
+      if (j.voto) {
+        const admin = s.jugador(s.adminId);
+        if (admin && admin.socketId && admin.id !== j.id) {
+          this.io.to(admin.socketId).emit('peticion', { nombre: j.nombre, modo: cat.nombre });
+        }
+      }
+      s.enviarSala();
+    });
+
+    // ---- mandos durante la partida ----
+    socket.on('entrada', (e) => {
+      const s = this.salaDe(socket);
+      if (!s || !s.juego || !e) return;
+      const num = (v) => (typeof v === 'number' && isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+      const b = e.b || {};
+      s.juego.entrada(socket.data.jugadorId, {
+        x: num(e.x), y: num(e.y),
+        a: !!b.a, b: !!b.b, c: !!b.c, d: !!b.d,
+      });
+    });
+
+    // ---- medir la latencia (ping) ----
+    socket.on('latencia', (t, ack) => responder(ack, t));
+
+    // ---- acciones del admin ----
+    socket.on('admin:expulsar', comoAdmin((s, d) => {
+      const j = s.jugador(d.id);
+      if (!j || j.id === s.adminId) return 'No se puede';
+      const sock = j.socketId && this.io.sockets.sockets.get(j.socketId);
+      if (sock) { sock.emit('expulsado'); sock.leave(s.codigo); sock.data.salaCodigo = null; }
+      s.quitarJugador(j.id);
+    }));
+
+    socket.on('admin:modo', comoAdmin((s, d) => {
+      if (s.fase !== 'vestibulo') return 'Solo en el vestíbulo';
+      const cat = CATALOGO.find((m) => m.id === d.modo);
+      if (!cat || !cat.disponible || !MODOS[d.modo]) return 'Ese modo todavía no está hecho';
+      s.modo = d.modo;
+      s.ajustes = valoresPorDefecto(MODOS[d.modo].info);
+      s.revisarEquipos();
+    }));
+
+    socket.on('admin:ajuste', comoAdmin((s, d) => {
+      if (s.fase !== 'vestibulo') return 'Solo en el vestíbulo';
+      const def = MODOS[s.modo].info.ajustes.find((a) => a.clave === d.clave);
+      if (!def || !valorValido(def, d.valor)) return 'Ajuste no válido';
+      s.ajustes[d.clave] = d.valor;
+      s.revisarEquipos(); // por si cambia el número de equipos
+    }));
+
+    socket.on('admin:equipo', comoAdmin((s, d) => {
+      const j = s.jugador(d.id);
+      if (!j || !s.equiposDelModo().some((e) => e.id === d.equipo)) return 'Equipo no válido';
+      j.equipo = d.equipo;
+    }));
+
+    socket.on('admin:aleatorio', comoAdmin((s) => { s.equiposAleatorios(); }));
+    socket.on('admin:empezar', comoAdmin((s) => s.empezar()));
+    socket.on('admin:pausa', comoAdmin((s, d) => { if (s.fase === 'partida') s.pausa = !!d.pausa; }));
+    socket.on('admin:terminar', comoAdmin((s) => { s.terminar(); }));
+    socket.on('admin:vestibulo', comoAdmin((s) => { s.volverAlVestibulo(); }));
+    socket.on('admin:siguiente', comoAdmin((s) => s.siguientePartido()));
+    socket.on('admin:cerrarNoche', comoAdmin((s) => s.cerrarNoche()));
+    socket.on('admin:nuevaNoche', comoAdmin((s) => { s.nuevaNoche(); }));
+    socket.on('admin:seguirNoche', comoAdmin((s) => { s.campeonNoche = null; }));
+
+    // ---- se cae la conexión ----
+    socket.on('disconnect', () => {
+      const s = this.salaDe(socket);
+      if (!s) return;
+      const j = s.jugador(socket.data.jugadorId);
+      if (j) s.desconectar(j, socket.id);
+      if (this.salas.has(s.codigo)) s.enviarSala();
+    });
+  }
+}
+
+module.exports = { GestorSalas };

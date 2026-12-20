@@ -1,0 +1,288 @@
+// ============================================================
+//  infoModos.js — Explicación de cada modo + dibujo animado
+// ------------------------------------------------------------
+//  Lo que se ve en el vestíbulo al tocar un modo de juego.
+//  Las "imágenes" también están dibujadas con código (Canvas),
+//  usando el mismo personaje del juego.
+// ============================================================
+
+import { AnimPersonaje, dibujarPersonaje, estrella } from './personaje.js';
+
+const LINEA = '#1b1b2f';
+
+export const INFO_MODOS = {
+  pruebas: {
+    resumen: 'Un parque lleno de trastos para probar los mandos y hacer el tonto.',
+    puntos: [
+      'Joystick para moverte, botón SALTAR y botón EMPUJÓN.',
+      'Empuja a alguien con fuerza y saldrá volando, mareado y viendo estrellitas.',
+      'Hielo que resbala, barro que frena, flechas que te lanzan, trampolines, setas que rebotan y portales.',
+      'Al final hay premios: el abusón, el canguro, pies de oro…',
+    ],
+  },
+  futbol: {
+    resumen: 'Cada uno lleva a su futbolista. De 1 contra 1 hasta 5 contra 5, con superpoderes.',
+    puntos: [
+      'Elige personaje: Rayo, Muro, Imán, Cañón, Fantasma o Hielo. Cada uno tiene su poder.',
+      'Mantén pulsado CHUTAR para cargar el disparo.',
+      'Cajas sorpresa: balón gigante, portería enorme, controles al revés, dos balones…',
+      'Una SEGADA por partido: si defiendes y el balón está en tu campo, ¡cámara lenta, crac, médicos y penalti!',
+      'Penalti: el que tira elige arriba, medio o abajo, y el portero a dónde se tira.',
+      'De 2 contra 2 en adelante, cada equipo tiene portero con guantes: atrapa el balón en su área, pero no puede pasar del medio campo.',
+      'Mapas con obstáculos, rebotadores, hielo, barro, aceleradores y portales.',
+      '3 minutos de partido y gol de oro si hay empate.',
+    ],
+  },
+  nave: {
+    resumen: 'Uno es el VILLANO y lanza meteoritos y sabotajes. Los demás manejáis UNA nave, cada uno con una pantalla distinta. ¡Hay que gritar!',
+    puntos: [
+      'Villano: mueve la mirilla, elige carta y lánzala (meteoritos, cazas, EMP, niebla, hackeo, jefe…).',
+      'Piloto: mueve la nave… pero no ve los peligros.',
+      'Radar: lo ve todo, pero tiene que mantener la sintonía y contestar preguntas o se apaga.',
+      'Artillero: dispara, y para recargar pulsa los símbolos en orden.',
+      'Escudos: protege el lado del golpe y carga energía al ritmo del anillo.',
+      'Ingeniero: energía, averías y que no explote el reactor.',
+      'En cada ronda rotan TODOS los puestos. Al final: mejor villano, mejor piloto…',
+    ],
+  },
+  marioneta: {
+    resumen: 'Cada equipo mueve UNA marioneta de trapo: uno lleva un brazo, otro una pierna… ¡y hay que ponerse de acuerdo!',
+    puntos: [
+      'Para andar, las piernas tienen que turnarse: si la misma pierna da dos pasos seguidos, ¡de morros al suelo!',
+      'Los brazos agarran cosas: llaves, palancas, peldaños, una bandeja con un vaso…',
+      'Misiones obligatorias antes de la meta: puerta con llave, palanca con DOS manos, campana (¡saltad!), escalera…',
+      'Todos los equipos corren a la vez; los demás se ven como fantasmas.',
+      '3 circuitos: el patio, la cocina y el castillo. Opción de cambiar de extremidad cada 30 o 60 s.',
+    ],
+  },
+};
+
+// ------------------------------------------------------------
+//  Ilustraciones animadas. Cada una guarda sus propios personajes.
+// ------------------------------------------------------------
+const estados = new Map();
+function personajes(clave, n) {
+  if (!estados.has(clave)) estados.set(clave, Array.from({ length: n }, () => new AnimPersonaje()));
+  return estados.get(clave);
+}
+
+export function dibujarIlustracion(modo, ctx, w, h, t, dt) {
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(0, 0, w, h, 14); ctx.clip();
+  const f = { pruebas, futbol, nave, marioneta }[modo];
+  if (f) f(ctx, w, h, t, dt);
+  ctx.restore();
+}
+
+function cesped(ctx, w, h) {
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 ? '#52b788' : '#5fc495';
+    ctx.fillRect((w / 8) * i, 0, w / 8 + 1, h);
+  }
+}
+
+function balon(ctx, x, y, r, giro) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = LINEA; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.clip(); ctx.rotate(giro); ctx.fillStyle = LINEA;
+  for (let k = 0; k < 5; k++) { const a = k * 1.256; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85, r * 0.3, 0, 7); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, 7); ctx.fill();
+  ctx.restore(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke();
+  ctx.restore();
+}
+
+// --- Zona de pruebas: uno salta en un trampolín, otro empuja ---
+function pruebas(ctx, w, h, t, dt) {
+  cesped(ctx, w, h);
+  const [a, b, c] = personajes('pruebas', 3);
+  const s = h / 230;
+  // trampolín
+  const tx = w * 0.25, ty = h * 0.88;
+  ctx.fillStyle = '#ff5a8a'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(tx, ty, 42 * s, 16 * s, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2b2d42'; ctx.beginPath(); ctx.ellipse(tx, ty, 30 * s, 10 * s, 0, 0, 7); ctx.fill();
+  const fase = (t % 1.2) / 1.2;
+  const z = Math.sin(fase * Math.PI) * 90 * s;
+  a.actualizar(dt, { z, expr: z > 60 * s ? 'susto' : 'feliz' });
+  ctx.save(); ctx.translate(tx, ty); dibujarPersonaje(ctx, { color: '#ffd23f', sombrero: 'fiesta', anim: a, z: z / (s * 0.75), expr: z > 60 * s ? 'susto' : 'feliz', escala: s * 0.75 }); ctx.restore();
+  // empujón en bucle
+  const ciclo = t % 2.4;
+  const empuja = ciclo > 1 && ciclo < 1.3;
+  const mareado = ciclo > 1.15 && ciclo < 2.2;
+  const bx = w * 0.58 + (empuja ? (ciclo - 1) * 120 * s : 0);
+  const cx = w * 0.82 + (mareado ? Math.min(1, (ciclo - 1.15) * 4) * 30 * s : 0);
+  b.actualizar(dt, { vx: empuja ? 300 : 0, expr: empuja ? 'esfuerzo' : 'feliz', mirar: { x: 1, y: 0 } });
+  c.actualizar(dt, { expr: mareado ? 'mareo' : 'feliz', mirar: { x: -1, y: 0 } });
+  ctx.save(); ctx.translate(bx, h * 0.92); dibujarPersonaje(ctx, { color: '#ff5a5f', anim: b, expr: empuja ? 'esfuerzo' : 'feliz', escala: s * 0.75 }); ctx.restore();
+  ctx.save(); ctx.translate(cx, h * 0.92); dibujarPersonaje(ctx, { color: '#3ec1ff', sombrero: 'copa', anim: c, expr: mareado ? 'mareo' : 'feliz', escala: s * 0.75 }); ctx.restore();
+}
+
+// --- Fútbol: chut cargado a puerta y el portero se asusta ---
+function futbol(ctx, w, h, t, dt) {
+  cesped(ctx, w, h);
+  const s = h / 230;
+  const [del, por] = personajes('futbol', 2);
+  // portería
+  const gx = w - 30 * s, gy = h * 0.25, gh = h * 0.65;
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.5;
+  for (let k = 0; k < 8; k++) { ctx.beginPath(); ctx.moveTo(gx, gy + (gh / 8) * k); ctx.lineTo(w, gy + (gh / 8) * k); ctx.stroke(); }
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * s;
+  ctx.beginPath(); ctx.moveTo(w, gy); ctx.lineTo(gx, gy); ctx.lineTo(gx, gy + gh); ctx.lineTo(w, gy + gh); ctx.stroke();
+
+  const ciclo = t % 2.6;
+  const cargando = ciclo < 1;
+  const vuelo = Math.max(0, Math.min(1, (ciclo - 1) / 0.5));
+  // delantero con rayos de poder
+  del.actualizar(dt, { expr: cargando ? 'esfuerzo' : ciclo > 1.6 ? 'celebra' : 'feliz', mirar: { x: 1, y: 0 } });
+  ctx.save(); ctx.translate(w * 0.2, h * 0.9);
+  dibujarPersonaje(ctx, { color: '#ff5a5f', sombrero: 'gorra', anim: del, expr: cargando ? 'esfuerzo' : ciclo > 1.6 ? 'celebra' : 'feliz', escala: s * 0.75 });
+  ctx.restore();
+  if (cargando) {
+    for (let k = 0; k < 4; k++) estrella(ctx, w * 0.2 + Math.cos(t * 9 + k * 1.6) * 40 * s, h * 0.55 + Math.sin(t * 9 + k * 1.6) * 30 * s, 6 * s * ciclo + 2, '#ffd23f');
+  }
+  // balón
+  const bx0 = w * 0.32, bx1 = gx + 15 * s;
+  const bx = bx0 + (bx1 - bx0) * vuelo;
+  const by = h * 0.82 - Math.sin(vuelo * Math.PI) * h * 0.3;
+  balon(ctx, bx, by, 11 * s, t * (cargando ? 0 : 20));
+  if (vuelo > 0 && vuelo < 1) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
+    for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(bx - k * 14 * s, by - 4 + k * 3); ctx.lineTo(bx - k * 14 * s - 12 * s, by - 4 + k * 3); ctx.stroke(); }
+  }
+  if (ciclo > 1.5 && ciclo < 2.4) {
+    ctx.save(); ctx.translate(w * 0.5, h * 0.3); ctx.rotate(Math.sin(t * 10) * 0.1);
+    ctx.font = `bold ${30 * s}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = LINEA;
+    ctx.strokeText('¡GOOOL!', 0, 0); ctx.fillStyle = '#ffd23f'; ctx.fillText('¡GOOOL!', 0, 0); ctx.restore();
+  }
+  // portero
+  const susto = vuelo > 0.3 && vuelo < 1;
+  por.actualizar(dt, { expr: susto ? 'susto' : 'feliz', mirar: { x: (bx - gx) / 200, y: (by - h * 0.6) / 200 } });
+  ctx.save(); ctx.translate(gx - 25 * s + Math.sin(t * 3) * 8 * s, h * 0.86);
+  dibujarPersonaje(ctx, { color: '#3ec1ff', cara: 'gafas', anim: por, expr: susto ? 'susto' : 'feliz', escala: s * 0.65 });
+  ctx.restore();
+}
+
+// --- Nave a ciegas: la nave con cara, tripulantes en las ventanillas y un asteroide ---
+function nave(ctx, w, h, t) {
+  ctx.fillStyle = '#0d0d24'; ctx.fillRect(0, 0, w, h);
+  for (let k = 0; k < 40; k++) {
+    const x = ((k * 97) - t * (20 + (k % 3) * 25)) % w;
+    ctx.fillStyle = k % 4 ? '#ffffff88' : '#ffd23f';
+    ctx.fillRect((x + w) % w, (k * 53) % h, 2, 2);
+  }
+  const s = h / 230;
+  const ciclo = t % 3;
+  // asteroide que viene desde la derecha
+  const ax = w + 40 * s - (ciclo / 1.6) * (w * 0.6);
+  const choca = ciclo > 1.6 && ciclo < 2.2;
+  const cx = w * 0.38 + Math.sin(t * 2) * 6, cy = h * 0.52 + Math.cos(t * 1.7) * 5;
+  if (ciclo < 1.6) {
+    ctx.fillStyle = '#8d6e63'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let k = 0; k < 9; k++) { const a = k * 0.7 + t; const r = (24 + (k % 3) * 5) * s; ctx.lineTo(ax + Math.cos(a) * r, h * 0.45 + Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.save(); ctx.translate(cx + (choca ? Math.sin(t * 60) * 4 : 0), cy);
+  // escudo
+  if (choca) {
+    ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 8 * s; ctx.globalAlpha = 0.8;
+    ctx.beginPath(); ctx.arc(0, 0, 95 * s, -0.8, 0.8); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // cuerpo de la nave
+  ctx.fillStyle = '#e0e1dd'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-90 * s, -10 * s); ctx.lineTo(-120 * s, -45 * s); ctx.lineTo(-70 * s, -30 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-90 * s, 10 * s); ctx.lineTo(-120 * s, 45 * s); ctx.lineTo(-70 * s, 30 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff9f1c';
+  ctx.beginPath(); ctx.moveTo(-95 * s, -12 * s); ctx.lineTo(-130 * s - Math.random() * 15 * s, 0); ctx.lineTo(-95 * s, 12 * s); ctx.fill();
+  ctx.fillStyle = '#e0e1dd';
+  ctx.beginPath(); ctx.ellipse(0, 0, 95 * s, 48 * s, 0, 0, 7); ctx.fill(); ctx.stroke();
+  // ventanillas con tripulantes
+  const cols = ['#ff5a5f', '#ffd23f', '#7ae582'];
+  cols.forEach((c, i) => {
+    const vx = (-55 + i * 30) * s, vy = -12 * s;
+    ctx.fillStyle = '#1d3557'; ctx.beginPath(); ctx.arc(vx, vy, 11 * s, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.beginPath(); ctx.arc(vx, vy, 10 * s, 0, 7); ctx.clip();
+    const bamb = Math.sin(t * 8 + i * 2) * 3 * s + (choca ? Math.sin(t * 40 + i) * 4 * s : 0);
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(vx + bamb, vy + 4 * s, 7 * s, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(vx + bamb - 2 * s, vy + 2 * s, 2 * s, 0, 7); ctx.arc(vx + bamb + 2 * s, vy + 2 * s, 2 * s, 0, 7); ctx.fill();
+    ctx.restore();
+  });
+  // cara de la nave (delante)
+  const asustada = ciclo > 0.9 && ciclo < 1.6;
+  for (const ex of [40, 64]) {
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex * s, -10 * s, (asustada ? 12 : 10) * s, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(ex * s + 4 * s, -10 * s, (asustada ? 3 : 4.5) * s, 0, 7); ctx.fill();
+  }
+  ctx.lineWidth = 3;
+  if (asustada) { ctx.fillStyle = '#5a1020'; ctx.beginPath(); ctx.ellipse(52 * s, 18 * s, 7 * s, 9 * s, 0, 0, 7); ctx.fill(); ctx.stroke(); }
+  else if (choca) { ctx.beginPath(); ctx.moveTo(40 * s, 18 * s); ctx.quadraticCurveTo(52 * s, 30 * s, 66 * s, 18 * s); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.moveTo(42 * s, 14 * s); ctx.quadraticCurveTo(52 * s, 24 * s, 64 * s, 14 * s); ctx.stroke(); }
+  ctx.restore();
+  // etiquetas de los puestos
+  ctx.font = `bold ${12 * s}px "Trebuchet MS", sans-serif`; ctx.fillStyle = '#b9b9e0'; ctx.textAlign = 'left';
+  ctx.fillText('PILOTO · RADAR · ARTILLERO · ESCUDOS · INGENIERO', 10, h - 10);
+}
+
+// --- Marioneta: muñeco de calcetín con cada extremidad de un color (de un jugador) ---
+function marioneta(ctx, w, h, t) {
+  ctx.fillStyle = '#3d2c4f'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#7a4b2a'; ctx.fillRect(0, h * 0.88, w, h * 0.12);
+  const s = h / 230;
+  const cx = w * 0.45 + Math.sin(t * 0.8) * 30 * s;
+  const cy = h * 0.5;
+  const cols = ['#ff5a5f', '#3ec1ff', '#ffd23f', '#7ae582'];
+  // cabezas de los jugadores arriba con hilos
+  const puntos = [
+    { x: cx - 38 * s + Math.sin(t * 3) * 14 * s, y: cy - 5 * s + Math.cos(t * 2.4) * 20 * s },  // mano izq
+    { x: cx + 38 * s + Math.sin(t * 2.2 + 1) * 18 * s, y: cy - 30 * s + Math.sin(t * 3.1) * 18 * s }, // mano der
+    { x: cx - 16 * s + Math.sin(t * 4) * 10 * s, y: cy + 70 * s - Math.max(0, Math.sin(t * 4)) * 14 * s }, // pie izq
+    { x: cx + 16 * s + Math.sin(t * 4 + Math.PI) * 10 * s, y: cy + 70 * s - Math.max(0, Math.sin(t * 4 + Math.PI)) * 14 * s }, // pie der
+  ];
+  const hombros = [{ x: cx - 18 * s, y: cy - 8 * s }, { x: cx + 18 * s, y: cy - 8 * s }, { x: cx - 10 * s, y: cy + 30 * s }, { x: cx + 10 * s, y: cy + 30 * s }];
+  puntos.forEach((p, i) => {
+    const jx = w * (0.15 + i * 0.22), jy = 18 * s;
+    ctx.strokeStyle = cols[i] + 'aa'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(jx, jy + 10 * s); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.fillStyle = cols[i]; ctx.strokeStyle = LINEA; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(jx, jy, 10 * s, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(jx - 3 * s, jy - 1, 3 * s, 0, 7); ctx.arc(jx + 3 * s, jy - 1, 3 * s, 0, 7); ctx.fill();
+  });
+  // extremidades de trapo (cada una del color de su jugador)
+  puntos.forEach((p, i) => {
+    const hmb = hombros[i];
+    ctx.strokeStyle = LINEA; ctx.lineWidth = 12 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(hmb.x, hmb.y); ctx.quadraticCurveTo((hmb.x + p.x) / 2, (hmb.y + p.y) / 2 + 12 * s, p.x, p.y); ctx.stroke();
+    ctx.strokeStyle = cols[i]; ctx.lineWidth = 8 * s;
+    ctx.beginPath(); ctx.moveTo(hmb.x, hmb.y); ctx.quadraticCurveTo((hmb.x + p.x) / 2, (hmb.y + p.y) / 2 + 12 * s, p.x, p.y); ctx.stroke();
+  });
+  // cuerpo de calcetín a rayas
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(cx - 22 * s, cy - 20 * s, 44 * s, 58 * s, 14 * s);
+  ctx.fillStyle = '#e9e3d5'; ctx.fill(); ctx.clip();
+  ctx.fillStyle = '#e76f51';
+  for (let k = 0; k < 5; k++) ctx.fillRect(cx - 30 * s, cy - 18 * s + k * 13 * s, 60 * s, 5 * s);
+  ctx.restore();
+  ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(cx - 22 * s, cy - 20 * s, 44 * s, 58 * s, 14 * s); ctx.stroke();
+  // cabeza con ojos de botón y costura
+  const hx = cx + Math.sin(t * 2) * 4 * s, hy = cy - 42 * s;
+  ctx.fillStyle = '#e9e3d5'; ctx.beginPath(); ctx.arc(hx, hy, 24 * s, 0, 7); ctx.fill(); ctx.stroke();
+  for (const ex of [-9, 9]) {
+    ctx.fillStyle = '#264653'; ctx.beginPath(); ctx.arc(hx + ex * s, hy - 3 * s, 6 * s, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e9e3d5';
+    ctx.beginPath(); ctx.arc(hx + ex * s - 2 * s, hy - 3 * s, 1.2 * s, 0, 7); ctx.arc(hx + ex * s + 2 * s, hy - 3 * s, 1.2 * s, 0, 7); ctx.fill();
+  }
+  ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(hx - 10 * s, hy + 10 * s); ctx.quadraticCurveTo(hx, hy + 16 * s, hx + 10 * s, hy + 10 * s); ctx.stroke();
+  ctx.setLineDash([]);
+  // misión: una campana a la derecha
+  const bx = w * 0.85, by = h * 0.55;
+  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+  ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.sin(t * 5) * 0.2);
+  ctx.beginPath(); ctx.moveTo(-16 * s, 12 * s); ctx.quadraticCurveTo(-16 * s, -20 * s, 0, -22 * s); ctx.quadraticCurveTo(16 * s, -20 * s, 16 * s, 12 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 15 * s, 4 * s, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.font = `bold ${12 * s}px "Trebuchet MS", sans-serif`; ctx.fillStyle = '#ffd23f'; ctx.textAlign = 'center';
+  ctx.fillText('¡MISIÓN!', bx, by + 40 * s);
+}

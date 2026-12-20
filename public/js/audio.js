@@ -1,0 +1,347 @@
+// ============================================================
+//  audio.js — Sonidos cómicos generados con Web Audio
+// ------------------------------------------------------------
+//  No hay archivos de sonido: cada sonido es un oscilador
+//  (una onda) o un poco de "ruido" cuyo tono y volumen
+//  cambiamos muy rápido. Por ejemplo, "boing" = un tono que
+//  sube de golpe y baja temblando.
+//
+//  OJO: los navegadores no dejan sonar nada hasta que el
+//  usuario toca la pantalla. Por eso hay que llamar a
+//  desbloquearAudio() dentro de un toque.
+// ============================================================
+
+let ctx = null;
+let maestro = null;
+let ruidoBuffer = null;
+
+export function desbloquearAudio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    maestro = ctx.createGain();
+    maestro.gain.value = 0.55;
+    maestro.connect(ctx.destination);
+    // 1 segundo de ruido blanco, para golpes y "plofs"
+    ruidoBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const datos = ruidoBuffer.getChannelData(0);
+    for (let i = 0; i < datos.length; i++) datos[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+}
+
+const listo = () => ctx && ctx.state === 'running';
+
+// Un "tono": onda que va de f0 a f1 en 'dur' segundos
+function tono({ tipo = 'sine', f0, f1 = f0, dur = 0.15, vol = 0.5, retraso = 0, curva = 'exp' }) {
+  const t0 = ctx.currentTime + retraso;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = tipo;
+  osc.frequency.setValueAtTime(f0, t0);
+  if (curva === 'exp') osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+  else osc.frequency.linearRampToValueAtTime(f1, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g).connect(maestro);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.02);
+  return osc;
+}
+
+function ruido({ dur = 0.15, vol = 0.5, f0 = 1200, f1 = 200 }) {
+  const t0 = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = ruidoBuffer;
+  const filtro = ctx.createBiquadFilter();
+  filtro.type = 'lowpass';
+  filtro.frequency.setValueAtTime(f0, t0);
+  filtro.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(filtro).connect(g).connect(maestro);
+  src.start(t0);
+  src.stop(t0 + dur + 0.02);
+}
+
+export const sonido = {
+  boing(vol = 1) {
+    if (!listo()) return;
+    const osc = tono({ tipo: 'sine', f0: 140, f1: 520, dur: 0.09, vol: 0.5 * vol });
+    tono({ tipo: 'sine', f0: 520, f1: 260, dur: 0.22, vol: 0.4 * vol, retraso: 0.08 });
+    // vibrato: un oscilador lento que hace temblar el tono
+    const lfo = ctx.createOscillator();
+    const lg = ctx.createGain();
+    lfo.frequency.value = 28; lg.gain.value = 40;
+    lfo.connect(lg).connect(osc.frequency);
+    lfo.start(); lfo.stop(ctx.currentTime + 0.1);
+  },
+  plof(vol = 1) {
+    if (!listo()) return;
+    ruido({ dur: 0.18, vol: 0.7 * vol, f0: 1500, f1: 150 });
+    tono({ tipo: 'sine', f0: 160, f1: 45, dur: 0.2, vol: 0.7 * vol });
+  },
+  toc(vol = 1) {
+    if (!listo()) return;
+    tono({ tipo: 'triangle', f0: 420, f1: 160, dur: 0.07, vol: 0.4 * vol });
+  },
+  pum(vol = 1) {
+    if (!listo()) return;
+    tono({ tipo: 'sine', f0: 110, f1: 40, dur: 0.14, vol: 0.6 * vol });
+    ruido({ dur: 0.05, vol: 0.3 * vol, f0: 3000, f1: 800 });
+  },
+  fiu(vol = 1) { // empujón
+    if (!listo()) return;
+    ruido({ dur: 0.16, vol: 0.25 * vol, f0: 4000, f1: 600 });
+  },
+  portal(vol = 1) { // fiuuuu con temblor
+    if (!listo()) return;
+    const osc = tono({ tipo: 'sine', f0: 250, f1: 1400, dur: 0.35, vol: 0.3 * vol });
+    const lfo = ctx.createOscillator();
+    const lg = ctx.createGain();
+    lfo.frequency.value = 18; lg.gain.value = 60;
+    lfo.connect(lg).connect(osc.frequency);
+    lfo.start(); lfo.stop(ctx.currentTime + 0.36);
+  },
+  gol() { // el público grita
+    if (!listo()) return;
+    const t0 = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = ruidoBuffer; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.7;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.5, t0 + 0.4);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.6);
+    src.connect(f).connect(g).connect(maestro); src.start(t0); src.stop(t0 + 2.7);
+    [523, 659, 784, 1046].forEach((fr, i) => tono({ tipo: 'square', f0: fr, dur: 0.18, vol: 0.12, retraso: i * 0.12, curva: 'lin' }));
+  },
+  canon() {
+    if (!listo()) return;
+    ruido({ dur: 0.5, vol: 0.9, f0: 2500, f1: 80 });
+    tono({ tipo: 'sine', f0: 120, f1: 30, dur: 0.5, vol: 0.9 });
+  },
+  hielo() {
+    if (!listo()) return;
+    ruido({ dur: 0.12, vol: 0.5, f0: 8000, f1: 3000 });
+    [2093, 2637, 3136].forEach((fr, i) => tono({ tipo: 'sine', f0: fr, dur: 0.15, vol: 0.15, retraso: 0.05 + i * 0.06 }));
+  },
+  caja(vol = 1) {
+    if (!listo()) return;
+    [660, 880, 1320].forEach((fr, i) => tono({ tipo: 'triangle', f0: fr, dur: 0.1, vol: 0.25 * vol, retraso: i * 0.07 }));
+  },
+  poder(tipo, vol = 1) {
+    if (!listo()) return;
+    if (tipo === 'fantasma') { tono({ tipo: 'sine', f0: 400, f1: 250, dur: 0.6, vol: 0.3 * vol, curva: 'lin' }); return; }
+    if (tipo === 'muro') { tono({ tipo: 'square', f0: 90, f1: 60, dur: 0.25, vol: 0.3 * vol }); return; }
+    if (tipo === 'hielo') { this.hielo(); return; }
+    tono({ tipo: 'sawtooth', f0: 200, f1: 900, dur: 0.25, vol: 0.15 * vol });
+  },
+  crack() { // ¡crac! + grito
+    if (!listo()) return;
+    ruido({ dur: 0.08, vol: 1, f0: 6000, f1: 1500 });
+    tono({ tipo: 'square', f0: 900, f1: 300, dur: 0.06, vol: 0.4, retraso: 0.05 });
+    const osc = tono({ tipo: 'sawtooth', f0: 700, f1: 260, dur: 0.9, vol: 0.18, retraso: 0.15 });
+    const lfo = ctx.createOscillator(); const lg = ctx.createGain();
+    lfo.frequency.value = 9; lg.gain.value = 40; lfo.connect(lg).connect(osc.frequency);
+    lfo.start(); lfo.stop(ctx.currentTime + 1.1);
+  },
+  sirena() { // ambulancia de dibujos
+    if (!listo()) return;
+    for (let k = 0; k < 4; k++) tono({ tipo: 'square', f0: k % 2 ? 700 : 950, dur: 0.22, vol: 0.08, retraso: k * 0.24, curva: 'lin' });
+  },
+  laser(vol = 1, grave = false) {
+    if (!listo()) return;
+    tono({ tipo: 'square', f0: grave ? 600 : 1400, f1: grave ? 200 : 300, dur: 0.12, vol: 0.12 * vol });
+  },
+  zap() {
+    if (!listo()) return;
+    tono({ tipo: 'sawtooth', f0: 1800, f1: 600, dur: 0.15, vol: 0.15 });
+    ruido({ dur: 0.1, vol: 0.2, f0: 6000, f1: 2000 });
+  },
+  boom(vol = 1) {
+    if (!listo()) return;
+    ruido({ dur: 0.6 * vol + 0.2, vol: 0.8 * vol, f0: 1200, f1: 60 });
+    tono({ tipo: 'sine', f0: 90, f1: 30, dur: 0.5, vol: 0.6 * vol });
+  },
+  alarma() {
+    if (!listo()) return;
+    for (let k = 0; k < 3; k++) tono({ tipo: 'square', f0: 880, f1: 660, dur: 0.18, vol: 0.12, retraso: k * 0.22 });
+  },
+  trombon() { // "uaa uaa uaaaa"
+    if (!listo()) return;
+    [[392, 370], [370, 349], [349, 330], [330, 280]].forEach(([a, b], k) => tono({ tipo: 'sawtooth', f0: a, f1: b, dur: k === 3 ? 0.9 : 0.35, vol: 0.15, retraso: k * 0.4, curva: 'lin' }));
+  },
+  pitido() {
+    if (!listo()) return;
+    tono({ tipo: 'square', f0: 2100, f1: 2000, dur: 0.18, vol: 0.12, curva: 'lin' });
+    tono({ tipo: 'square', f0: 2100, f1: 2000, dur: 0.35, vol: 0.12, retraso: 0.22, curva: 'lin' });
+  },
+  clic() {
+    if (!listo()) return;
+    tono({ tipo: 'sine', f0: 700, f1: 900, dur: 0.05, vol: 0.2 });
+  },
+};
+
+export function vibrar(ms) {
+  // Android sí vibra. El iPhone (Safari) no deja: simplemente no pasa nada.
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* nada */ }
+}
+
+// ============================================================
+//  MÚSICA DE FONDO (también generada con código)
+// ------------------------------------------------------------
+//  Cada "tema" es una pequeña canción en bucle de 4 compases:
+//  bajo + melodía + batería (bombo, caja y charles con ruido).
+//  Un "programador" mira cada 0,1 s qué notas tocan en el
+//  próximo trocito de tiempo y las deja programadas en el reloj
+//  de Web Audio (así no se descuadra aunque el móvil vaya lento).
+//  Se puede silenciar; la elección se recuerda en el móvil.
+// ============================================================
+
+// Notas en semitonos respecto a la nota base (null = silencio). 16 pasos por compás.
+const TEMAS = {
+  vestibulo: { bpm: 104, base: 220, onda: 'triangle', vol: 0.05,
+    bajo: [0, null, 7, null, 5, null, 7, null, -2, null, 5, null, 3, null, 5, null],
+    acordes: [0, 0, 5, 7],
+    melodia: [12, null, 14, 16, null, 19, null, 16, 14, null, 12, null, 9, null, 12, null,
+      12, null, 16, 19, null, 21, null, 19, 16, null, 14, null, 12, null, null, null],
+    bateria: 'suave' },
+  futbol: { bpm: 132, base: 196, onda: 'square', vol: 0.035,
+    bajo: [0, null, 0, 12, null, 0, 7, null, 0, null, 0, 12, null, 7, 5, null],
+    acordes: [0, 5, 7, 5],
+    melodia: [7, 7, 9, null, 12, null, 9, 7, null, 4, 7, null, 9, null, null, null,
+      7, 7, 9, null, 12, null, 14, 12, null, 9, 12, null, 14, null, 16, null],
+    bateria: 'rapida' },
+  nave: { bpm: 120, base: 110, onda: 'sawtooth', vol: 0.03,
+    bajo: [0, 0, 12, 0, 0, 12, 0, 10, 0, 0, 12, 0, 7, 0, 10, 0],
+    acordes: [0, 0, -2, -4],
+    melodia: [24, null, null, 22, null, null, 19, null, 17, null, 19, null, null, null, 15, null,
+      24, null, null, 22, null, null, 27, null, 26, null, 22, null, null, null, null, null],
+    bateria: 'rapida' },
+  marioneta: { bpm: 96, base: 262, onda: 'square', vol: 0.03,
+    bajo: [0, null, null, 7, null, null, 0, null, 5, null, null, 0, null, null, 7, null],
+    acordes: [0, 5, 0, 7],
+    melodia: [12, 11, 12, null, 7, null, 4, null, 5, 4, 5, null, 9, null, 7, null,
+      12, 11, 12, null, 16, null, 14, 12, 11, null, 7, null, 12, null, null, null],
+    bateria: 'circo' },
+  pruebas: { bpm: 112, base: 233, onda: 'triangle', vol: 0.045,
+    bajo: [0, null, 7, null, 0, null, 7, null, 5, null, 12, null, 5, null, 7, null],
+    acordes: [0, 3, 5, 3],
+    melodia: [12, null, 15, null, 17, 15, 12, null, 10, null, 12, null, null, null, null, null,
+      12, null, 15, null, 17, 19, 17, null, 15, null, 12, null, null, null, null, null],
+    bateria: 'suave' },
+  resultados: { bpm: 140, base: 262, onda: 'square', vol: 0.035,
+    bajo: [0, null, 0, null, 5, null, 5, null, 7, null, 7, null, 5, null, 7, null],
+    acordes: [0, 5, 7, 0],
+    melodia: [12, null, 16, null, 19, null, 24, null, 19, null, 24, null, 28, null, null, null,
+      24, null, 22, null, 21, null, 19, null, 17, null, 19, null, 24, null, null, null],
+    bateria: 'rapida' },
+};
+
+let musicaActiva = (() => { try { return localStorage.getItem('fiesta-musica') !== 'no'; } catch { return true; } })();
+let temaActual = null;
+let temaPedido = null;
+let paso = 0;
+let siguienteNota = 0;
+let reloj = null;
+let busMusica = null;
+
+const hz = (base, semis) => base * Math.pow(2, semis / 12);
+
+function notaMusica(f, t0, dur, onda, vol) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = onda; o.frequency.setValueAtTime(f, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(busMusica);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+
+function golpeMusica(t0, tipo, vol) {
+  if (tipo === 'bombo') {
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.frequency.setValueAtTime(140, t0); o.frequency.exponentialRampToValueAtTime(45, t0 + 0.12);
+    g.gain.setValueAtTime(vol * 3, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+    o.connect(g).connect(busMusica); o.start(t0); o.stop(t0 + 0.17);
+    return;
+  }
+  const src = ctx.createBufferSource(); src.buffer = ruidoBuffer;
+  const f = ctx.createBiquadFilter(); f.type = tipo === 'charles' ? 'highpass' : 'bandpass';
+  f.frequency.value = tipo === 'charles' ? 7000 : 1800;
+  const g = ctx.createGain();
+  const dur = tipo === 'charles' ? 0.04 : 0.1;
+  g.gain.setValueAtTime(vol * (tipo === 'charles' ? 0.8 : 1.6), t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(busMusica);
+  src.start(t0, Math.random() * 0.5); src.stop(t0 + dur + 0.02);
+}
+
+function programarPaso(T, k, t0, dur) {
+  const c = Math.floor(k / 16) % 4;          // compás (0-3)
+  const p = k % 16;
+  const acorde = T.acordes[c];
+  const b = T.bajo[p];
+  if (b !== null) notaMusica(hz(T.base / 2, b + acorde), t0, dur * 1.6, 'triangle', T.vol * 1.4);
+  const m = T.melodia[(k % 32)];
+  if (m !== null && m !== undefined) notaMusica(hz(T.base, m + (c >= 2 ? acorde : 0)), t0, dur * 1.8, T.onda, T.vol);
+  // batería
+  const bat = T.bateria;
+  if (bat === 'circo') {
+    if (p % 4 === 0) golpeMusica(t0, 'bombo', T.vol);
+    if (p % 4 === 2) golpeMusica(t0, 'caja', T.vol * 0.7);
+  } else {
+    if (p % 8 === 0 || (bat === 'rapida' && p === 10)) golpeMusica(t0, 'bombo', T.vol);
+    if (p % 8 === 4) golpeMusica(t0, 'caja', T.vol);
+    if (bat === 'rapida' ? p % 2 === 0 : p % 4 === 2) golpeMusica(t0, 'charles', T.vol);
+  }
+}
+
+function programador() {
+  if (!listo() || !temaActual) return;
+  const T = TEMAS[temaActual];
+  const dur = 60 / T.bpm / 4;               // una semicorchea
+  if (siguienteNota < ctx.currentTime) siguienteNota = ctx.currentTime + 0.05;
+  while (siguienteNota < ctx.currentTime + 0.25) {
+    programarPaso(T, paso, siguienteNota, dur);
+    siguienteNota += dur; paso++;
+  }
+}
+
+function arrancarMusica() {
+  if (!ctx) return;
+  if (!busMusica) { busMusica = ctx.createGain(); busMusica.gain.value = 1; busMusica.connect(maestro); }
+  if (!reloj) reloj = setInterval(programador, 100);
+}
+
+export const musica = {
+  // Cambia el tema (si ya suena ese, no hace nada)
+  tocar(nombre) {
+    temaPedido = TEMAS[nombre] ? nombre : null;
+    if (!musicaActiva || !ctx) return;
+    if (temaActual === temaPedido) return;
+    // un fundido rápido para que el cambio no suene a golpe
+    if (busMusica) {
+      const t = ctx.currentTime;
+      busMusica.gain.cancelScheduledValues(t);
+      busMusica.gain.setValueAtTime(busMusica.gain.value, t);
+      busMusica.gain.linearRampToValueAtTime(0.0001, t + 0.15);
+      busMusica.gain.linearRampToValueAtTime(1, t + 0.5);
+    }
+    temaActual = temaPedido; paso = 0; siguienteNota = ctx.currentTime + 0.2;
+    arrancarMusica();
+  },
+  activa() { return musicaActiva; },
+  alternar() {
+    musicaActiva = !musicaActiva;
+    try { localStorage.setItem('fiesta-musica', musicaActiva ? 'si' : 'no'); } catch { /* sin almacenamiento */ }
+    if (!musicaActiva) { temaActual = null; if (busMusica && ctx) busMusica.gain.setValueAtTime(0.0001, ctx.currentTime); }
+    else { const p = temaPedido; temaActual = null; if (busMusica && ctx) busMusica.gain.setValueAtTime(1, ctx.currentTime); this.tocar(p); }
+    return musicaActiva;
+  },
+  // Al desbloquear el audio (primer toque) empieza lo que se había pedido
+  reintentar() { const p = temaPedido; temaActual = null; this.tocar(p); },
+};
