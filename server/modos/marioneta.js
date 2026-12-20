@@ -624,18 +624,18 @@ class Juego {
     const brazos = l.filter((x) => x[0] === 'b'), piernas = l.filter((x) => x[0] === 'p');
     const lado = (p) => (p[1] === 'i' ? 'I' : 'D');
     if (l.length === 4) {
-      if (pulsa('a')) this.paso(e, 'I', j);
-      if (pulsa('b')) this.paso(e, 'D', j);
+      if (pulsa('b')) this.paso(e, 'I', j);
+      if (pulsa('a')) this.paso(e, 'D', j);
       if (pulsa('c')) { if (e.agarre.I || e.agarre.D) { this.soltar(e, 'I'); this.soltar(e, 'D'); } else { this.agarrar(e, 'I', j); this.agarrar(e, 'D', j); } }
       if (pulsa('d')) this.saltar(e, j);
     } else if (brazos.length === 2) {
-      if (pulsa('a')) this.alternarAgarre(e, 'I', j);
-      if (pulsa('b')) this.alternarAgarre(e, 'D', j);
+      if (pulsa('b')) this.alternarAgarre(e, 'I', j);
+      if (pulsa('a')) this.alternarAgarre(e, 'D', j);
     } else if (brazos.length === 1) {
       if (pulsa('a')) this.alternarAgarre(e, lado(brazos[0]), j);
     } else if (piernas.length === 2) {
-      if (pulsa('a')) this.paso(e, 'I', j);
-      if (pulsa('b')) this.paso(e, 'D', j);
+      if (pulsa('b')) this.paso(e, 'I', j);
+      if (pulsa('a')) this.paso(e, 'D', j);
       if (pulsa('c')) this.saltar(e, j);
     } else if (piernas.length === 1) {
       const ld = lado(piernas[0]);
