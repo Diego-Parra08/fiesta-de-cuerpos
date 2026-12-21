@@ -109,6 +109,8 @@ export function alEstado(vista, foto) {
   if (f.cine && f.cine.tipo === 'penalti' && !foto.cine && foto.f !== 'gol') { grada.parar(); musica.atenuar(1); }
   f.cine = foto.cine;
   f.meta = foto.meta;
+  // Últimos 30 segundos del partido: música de cuenta atrás
+  musica.cuentaAtras(foto.tiempo != null && foto.tiempo <= 30 && foto.tiempo > 0);
   actualizarCapaPenalti(vista, foto.cine);
   f.marcador = foto.mc;
   f.oro = foto.oro;

@@ -389,3 +389,11 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **La sangre es de dibujos animados**: gotas rojas, charco que se seca en 40 s, estrellitas y escayola. Nada realista.
 - **Los botones se esconden** durante la segada, el penalti y la celebración de un gol, para que no tapen la portería de la derecha.
 - **Peticiones de juego**: el admin decide igualmente, pero todos ven quién pide qué. Las peticiones se borran al empezar cada partida.
+
+## Novedades de la versión 1.2: música de verdad
+
+- Cada modo tiene su lista de canciones (MP3 de **Pixabay**, licencia libre para juegos): samba en el fútbol, épica espacial en la nave, circo en la marioneta y videojuego retro en la sala de espera y la zona de pruebas.
+- Cada ~55 s cambia de canción con un fundido cruzado, en orden aleatorio y sin repetir seguido.
+- En el fútbol, los últimos 30 s del partido suena música de cuenta atrás (si hay gol de oro, vuelve la samba).
+- Los trozos están en `public/musica/` y se generan con `tools/preparar_musica.py` (busca el tramo con más energía de cada canción e iguala el volumen). Créditos en `public/musica/CREDITOS.txt`.
+- Si no hay canciones para algo (por ejemplo, la pantalla de resultados), suena la música generada de antes.

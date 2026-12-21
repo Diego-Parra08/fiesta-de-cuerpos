@@ -1,0 +1,45 @@
+{
+ "futbol": [
+  "futbol/01.mp3",
+  "futbol/02.mp3",
+  "futbol/03.mp3",
+  "futbol/04.mp3",
+  "futbol/05.mp3",
+  "futbol/06.mp3",
+  "futbol/07.mp3"
+ ],
+ "nave": [
+  "nave/01.mp3",
+  "nave/02.mp3",
+  "nave/03.mp3",
+  "nave/04.mp3",
+  "nave/05.mp3",
+  "nave/06.mp3",
+  "nave/07.mp3"
+ ],
+ "marioneta": [
+  "marioneta/01.mp3",
+  "marioneta/02.mp3",
+  "marioneta/03.mp3",
+  "marioneta/04.mp3",
+  "marioneta/05.mp3",
+  "marioneta/06.mp3",
+  "marioneta/07.mp3",
+  "marioneta/08.mp3"
+ ],
+ "vestibulo": [
+  "vestibulo/01.mp3",
+  "vestibulo/02.mp3",
+  "vestibulo/03.mp3",
+  "vestibulo/04.mp3",
+  "vestibulo/05.mp3",
+  "vestibulo/06.mp3",
+  "vestibulo/07.mp3",
+  "vestibulo/08.mp3"
+ ],
+ "cuentaAtras": [
+  "cuentaAtras/01.mp3",
+  "cuentaAtras/02.mp3",
+  "cuentaAtras/03.mp3"
+ ]
+}

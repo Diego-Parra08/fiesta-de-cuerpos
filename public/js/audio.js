@@ -361,11 +361,135 @@ function arrancarMusica() {
   if (!reloj) reloj = setInterval(programador, 100);
 }
 
+// ============================================================
+//  CANCIONES DE VERDAD (archivos MP3 de /musica)
+// ------------------------------------------------------------
+//  /musica/lista.json dice qué trozos (de ~55 s) hay para cada
+//  modo. Si un modo tiene canciones, suenan en vez del tema
+//  generado: se barajan y, cuando acaba una, entra la siguiente
+//  con un fundido cruzado, así no se repite enseguida.
+//  Los trozos se descargan y decodifican uno a uno (el siguiente
+//  se prepara mientras suena el actual) y suenan con Web Audio,
+//  que en iPhone funciona mejor que <audio>.
+//  "cuentaAtras" es especial: suena al final del partido.
+// ============================================================
+const SOLAPE = 2.5;            // segundos de fundido cruzado entre canciones
+const VOL_CANCION = 0.55;      // volumen de las canciones respecto a los efectos
+let listaCanciones = null;     // { futbol: ['futbol/01.mp3', ...], ... }
+const cargaLista = fetch('/musica/lista.json').then((r) => (r.ok ? r.json() : {}))
+  .catch(() => ({})).then((l) => { listaCanciones = l || {}; if (temaPedido) musica.reintentar(); });
+const ALIAS_LISTA = { pruebas: 'vestibulo' };   // la zona de pruebas usa la música de la sala
+const cacheBuffers = new Map();                  // ruta -> Promise<AudioBuffer> (solo unos pocos)
+
+function listaDe(nombre) {
+  if (!listaCanciones || !nombre) return null;
+  const l = listaCanciones[nombre] || listaCanciones[ALIAS_LISTA[nombre]];
+  return l && l.length ? l : null;
+}
+function cargarBuffer(ruta) {
+  if (!cacheBuffers.has(ruta)) {
+    const p = fetch('/musica/' + ruta).then((r) => r.arrayBuffer())
+      .then((datos) => new Promise((ok, mal) => ctx.decodeAudioData(datos, ok, mal)));
+    p.catch(() => cacheBuffers.delete(ruta));
+    cacheBuffers.set(ruta, p);
+    // no guardamos más de 4 canciones decodificadas (ocupan memoria)
+    while (cacheBuffers.size > 4) cacheBuffers.delete(cacheBuffers.keys().next().value);
+  }
+  return cacheBuffers.get(ruta);
+}
+
+const repro = {
+  nombre: null,      // lista que suena ('futbol', 'cuentaAtras'...)
+  orden: [], pos: 0, // orden barajado
+  actual: null,      // { src, g, fin }
+  temporizador: null,
+  generacion: 0,     // cambia cada vez que se cambia de lista (para ignorar cargas viejas)
+  ultima: null,
+};
+
+function barajar(l, evitar) {
+  const a = l.slice();
+  for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; }
+  if (a.length > 1 && a[0] === evitar) [a[0], a[1]] = [a[1], a[0]];   // que no repita la que acaba de sonar
+  return a;
+}
+function apagarCancion(c, enSeg = 0.6) {
+  if (!c || !ctx) return;
+  const t = ctx.currentTime;
+  try {
+    c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(Math.max(0.0001, c.g.gain.value), t);
+    c.g.gain.linearRampToValueAtTime(0.0001, t + enSeg); c.src.stop(t + enSeg + 0.05);
+  } catch { /* ya parada */ }
+}
+function pararCanciones(enSeg = 0.6) {
+  repro.generacion++;
+  clearTimeout(repro.temporizador); repro.temporizador = null;
+  apagarCancion(repro.actual, enSeg); repro.actual = null; repro.nombre = null;
+}
+function siguienteRuta() {
+  const l = listaDe(repro.nombre);
+  if (!l) return null;
+  if (repro.pos >= repro.orden.length) { repro.orden = barajar(l, repro.ultima); repro.pos = 0; }
+  return repro.orden[repro.pos++];
+}
+// Pone a sonar una ruta en cuanto esté descargada; programa la siguiente
+function sonarCancion(ruta, gen, { unaVez = false, entrada = 1.2 } = {}) {
+  cargarBuffer(ruta).then((buf) => {
+    if (gen !== repro.generacion || !musicaActiva) return;
+    arrancarMusica();
+    const t = ctx.currentTime + 0.05;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(VOL_CANCION, t + entrada);
+    src.connect(g).connect(busMusica);
+    src.start(t);
+    const anterior = repro.actual;
+    repro.actual = { src, g, ruta };
+    repro.ultima = ruta;
+    apagarCancion(anterior, SOLAPE);
+    if (unaVez) return;
+    // cuando queden SOLAPE segundos, que entre la siguiente (y la vamos descargando ya)
+    const sig = siguienteRuta();
+    if (sig) cargarBuffer(sig);
+    const espera = Math.max(1, (buf.duration - SOLAPE) * 1000);
+    clearTimeout(repro.temporizador);
+    repro.temporizador = setTimeout(() => {
+      if (gen !== repro.generacion) return;
+      if (sig) sonarCancion(sig, gen, { entrada: SOLAPE });
+    }, espera);
+  }).catch(() => {
+    // si una canción falla, probamos con la siguiente
+    if (gen !== repro.generacion || unaVez) return;
+    const sig = siguienteRuta();
+    if (sig && sig !== ruta) setTimeout(() => sonarCancion(sig, gen), 500);
+  });
+}
+function empezarLista(nombre) {
+  pararCanciones(0.8);
+  repro.nombre = nombre;
+  repro.orden = barajar(listaDe(nombre), repro.ultima); repro.pos = 0;
+  const gen = repro.generacion;
+  const unaVez = nombre === 'cuentaAtras';
+  sonarCancion(siguienteRuta(), gen, { unaVez, entrada: unaVez ? 0.4 : 1.2 });
+}
+
+let cuentaAtrasActiva = false;
+
 export const musica = {
   // Cambia el tema (si ya suena ese, no hace nada)
   tocar(nombre) {
-    temaPedido = TEMAS[nombre] ? nombre : null;
+    if (nombre !== temaPedido) cuentaAtrasActiva = false;
+    temaPedido = nombre || null;
     if (!musicaActiva || !ctx) return;
+    // ¿Hay canciones para esto? Entonces nada de tema generado
+    const deseada = cuentaAtrasActiva && listaDe('cuentaAtras') ? 'cuentaAtras' : (listaDe(temaPedido) ? temaPedido : null);
+    if (deseada) {
+      temaActual = null;
+      if (repro.nombre !== deseada) empezarLista(deseada);
+      return;
+    }
+    if (repro.nombre) pararCanciones();
+    if (!TEMAS[temaPedido]) { temaActual = null; return; }
     if (temaActual === temaPedido) return;
     // un fundido rápido para que el cambio no suene a golpe
     if (busMusica) {
@@ -379,6 +503,15 @@ export const musica = {
     arrancarMusica();
   },
   activa() { return musicaActiva; },
+  // Últimos segundos del partido: suena la música de cuenta atrás (si hay)
+  cuentaAtras(si) {
+    si = !!si;
+    if (si === cuentaAtrasActiva) return;
+    cuentaAtrasActiva = si;
+    if (listaDe('cuentaAtras')) this.tocar(temaPedido);
+  },
+  // Se llama al cargar el juego para que la lista esté lista antes
+  precargar() { return cargaLista; },
   // Bajar/subir la música (p. ej. durante un penalti, para oír la grada)
   atenuar(nivel = 1) {
     if (!busMusica || !ctx || !musicaActiva) return;
@@ -390,7 +523,7 @@ export const musica = {
   alternar() {
     musicaActiva = !musicaActiva;
     try { localStorage.setItem('fiesta-musica', musicaActiva ? 'si' : 'no'); } catch { /* sin almacenamiento */ }
-    if (!musicaActiva) { temaActual = null; if (busMusica && ctx) busMusica.gain.setValueAtTime(0.0001, ctx.currentTime); }
+    if (!musicaActiva) { temaActual = null; pararCanciones(0.2); if (busMusica && ctx) busMusica.gain.setValueAtTime(0.0001, ctx.currentTime); }
     else { const p = temaPedido; temaActual = null; if (busMusica && ctx) busMusica.gain.setValueAtTime(1, ctx.currentTime); this.tocar(p); }
     return musicaActiva;
   },
