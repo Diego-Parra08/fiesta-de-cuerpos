@@ -46,19 +46,21 @@ const ALTURA_CADERA = 66;  // de pie, la cadera está a esto del suelo
 const ALCANCE = 60;        // lo que llega la mano desde el hombro
 
 const PARTES = ['bi', 'bd', 'pi', 'pd'];
+// Cuánto sube la barra de equilibrio de la bandeja/cuchara con cada cosa (y cuánto baja sola)
+const K_EQ = { acel: Number(process.env.K_ACEL) || 0.012, acelV: 0.006, vel: 0.003, mano: 0.006, bajaQuieto: 0.6, bajaAndando: Number(process.env.K_BAJA) || 0.25 };
 const NOMBRE_PARTE = { bi: 'BRAZO IZQ.', bd: 'BRAZO DER.', pi: 'PIERNA IZQ.', pd: 'PIERNA DER.' };
 
 // ============================================================
 //  Circuitos: se construyen juntando "tramos"
 // ============================================================
 const CIRCUITOS = {
-  patio: { nombre: 'El patio', tramos: ['inicio', 'llave', 'escalones', 'campana', 'palanca', 'meta'] },
+  patio: { nombre: 'El patio', tramos: ['inicio', 'llave', 'escalones', 'huevo', 'campana', 'palanca', 'meta'] },
   cocina: { nombre: 'La cocina', tramos: ['inicio', 'bandeja', 'escalones', 'palanca', 'plataformas', 'campana', 'meta'] },
   castillo: { nombre: 'El castillo', tramos: ['inicio', 'escalera', 'llave', 'plataformas', 'bandeja', 'campana', 'meta'] },
 };
 const NOMBRE_MISION = {
   llave: 'Abrir la puerta con la llave', palanca: 'Palanca con las DOS manos', escalera: 'Subir la escalera',
-  bandeja: 'Llevar el vaso en la bandeja', campana: 'Tocar la campana (¡saltad!)', plataformas: 'Cruzar las plataformas',
+  bandeja: 'Llevar el vaso en la bandeja', huevo: 'Llevar el huevo en la cuchara', campana: 'Tocar la campana (¡saltad!)', plataformas: 'Cruzar las plataformas',
 };
 
 function construirCircuito(id) {
@@ -119,12 +121,23 @@ function construirCircuito(id) {
         suelo(950);
         c.suelo.push({ x: x0 + 130, y: SUELO - 92, w: 80, h: 10, tipo: 'repisa' });
         c.mesas.push({ x: x0 + 130, y: SUELO - 92, w: 80, tipo: 'recoger' });
-        c.bandejas.push({ x: x0 + 170, y: SUELO - 92 - 7, entrega: { x: x0 + 740, w: 90, y: SUELO - 92 }, mision: c.misiones.length });
+        c.bandejas.push({ tipo: 'bandeja', x: x0 + 170, y: SUELO - 92 - 7, entrega: { x: x0 + 740, w: 90, y: SUELO - 92 }, mision: c.misiones.length });
         bloque(x0 + 430, 80, 16, 'madera');                                  // un bache
         // la entrega es una ventanilla: hay que mantener la bandeja (con el vaso) dentro del recuadro
         c.mesas.push({ x: x0 + 740, y: SUELO - 92, w: 90, tipo: 'entregar' });
         mision('bandeja', x0 + 785);
         c.controles.push(x0 + 330);
+        break;
+      case 'huevo':
+        // el huevo en la cuchara: con UNA mano, y hay que ir con mucho cuidado
+        suelo(820);
+        c.suelo.push({ x: x0 + 110, y: SUELO - 92, w: 70, h: 10, tipo: 'repisa' });
+        c.mesas.push({ x: x0 + 110, y: SUELO - 92, w: 70, tipo: 'recoger' });
+        c.bandejas.push({ tipo: 'huevo', x: x0 + 145, y: SUELO - 92 - 7, entrega: { x: x0 + 620, w: 90, y: SUELO - 92 }, mision: c.misiones.length });
+        bloque(x0 + 360, 70, 14, 'madera');                                  // un bache pequeño
+        c.mesas.push({ x: x0 + 620, y: SUELO - 92, w: 90, tipo: 'nido' });
+        mision('huevo', x0 + 665);
+        c.controles.push(x0 + 260);
         break;
       case 'campana':
         suelo(520);
@@ -295,12 +308,13 @@ class Juego {
     return e;
   }
 
+  // Bandeja con vaso o cuchara con huevo: se lleva con una mano y tiene una barra de EQUILIBRIO.
+  //   equilibrio 0 = tranquilo · 1 = ¡se cae! (sube al andar rápido, saltar, tropezar, mover la mano...)
+  //   En la bandeja, la otra mano puede SUJETAR EL VASO: se tambalea mucho menos.
   crearBandeja(b) {
     return {
-      e1: punto(b.x - 35, b.y, 6, 0.5), e2: punto(b.x + 35, b.y, 6, 0.5),
-      g1: punto(b.x, b.y - 12, 7, 0.5), g2: punto(b.x, b.y - 40, 7, 0.5),
-      manos: { 1: null, 2: null }, rota: 0, hecha: false, quieta: 0,
-      aparcada: true,   // quieta en su repisa hasta que alguien la coge
+      tipo: b.tipo || 'bandeja', x: b.x, y: b.y, mano: null, sujeta: null,
+      equilibrio: 0, rota: 0, hecha: false, quieta: 0, aparcada: true, pvx: 0, pvy: 0, osc: 0,
     };
   }
 
@@ -463,7 +477,7 @@ class Juego {
       if (apoyado && !colgado && e.tSalto <= 0) {
         const objetivo = g - ALTURA_CADERA;
         if (cad.y > objetivo - 2) {
-          const suave = e.bandejas.some((b) => b.manos[1] || b.manos[2]) ? 0.1 : 0.25;   // con la bandeja, sin tirones
+          const suave = e.bandejas.some((b) => b.mano) ? 0.1 : 0.25;   // con la bandeja, sin tirones
           const d = (objetivo - cad.y) * suave * k;
           cad.y += d; cue.y += d;
         }
@@ -496,7 +510,7 @@ class Juego {
         if (k > 0 && (apoyado || colgado)) {
           // la pierna empuja el cuerpo: lleva su velocidad hacia la del paso
           // velocidad suave: acelera y frena (con la bandeja, más despacio)
-          const conBandeja = e.bandejas.some((b) => b.manos[1] || b.manos[2]);
+          const conBandeja = e.bandejas.some((b) => b.mano);
           const vObj = s.dir * 5.2 * k * Math.sin(Math.PI * Math.min(1, prog * 1.15)) * (conBandeja ? 0.6 : 1);
           for (const p of [cad, cue, cab]) {
             const vx = p.x - p.px;
@@ -554,7 +568,7 @@ class Juego {
           }
         } else {
           // con la bandeja las manos se mueven más despacio (si no, el vaso sale volando)
-          const conB = ag && ag.bandeja !== undefined;
+          const conB = ag && (ag.bandeja !== undefined || ag.sujeta !== undefined);
           if (conB) {
             // la mano lleva la velocidad del cuerpo (sin balancearse por su cuenta)
             mano.x = mano.px + (cue.x - cue.px); mano.y = mano.py + (cue.y - cue.py);
@@ -623,19 +637,21 @@ class Juego {
     const l = g.l;
     const brazos = l.filter((x) => x[0] === 'b'), piernas = l.filter((x) => x[0] === 'p');
     const lado = (p) => (p[1] === 'i' ? 'I' : 'D');
+    // En el móvil el botón A está a la DERECHA y el B a su izquierda:
+    // por eso A = lado derecho y B = lado izquierdo (así cada botón está en su lado).
     if (l.length === 4) {
-      if (pulsa('b')) this.paso(e, 'I', j);
       if (pulsa('a')) this.paso(e, 'D', j);
+      if (pulsa('b')) this.paso(e, 'I', j);
       if (pulsa('c')) { if (e.agarre.I || e.agarre.D) { this.soltar(e, 'I'); this.soltar(e, 'D'); } else { this.agarrar(e, 'I', j); this.agarrar(e, 'D', j); } }
       if (pulsa('d')) this.saltar(e, j);
     } else if (brazos.length === 2) {
-      if (pulsa('b')) this.alternarAgarre(e, 'I', j);
       if (pulsa('a')) this.alternarAgarre(e, 'D', j);
+      if (pulsa('b')) this.alternarAgarre(e, 'I', j);
     } else if (brazos.length === 1) {
       if (pulsa('a')) this.alternarAgarre(e, lado(brazos[0]), j);
     } else if (piernas.length === 2) {
-      if (pulsa('b')) this.paso(e, 'I', j);
       if (pulsa('a')) this.paso(e, 'D', j);
+      if (pulsa('b')) this.paso(e, 'I', j);
       if (pulsa('c')) this.saltar(e, j);
     } else if (piernas.length === 1) {
       const ld = lado(piernas[0]);
@@ -705,14 +721,15 @@ class Juego {
     let ag = null;
     // llaves
     e.llaves.forEach((l, i) => { if (!ag && !l.usada && !l.mano && cerca(l.x, l.y)) { ag = { llave: i }; l.mano = lado; } });
-    // bandejas (por los extremos)
+    // bandeja / cuchara: la coge una mano; en la bandeja, la otra mano puede sujetar el vaso
     e.bandejas.forEach((b, i) => {
       if (ag || b.hecha || b.rota) return;
-      for (const k of [1, 2]) {
-        if (ag || b.manos[k] || !cerca(b['e' + k].x, b['e' + k].y)) continue;
-        ag = { bandeja: i, extremo: k }; b.manos[k] = lado;
+      if (!b.mano && cerca(b.x, b.y, 42)) {
+        ag = { bandeja: i }; b.mano = lado;
         // la mano va a la bandeja (y no al revés: así no se da un tirón)
-        mano.x = b['e' + k].x; mano.y = b['e' + k].y; mano.px = mano.x; mano.py = mano.y;
+        mano.x = b.x; mano.y = b.y + 6; mano.px = mano.x; mano.py = mano.y;
+      } else if (b.mano && b.mano !== lado && b.tipo === 'bandeja' && !b.sujeta && cerca(b.x, b.y - 22, 46)) {
+        ag = { sujeta: i }; b.sujeta = lado;
       }
     });
     // palancas
@@ -743,8 +760,16 @@ class Juego {
       const m = e.pts[MANO[lado]]; l.px = l.x - (m.x - m.px); l.py = l.y - (m.y - m.py);
     }
     if (ag.bandeja !== undefined) {
-      const b = e.bandejas[ag.bandeja]; b.manos[ag.extremo] = null;
+      // soltar la bandeja: si está en su sitio cuenta como entregada; si no, ¡se cae!
+      const b = e.bandejas[ag.bandeja];
+      b.mano = null;
+      if (b.sujeta) { e.agarre[b.sujeta] = null; b.sujeta = null; }
+      if (!b.hecha && !b.aparcada) {
+        if (this.enEntrega(b, this.c.bandejas[ag.bandeja])) this.entregar(e, b, ag.bandeja);
+        else { e.agarre[lado] = null; this.romper(e, b); }
+      }
     }
+    if (ag.sujeta !== undefined) e.bandejas[ag.sujeta].sujeta = null;
     e.agarre[lado] = null;
     if (!sinSonido) this.eventos.push({ t: 'suelta', eq: e.id, lado });
   }
@@ -762,6 +787,11 @@ class Juego {
       if (!ag) continue;
       const m = e.pts[MANO[lado]];
       if (ag.ancla) { m.x = ag.ancla.x; m.y = ag.ancla.y; m.fijo = true; }
+      if (ag.sujeta !== undefined) {
+        // la mano que sujeta el vaso va pegada a él
+        const b = e.bandejas[ag.sujeta];
+        m.x = b.x + 4; m.y = b.y - 22;
+      }
       if (ag.palanca !== undefined) {
         const pc = this.c.palancas[ag.palanca], s = e.palancas[ag.palanca];
         m.x = pc.x + Math.sin(s.a) * pc.largo; m.y = pc.y - Math.cos(s.a) * pc.largo; m.fijo = true;
@@ -832,7 +862,7 @@ class Juego {
       }
     });
     // bandejas con vaso
-    e.bandejas.forEach((b, i) => this.pasoBandeja(e, b, i, dt, R));
+    e.bandejas.forEach((b, i) => this.pasoBandeja(e, b, i, dt));
   }
 
   misionDe(tipo, n) {
@@ -841,7 +871,7 @@ class Juego {
     return -1;
   }
 
-  pasoBandeja(e, b, i, dt, R) {
+  pasoBandeja(e, b, i, dt) {
     const def = this.c.bandejas[i];
     if (b.hecha) return;
     if (b.rota > 0) {
@@ -849,93 +879,50 @@ class Juego {
       if (b.rota <= 0) Object.assign(b, this.crearBandeja(def));
       return;
     }
+    if (!b.mano) return;                      // en su repisa, esperando
     const P = e.pts;
-    // aparcada hasta que la cogen con las dos manos (o se la llevan con una)
-    if (b.aparcada) {
-      if (b.manos[1] && b.manos[2]) b.aparcada = false;
-      for (const k of [1, 2]) {
-        if (!b.manos[k]) continue;
-        const m = P[MANO[b.manos[k]]], ex = b['e' + k];
-        if (Math.hypot(m.x - ex.x, m.y - ex.y) > 25) b.aparcada = false;
-      }
-    }
-    if (b.aparcada) return;
-    b.ant = { x1: b.e1.x, y1: b.e1.y, x2: b.e2.x, y2: b.e2.y };   // para saber cuánto se mueve la bandeja
-    for (const p of [b.e1, b.e2, b.g1]) integrar(p);
-    for (let it = 0; it < 6; it++) {
-      // los extremos agarrados van con la mano
-      for (const k of [1, 2]) if (b.manos[k]) { const m = P[MANO[b.manos[k]]]; const ex = b['e' + k]; ex.x = m.x; ex.y = m.y; ex.fijo = true; }
-      palo(b.e1, b.e2, 70);
-      // vaso encima de la bandeja
-      this.vasoSobreBandeja(b, it === 5);
-      for (const p of [b.e1, b.e2]) if (!p.fijo) for (const r of R) chocarRect(p, r, it === 5);
-      for (const r of R) if (chocarRect(b.g1, r, it === 5)) b.g1.tocaSuelo = true;
-      b.e1.fijo = false; b.e2.fijo = false;
-    }
-    // con las dos manos: las manos no se pueden separar ni juntar mucho
-    if (b.manos[1] && b.manos[2]) {
-      const m1 = P[MANO[b.manos[1]]], m2 = P[MANO[b.manos[2]]];
-      palo(m1, m2, 70, 0.3);
-    }
-    // ¿se ha caído el vaso?
-    // la parte de arriba del vaso (solo para dibujarlo): siempre derecho
-    b.g2.x = b.g1.x; b.g2.y = b.g1.y - 28; b.g2.px = b.g2.x; b.g2.py = b.g2.y;
-    if (b.g1.tocaSuelo || b.g1.y > FONDO) {
-      b.rota = 1.3;
-      for (const k of [1, 2]) if (b.manos[k]) { e.agarre[b.manos[k]] = null; b.manos[k] = null; }
-      for (const id of e.grupos.filter((g) => g.l.some((x) => x[0] === 'b')).flatMap((g) => g.ids)) {
-        const j = this.jugadores.get(id); if (j) j.stats.rotos++;
-      }
-      this.eventos.push({ t: 'vasoRoto', eq: e.id, x: r0(b.g1.x), y: r0(b.g1.y) });
-      return;
-    }
-    b.g1.tocaSuelo = false;
-    if (b.e1.y > FONDO) { Object.assign(b, this.crearBandeja(def)); return; }
-    // ¿entregada? La bandeja (con el vaso encima) dentro del recuadro de la ventanilla un momento
-    const en = def.entrega;
-    const cx = (b.e1.x + b.e2.x) / 2, cy = (b.e1.y + b.e2.y) / 2;
-    const dentro = cx > en.x && cx < en.x + en.w && cy > en.y - 80 && cy < en.y + 10 && b.g1.y < cy;
-    if (dentro) b.quieta += dt; else b.quieta = 0;
-    if (b.quieta > 1) {
-      b.hecha = true;
-      for (const k of [1, 2]) if (b.manos[k]) { e.agarre[b.manos[k]] = null; b.manos[k] = null; }
-      this.completar(e, def.mision, ['bi', 'bd']);
-    }
+    const mano = P[MANO[b.mano]], cad = P[CAD];
+    b.aparcada = false;
+    b.x = mano.x; b.y = mano.y - 6;
+    // ¿cuánto se zarandea? aceleraciones del cuerpo, velocidad, y la mano moviéndose
+    const vx = cad.x - cad.px, vy = cad.y - cad.py;
+    const ax = vx - b.pvx, ay = vy - b.pvy;
+    b.pvx = vx; b.pvy = vy;
+    const vMano = Math.hypot(mano.x - mano.px - vx, mano.y - mano.py - vy);
+    const sens = b.tipo === 'huevo' ? 1.35 : 1;           // el huevo es más delicado
+    const calma = b.sujeta ? 0.4 : 1;                    // sujetar el vaso ayuda mucho
+    let sube = (Math.abs(ax) * K_EQ.acel + Math.abs(ay) * K_EQ.acelV + Math.max(0, Math.abs(vx) - 2.2) * K_EQ.vel + Math.max(0, vMano - 1.2) * K_EQ.mano) * sens * calma;
+    if (e.tSalto > 0.45) sube += 0.25 * calma;            // al saltar, de golpe
+    b.equilibrio += sube;
+    const quieto = Math.abs(vx) < 0.6 && !e.piernas.I.paso && !e.piernas.D.paso;
+    b.equilibrio = Math.max(0, b.equilibrio - dt * (quieto ? K_EQ.bajaQuieto : K_EQ.bajaAndando) * (b.sujeta ? 1.6 : 1));
+    b.osc += dt * (4 + b.equilibrio * 10);                // el vaso se balancea más rápido cuanto peor va
+    if (e.caido > 0 || b.equilibrio >= 1) { this.romper(e, b); return; }
+    // ¿entregada? dentro del recuadro un segundo
+    if (this.enEntrega(b, def)) b.quieta += dt; else b.quieta = 0;
+    if (b.quieta > 1) this.entregar(e, b, i);
   }
 
-  // El vaso (g1 abajo) choca con el segmento de la bandeja por arriba
-  vasoSobreBandeja(b, friccion) {
-    const a = b.e1, c = b.e2;
-    for (const p of [b.g1]) {
-      const sx = c.x - a.x, sy = c.y - a.y;
-      const L2 = sx * sx + sy * sy || 1;
-      const t = ((p.x - a.x) * sx + (p.y - a.y) * sy) / L2;
-      if (t < 0 || t > 1) continue;
-      const qx = a.x + sx * t, qy = a.y + sy * t;
-      // normal "hacia arriba" de la bandeja
-      const L = Math.sqrt(L2);
-      let nx = sy / L, ny = -sx / L;
-      if (ny > 0) { nx = -nx; ny = -ny; }
-      const dist = (p.x - qx) * nx + (p.y - qy) * ny;
-      const r = p.r + 3;
-      if (dist < r + 1.5 && dist > -30) {
-        const pen = Math.max(0, r - dist);
-        p.x += nx * pen; p.y += ny * pen;
-        if (friccion) {
-          // velocidad relativa a la bandeja (así el vaso viaja con ella)
-          const A = b.ant;
-          const bvx = A ? (a.x - A.x1 + c.x - A.x2) / 2 : 0, bvy = A ? (a.y - A.y1 + c.y - A.y2) / 2 : 0;
-          const vx = p.x - p.px - bvx, vy = p.y - p.py - bvy;
-          const vn = vx * nx + vy * ny;
-          const tx = vx - vn * nx, ty = vy - vn * ny;
-          // rozamiento: si casi no resbala y la bandeja está casi plana, el vaso se queda pegado
-          const plana = Math.abs(sy) / L < 0.1;
-          const ret = plana && Math.hypot(tx, ty) < 0.3 ? 0 : 0.45;
-          const nvx = tx * ret + Math.max(vn, 0) * nx + bvx, nvy = ty * ret + Math.max(vn, 0) * ny + bvy;
-          p.px = p.x - nvx; p.py = p.y - nvy;
-        }
-      }
+  enEntrega(b, def) {
+    const en = def.entrega;
+    return b.x > en.x && b.x < en.x + en.w && b.y > en.y - 90 && b.y < en.y + 15;
+  }
+
+  entregar(e, b, i) {
+    b.hecha = true;
+    for (const l of [b.mano, b.sujeta]) if (l) e.agarre[l] = null;
+    b.mano = null; b.sujeta = null;
+    this.completar(e, this.c.bandejas[i].mision, ['bi', 'bd']);
+  }
+
+  romper(e, b) {
+    for (const l of [b.mano, b.sujeta]) if (l && e.agarre[l]) e.agarre[l] = null;
+    b.mano = null; b.sujeta = null;
+    b.rota = 1.3;
+    for (const id of e.grupos.filter((g) => g.l.some((x) => x[0] === 'b')).flatMap((g) => g.ids)) {
+      const j = this.jugadores.get(id); if (j) j.stats.rotos++;
     }
+    this.eventos.push({ t: b.tipo === 'huevo' ? 'huevoRoto' : 'vasoRoto', eq: e.id, x: r0(b.x), y: r0(b.y) });
   }
 
   reiniciarObjetosSueltos(e) {
@@ -960,7 +947,7 @@ class Juego {
       modo: 'marioneta', botones: info.botones, reglas: {}, mapa: { ancho: c.ancho, alto: 1000 },
       circuito: {
         id: c.id, nombre: c.nombre, ancho: c.ancho, suelo: c.suelo, peldanos: c.peldanos, puertas: c.puertas, palancas: c.palancas,
-        campanas: c.campanas, mesas: c.mesas, bandejas: c.bandejas.map((b) => ({ entrega: b.entrega })), plataformas: c.plataformas,
+        campanas: c.campanas, mesas: c.mesas, bandejas: c.bandejas.map((b) => ({ tipo: b.tipo, entrega: b.entrega })), plataformas: c.plataformas,
         misiones: c.misiones, decor: c.decor, meta: c.meta, inicio: c.inicio, sueloY: SUELO, llaves: c.llaves,
       },
       palos: PALOS, radios: RADIOS, nombrePartes: NOMBRE_PARTE,
@@ -983,7 +970,9 @@ class Juego {
         po: e.puertas.map((p) => Math.round(p.prog * 100) / 100),
         pa: e.palancas.map((p) => Math.round(p.a * 100) / 100),
         ca: e.campanas.map((c) => [r0(c.x), r0(c.y), c.hecha ? 1 : 0]),
-        ba: e.bandejas.map((b) => [...fl([b.e1, b.e2, b.g1, b.g2]), b.hecha ? 1 : 0, b.rota > 0 ? 1 : 0]),
+        // bandejas/cucharas: [x, y, equilibrio, balanceo, hecha, rota, llevada, sujeta]
+        ba: e.bandejas.map((b) => [r0(b.x), r0(b.y), Math.round(b.equilibrio * 100) / 100, Math.round(b.osc * 100) / 100,
+          b.hecha ? 1 : 0, b.rota > 0 ? 1 : 0, b.mano ? 1 : 0, b.sujeta ? 1 : 0]),
         ul: e.ultimoPie,
       })),
     };

@@ -23,6 +23,7 @@
 // ============================================================
 
 import { AnimPersonaje, dibujarPersonaje, estrella } from './personaje.js';
+import { DURACION_EMOTE } from './emotes.js';
 import { sonido, vibrar } from './audio.js';
 import { pasoJugador, moverYChocar } from './compartido/fisica.mjs';
 import * as modoPruebas from './modos/pruebas.js';
@@ -403,6 +404,20 @@ export class VistaJuego {
     this.modo.dibujarPantalla?.(ctx, this, estado, W, H);
   }
 
+  // ---------- emotes ----------
+  recibirEmote(de, id) {
+    if (!this.emotes) this.emotes = new Map();
+    this.emotes.set(de, { id, t0: performance.now() });
+  }
+  // {id, edad} si ese jugador está haciendo un emote ahora mismo
+  emoteDe(jugadorId) {
+    const e = this.emotes && this.emotes.get(jugadorId);
+    if (!e) return null;
+    const edad = (performance.now() - e.t0) / 1000;
+    if (edad > DURACION_EMOTE) { this.emotes.delete(jugadorId); return null; }
+    return { id: e.id, edad };
+  }
+
   animDe(id) {
     let a = this.anims.get(id);
     if (!a) { a = new AnimPersonaje(); this.anims.set(id, a); }
@@ -434,13 +449,14 @@ export class VistaJuego {
     if (!prediciendo && ant && ant.z <= 1 && p.z > 1 && p.z < 100) sonido.boing(p.id === this.miId ? 0.9 : 0.35);
     this.anterior.set(p.id, { z: p.z });
 
-    anim.actualizar(dt, { vx: p.vx, vy: p.vy, z: p.z, mirar, expr: p.c });
+    const em = this.emoteDe(p.id);
+    anim.actualizar(dt, { vx: p.vx, vy: p.vy, z: p.z, mirar, expr: p.c, emote: em ? em.id : null });
     ctx.save();
     ctx.translate(p.x, p.y);
     this.modo.decorarJugador?.(ctx, this, p, 'detras');
     dibujarPersonaje(ctx, {
       color: info.color, sombrero: info.sombrero, cara: info.cara,
-      expr: p.c, anim, z: p.z, escala: 1.1,
+      expr: p.c, anim, z: p.z, escala: 1.1, emote: em ? em.id : null,
       anillo: this.coloresEquipo.get(info.equipo) || null,
       ...(this.modo.opcionesJugador?.(this, p, info) || {}),
     });

@@ -14,6 +14,7 @@ import { Controles } from './controles.js';
 import { AnimPersonaje, dibujarPersonaje, retrato } from './personaje.js';
 import { desbloquearAudio, sonido, musica } from './audio.js';
 import { Podio } from './podio.js';
+import { EMOTES, EMOTES_DEFECTO, emoteInfo } from './emotes.js';
 
 const $ = (id) => document.getElementById(id);
 const socket = io();   // "io" viene de /socket.io/socket.io.js
@@ -44,6 +45,7 @@ function mostrar(nombre) {
   document.querySelectorAll('.pantalla').forEach((p) => p.classList.remove('activa'));
   $('pantalla-' + nombre).classList.add('activa');
   pantallaActual = nombre;
+  if (nombre !== 'juego') cerrarEmotes();
   if (nombre === 'vestibulo') vestibulo.mostrar(); else vestibulo.ocultar();
   if (nombre === 'juego') { controles.activar(); vista.ajustarTamano(); pedirPantallaDespierta(); }
   else { controles.desactivar(); vista.parar(); }
@@ -466,6 +468,7 @@ socket.on('sala', (sala) => {
 
   const admin = sala.adminId === app.miId;
   pintarCampeon(sala);
+  if (sala.chat) { chatLocal = sala.chat.slice(); pintarChat(); }
   if (sala.fase === 'vestibulo') {
     mostrar('vestibulo');
     vestibulo.render(sala);
@@ -501,6 +504,89 @@ socket.on('inicio', (init) => {
 socket.on('estado', (foto) => vista.alEstado(foto));
 socket.on('peticion', (d) => { toast(`${d.nombre} quiere jugar a ${d.modo}`); sonido.clic(); });
 socket.on('fx', (paquete) => vista.alEfectos(paquete));
+
+// ============================================================
+//  EMOTES: rueda con tus 4 favoritos + "Más"
+// ============================================================
+function misEmotes() {
+  const yo = app.sala && app.sala.jugadores.find((j) => j.id === app.miId);
+  return (yo && yo.emotes) || EMOTES_DEFECTO;
+}
+function botonEmote(id, peq) {
+  const e = emoteInfo(id);
+  return `<button class="btn-emote ${peq ? 'peq' : ''}" data-em="${id}">${e.id === '67' ? '<b>67</b>' : e.emoji}${peq ? '' : `<small>${esc(e.nombre)}</small>`}</button>`;
+}
+function abrirEmotes() {
+  const favs = misEmotes();
+  $('em-favoritos').innerHTML = favs.map((id) => botonEmote(id, false)).join('');
+  $('em-resto').innerHTML = EMOTES.filter((e) => !favs.includes(e.id)).map((e) => botonEmote(e.id, true)).join('');
+  $('em-resto').classList.add('oculto');
+  $('em-mas').textContent = 'Más ▾';
+  $('capa-emotes').classList.remove('oculto');
+}
+function cerrarEmotes() { $('capa-emotes').classList.add('oculto'); }
+function hacerEmote(id) {
+  socket.emit('emote', id);
+  cerrarEmotes();
+}
+$('h-emote').addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  if ($('capa-emotes').classList.contains('oculto')) abrirEmotes(); else cerrarEmotes();
+});
+$('em-mas').addEventListener('click', () => {
+  const resto = $('em-resto');
+  resto.classList.toggle('oculto');
+  $('em-mas').textContent = resto.classList.contains('oculto') ? 'Más ▾' : 'Menos ▴';
+});
+$('capa-emotes').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-em]');
+  if (b) hacerEmote(b.dataset.em);
+});
+// En el ordenador: teclas 1-4 = tus 4 emotes
+window.addEventListener('keydown', (ev) => {
+  if (pantallaActual !== 'juego' || (ev.target && ev.target.tagName === 'INPUT')) return;
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(ev.code);
+  if (n >= 0) hacerEmote(misEmotes()[n]);
+});
+socket.on('emote', ({ de, id }) => {
+  vista.recibirEmote(de, id);
+  if (pantallaActual === 'juego') sonido.clic();
+});
+
+// ============================================================
+//  CHAT de la sala (vestíbulo y resultados)
+// ============================================================
+let chatLocal = [];
+function pintarChat() {
+  for (const pre of ['v', 'r']) {
+    const lista = $(`${pre}-chat-lista`);
+    if (!lista) continue;
+    const abajo = lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 30;
+    lista.innerHTML = chatLocal.length
+      ? chatLocal.map((m) => `<p><b style="color:${esc(m.color)}">${esc(m.nombre)}:</b>${esc(m.texto)}</p>`).join('')
+      : '<p class="vacio">Nadie ha dicho nada todavía. ¡Pícalos!</p>';
+    if (abajo) lista.scrollTop = lista.scrollHeight;
+  }
+}
+for (const pre of ['v', 'r']) {
+  $(`${pre}-chat-form`).addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const input = $(`${pre}-chat-texto`);
+    const texto = input.value.trim();
+    if (!texto) return;
+    socket.emit('chat', texto, (r) => {
+      if (r && r.ok) input.value = '';
+      else if (r && r.error) toast(r.error);
+    });
+  });
+}
+socket.on('chat', (m) => {
+  if (chatLocal.some((x) => x.id === m.id)) return;
+  chatLocal.push(m);
+  if (chatLocal.length > 50) chatLocal.shift();
+  pintarChat();
+  if (m.de !== app.miId && pantallaActual !== 'juego') sonido.clic();
+});
 
 socket.on('expulsado', () => {
   guardarSesion(null);

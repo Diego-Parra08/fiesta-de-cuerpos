@@ -18,6 +18,7 @@
 
 import { sonido, vibrar } from '../audio.js';
 import { estrella, dibujarAccesorios } from '../personaje.js';
+import { dibujarBocadillo } from '../emotes.js';
 
 const LINEA = '#1b1b2f';
 const NOMBRE_PUESTO = {
@@ -142,7 +143,23 @@ export function dibujarEspecial(ctx, vista, _estado, dt, W, H) {
   ctx.restore();
 
   dibujarRotulos(ctx, vista, e, nave, puestos, W, H);
+  dibujarEmotes(ctx, vista, W, H);
   return true;
+}
+
+// Emotes en la nave: cada uno ve una pantalla distinta, así que los bocadillos
+// salen en fila abajo en el centro, con el nombre de quien lo hace.
+function dibujarEmotes(ctx, vista, W, H) {
+  const activos = [];
+  for (const [id] of vista.jugadoresSala) {
+    const em = vista.emoteDe(id);
+    if (em) activos.push({ id, em });
+  }
+  activos.forEach((a, k) => {
+    const x = W / 2 + (k - (activos.length - 1) / 2) * 78;
+    const nombre = vista.jugadoresSala.get(a.id)?.nombre || '';
+    dibujarBocadillo(ctx, x, H - 8, a.em.id, a.em.edad, nombre, 0.95);
+  });
 }
 
 function escalaVista(W, H, zoom) { return (Math.min(W, H * 1.8) / 1100) * zoom; }
@@ -968,7 +985,7 @@ export function hud(vista) {
   const puestos = vista.nvPuestos || [];
   const record = (vista.records && vista.records.nave) || 0;
   return (f.tr > 1 ? `<span style="color:#b388ff">RONDA ${f.ro}/${f.tr}</span><span class="guion">·</span>` : '')
-    + `<span style="color:#ffd23f">OLEADA ${f.ol}${f.meta ? '/' + f.meta : ''}</span><span class="guion">·</span>`
+    + barraOleada(f) + `<span class="guion">·</span>`
     + (f.vi ? '' : `<span class="meta">Récord: ${record}</span><span class="guion">·</span>`)
     + `<span style="color:${puestos.includes('villano') ? '#ff4d6d' : '#7ae582'}">${puestos.map((p) => NOMBRE_PUESTO[p]).join(' + ')}</span>`
     + `<span class="guion">·</span>` + vidaNaves(f);
@@ -976,6 +993,17 @@ export function hud(vista) {
 
 // Barra de vida de cada nave, igual para todos (también el villano y el radar).
 // Con dos naves salen las dos.
+// Barra de lo que queda de oleada (igual que la de la vida): con villano es tiempo, sin villano enemigos
+function barraOleada(f) {
+  const q = Math.max(0, Math.min(1, f.qo ?? 0));
+  const etiqueta = `OLEADA ${f.ol}${f.meta ? '/' + f.meta : ''}`;
+  if (f.f !== 'combate') return `<span style="color:#ffd23f">${etiqueta}</span>`;
+  const resto = f.tiempo != null ? `${f.tiempo}s` : `${Math.round(q * 100)}%`;
+  return `<span class="vida-nave"><b style="color:#ffd23f">${etiqueta}</b>`
+    + `<span class="vida-barra"><i style="width:${Math.round(q * 100)}%;background:#ffd23f"></i></span>`
+    + `<b style="color:#ffd23f">${resto}</b></span>`;
+}
+
 function vidaNaves(f) {
   return (f.naves || []).map((n, i) => {
     const c = Math.max(0, Math.round(n.casco));

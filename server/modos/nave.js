@@ -275,6 +275,15 @@ class Juego {
   // ============================================================
   // Con villano, todas las oleadas duran lo mismo y son igual de difíciles (rondas justas)
   // (para hacer pruebas rápidas se puede arrancar el servidor con NAVE_OLEADA_SEG=5)
+  // Cuánto queda de la oleada: con villano, el tiempo; sin villano, los enemigos que quedan
+  queQuedaDeOleada() {
+    if (this.fase !== 'combate') return this.fase === 'cuenta' ? 1 : 0;
+    if (this.villano) return Math.round(Math.max(0, 1 - this.tFase / this.duracionOleada()) * 100) / 100;
+    const quedan = this.asteroides.length + this.enemigos.length + (this.jefe ? 3 : 0);
+    this.maxQuedan = Math.max(this.maxQuedan || 0, quedan);
+    return this.maxQuedan ? Math.round((quedan / this.maxQuedan) * 100) / 100 : 0;
+  }
+
   duracionOleada() { return this.conVillano ? Number(process.env.NAVE_OLEADA_SEG) || 45 : 40 + this.oleada * 5; }
 
   siguienteOleada() {
@@ -516,6 +525,7 @@ class Juego {
     }
     if (this.fase === 'cuenta' && this.tFase >= 3) {
       this.fase = 'combate'; this.tFase = 0;
+      this.maxQuedan = 0;
       if (!this.villano) this.generarOleadaAutomatica();
     }
     if (this.fase === 'despejado' && this.tFase >= 4) this.siguienteOleada();
@@ -1051,6 +1061,7 @@ class Juego {
       tiempo: this.villano && this.fase === 'combate' ? Math.ceil(this.duracionOleada() - this.tFase) : null,
       j: [],
       f: this.fase, tf: r1(this.tFase), ol: this.oleada, meta: this.conVillano ? this.ajustes.oleadas : 0,
+      qo: this.queQuedaDeOleada(),   // cuánto queda de oleada (1 = empieza, 0 = acabada)
       ro: this.ronda + 1, tr: this.totalRondas, gr: this.ganador,
       prox: this.fase === 'entreRondas' ? this.proximaRonda() : null,
       top: this.fase === 'entreRondas' ? this.clasificacion().slice(0, 5) : null,

@@ -414,3 +414,27 @@ button, input { font-family: inherit; }
   #cn-podio { height: 200px; }
 }
 .premio.anti { filter: grayscale(0.6); opacity: 0.85; transform: rotate(-2deg); }
+
+/* ---------- Chat de la sala ---------- */
+.chat { display: flex; flex-direction: column; gap: 6px; }
+.chat-lista { max-height: 180px; min-height: 60px; overflow-y: auto; background: rgba(0,0,0,0.25); border-radius: 10px; padding: 6px 8px; font-size: 14px; }
+.chat-lista p { margin: 2px 0; word-break: break-word; }
+.chat-lista b { margin-right: 4px; }
+.chat-lista .vacio { color: #9a9ac0; font-style: italic; }
+.chat-form { display: flex; gap: 6px; }
+.chat-form input { flex: 1; min-width: 0; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: none; }
+
+/* ---------- Rueda de emotes ---------- */
+#capa-emotes {
+  position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 40;
+  background: rgba(27,27,47,0.94); border: 3px solid #ffd23f; border-radius: 18px; padding: 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 96vw;
+}
+#capa-emotes.oculto { display: none; }
+#em-favoritos, #em-resto { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.btn-emote { width: 64px; height: 64px; border-radius: 16px; border: none; background: #3a3a6a; color: #fff;
+  font-size: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.btn-emote small { font-size: 10px; font-weight: bold; }
+.btn-emote.peq { width: 50px; height: 50px; font-size: 24px; }
+.btn-emote:active { transform: scale(0.9); background: #ffd23f; }
+.emote-chip b { color: #1b1b2f; background: #ffd23f; border-radius: 6px; padding: 0 4px; }

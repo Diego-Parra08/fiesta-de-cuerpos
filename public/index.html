@@ -61,6 +61,16 @@
         <div id="v-noche"></div>
       </section>
       <section class="tarjeta">
+        <h2>💬 Chat</h2>
+        <div class="chat" data-chat>
+          <div class="chat-lista" id="v-chat-lista"></div>
+          <form class="chat-form" id="v-chat-form" autocomplete="off">
+            <input id="v-chat-texto" maxlength="120" placeholder="Escribe algo…" enterkeyhint="send">
+            <button class="btn peq" type="submit">Enviar</button>
+          </form>
+        </div>
+      </section>
+      <section class="tarjeta">
         <div id="v-detalle" class="detalle-modo"></div>
         <h3>Ajustes del modo elegido</h3>
         <div id="v-ajustes"></div>
@@ -83,6 +93,7 @@
       </div>
       <div id="hud-derecha">
         <span id="hud-ping"></span>
+        <button id="h-emote" class="btn-hud" title="Emotes">😀</button>
         <button id="h-musica" class="btn-hud" title="Música">♪</button>
         <button id="h-pausa" class="btn-hud">II</button>
         <button id="h-terminar" class="btn-hud">■</button>
@@ -124,6 +135,16 @@
     <div id="r-premios" class="premios"></div>
     <p id="r-record" class="ayuda"></p>
     <div id="r-noche" class="campeonato oculto"></div>
+    <div class="campeonato">
+      <h2>💬 Chat</h2>
+      <div class="chat" data-chat>
+          <div class="chat-lista" id="r-chat-lista"></div>
+          <form class="chat-form" id="r-chat-form" autocomplete="off">
+            <input id="r-chat-texto" maxlength="120" placeholder="Escribe algo…" enterkeyhint="send">
+            <button class="btn peq" type="submit">Enviar</button>
+          </form>
+        </div>
+    </div>
     <div id="r-nave" class="campeonato oculto"></div>
     <div id="r-campeonato" class="campeonato oculto"></div>
     <div class="r-botones">
@@ -131,6 +152,13 @@
       <button id="r-volver" class="btn grande">Volver al vestíbulo</button>
     </div>
     <p id="r-espera" class="ayuda">Esperando al admin…</p>
+  </div>
+
+  <!-- ============ EMOTES (rueda durante la partida) ============ -->
+  <div id="capa-emotes" class="oculto">
+    <div id="em-favoritos"></div>
+    <button id="em-mas" class="btn peq gris">Más ▾</button>
+    <div id="em-resto" class="oculto"></div>
   </div>
 
   <!-- ============ CAMPEÓN DE LA NOCHE (encima de todo) ============ -->

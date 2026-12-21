@@ -209,18 +209,21 @@ const TEMAS = {
     melodia: [12, null, 14, 16, null, 19, null, 16, 14, null, 12, null, 9, null, 12, null,
       12, null, 16, 19, null, 21, null, 19, 16, null, 14, null, 12, null, null, null],
     bateria: 'suave' },
-  futbol: { bpm: 132, base: 196, onda: 'square', vol: 0.035,
-    bajo: [0, null, 0, 12, null, 0, 7, null, 0, null, 0, 12, null, 7, 5, null],
-    acordes: [0, 5, 7, 5],
-    melodia: [7, 7, 9, null, 12, null, 9, 7, null, 4, 7, null, 9, null, null, null,
-      7, 7, 9, null, 12, null, 14, 12, null, 9, 12, null, 14, null, 16, null],
-    bateria: 'rapida' },
-  nave: { bpm: 120, base: 110, onda: 'sawtooth', vol: 0.03,
-    bajo: [0, 0, 12, 0, 0, 12, 0, 10, 0, 0, 12, 0, 7, 0, 10, 0],
-    acordes: [0, 0, -2, -4],
-    melodia: [24, null, null, 22, null, null, 19, null, 17, null, 19, null, null, null, 15, null,
-      24, null, null, 22, null, null, 27, null, 26, null, 22, null, null, null, null, null],
-    bateria: 'rapida' },
+  // Samba brasileña: batucada (surdo, caja, agogô y silbato) y una melodía alegre en modo mayor
+  futbol: { bpm: 100, base: 262, onda: 'square', vol: 0.03,
+    bajo: [0, null, null, 0, null, null, 7, null, 0, null, null, 0, null, 7, 5, null],
+    acordes: [0, 5, 7, 0],
+    melodia: [12, null, 14, 12, null, 9, null, 12, 14, 16, null, 14, 12, null, 9, null,
+      7, null, 9, 12, null, 12, 14, null, 16, null, 14, 12, 9, null, 12, null],
+    bateria: 'samba' },
+  // Épica espacial (melodía ORIGINAL, con aire de banda sonora): fanfarria de metales,
+  // acordes largos tipo orquesta, timbales y redoble de caja
+  nave: { bpm: 104, base: 147, onda: 'sawtooth', vol: 0.032, pad: true, menor: true,
+    bajo: [0, null, null, null, 0, null, 7, null, 0, null, null, null, -5, null, -2, null],
+    acordes: [0, -4, -2, -5],
+    melodia: [0, null, null, 7, 12, null, null, null, 10, 8, 7, null, 3, null, null, null,
+      0, null, null, 7, 12, null, 15, null, 14, 12, 10, 12, 7, null, null, null],
+    bateria: 'epica' },
   marioneta: { bpm: 96, base: 262, onda: 'square', vol: 0.03,
     bajo: [0, null, null, 7, null, null, 0, null, 5, null, null, 0, null, null, 7, null],
     acordes: [0, 5, 0, 7],
@@ -263,6 +266,28 @@ function notaMusica(f, t0, dur, onda, vol) {
 }
 
 function golpeMusica(t0, tipo, vol) {
+  if (tipo === 'timbal') {
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.frequency.setValueAtTime(110, t0); o.frequency.exponentialRampToValueAtTime(60, t0 + 0.4);
+    g.gain.setValueAtTime(vol * 4, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+    o.connect(g).connect(busMusica); o.start(t0); o.stop(t0 + 0.62);
+    return;
+  }
+  if (tipo === 'agogo' || tipo === 'agogoAlto') {
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(tipo === 'agogo' ? 880 : 1175, t0);
+    g.gain.setValueAtTime(vol * 0.6, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+    o.connect(g).connect(busMusica); o.start(t0); o.stop(t0 + 0.1);
+    return;
+  }
+  if (tipo === 'silbato') {
+    const o = ctx.createOscillator(); const g = ctx.createGain(); const lfo = ctx.createOscillator(); const lg = ctx.createGain();
+    o.frequency.setValueAtTime(2600, t0); lfo.frequency.value = 28; lg.gain.value = 120;
+    lfo.connect(lg).connect(o.frequency);
+    g.gain.setValueAtTime(vol * 1.2, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+    o.connect(g).connect(busMusica); o.start(t0); o.stop(t0 + 0.15); lfo.start(t0); lfo.stop(t0 + 0.15);
+    return;
+  }
   if (tipo === 'bombo') {
     const o = ctx.createOscillator(); const g = ctx.createGain();
     o.frequency.setValueAtTime(140, t0); o.frequency.exponentialRampToValueAtTime(45, t0 + 0.12);
@@ -286,10 +311,29 @@ function programarPaso(T, k, t0, dur) {
   const acorde = T.acordes[c];
   const b = T.bajo[p];
   if (b !== null) notaMusica(hz(T.base / 2, b + acorde), t0, dur * 1.6, 'triangle', T.vol * 1.4);
+  // acordes largos (como una sección de cuerdas/metales): fundamental, tercera y quinta
+  if (T.pad && p % 8 === 0) {
+    for (const semi of [0, T.menor ? 3 : 4, 7]) notaMusica(hz(T.base / 2, acorde + semi + 12), t0, dur * 8, 'triangle', T.vol * 0.55);
+  }
   const m = T.melodia[(k % 32)];
   if (m !== null && m !== undefined) notaMusica(hz(T.base, m + (c >= 2 ? acorde : 0)), t0, dur * 1.8, T.onda, T.vol);
   // batería
   const bat = T.bateria;
+  if (bat === 'samba') {
+    // surdo: fuerte en el 2 y el 4, flojito en el 1 y el 3
+    if (p === 4 || p === 12) golpeMusica(t0, 'bombo', T.vol * 1.3);
+    if (p === 0 || p === 8) golpeMusica(t0, 'bombo', T.vol * 0.6);
+    golpeMusica(t0, 'caja', T.vol * ([0, 3, 6, 10, 12].includes(p) ? 0.9 : 0.35));   // caixa con acentos
+    if ([0, 3, 6, 10, 13].includes(p)) golpeMusica(t0, p % 2 ? 'agogoAlto' : 'agogo', T.vol);
+    if (c === 3 && (p === 12 || p === 14)) golpeMusica(t0, 'silbato', T.vol);       // ¡piiii-pi!
+    return;
+  }
+  if (bat === 'epica') {
+    if (p === 0 || p === 8 || p === 10) golpeMusica(t0, 'timbal', T.vol * 1.4);
+    if (c % 2 === 1 && p >= 12) golpeMusica(t0, 'caja', T.vol * (0.5 + (p - 12) * 0.2));   // redoble
+    if (p === 4 || p === 12) golpeMusica(t0, 'caja', T.vol * 0.8);
+    return;
+  }
   if (bat === 'circo') {
     if (p % 4 === 0) golpeMusica(t0, 'bombo', T.vol);
     if (p % 4 === 2) golpeMusica(t0, 'caja', T.vol * 0.7);
@@ -335,6 +379,14 @@ export const musica = {
     arrancarMusica();
   },
   activa() { return musicaActiva; },
+  // Bajar/subir la música (p. ej. durante un penalti, para oír la grada)
+  atenuar(nivel = 1) {
+    if (!busMusica || !ctx || !musicaActiva) return;
+    const t = ctx.currentTime;
+    busMusica.gain.cancelScheduledValues(t);
+    busMusica.gain.setValueAtTime(Math.max(0.0001, busMusica.gain.value), t);
+    busMusica.gain.linearRampToValueAtTime(Math.max(0.0001, nivel), t + 0.6);
+  },
   alternar() {
     musicaActiva = !musicaActiva;
     try { localStorage.setItem('fiesta-musica', musicaActiva ? 'si' : 'no'); } catch { /* sin almacenamiento */ }
@@ -344,4 +396,49 @@ export const musica = {
   },
   // Al desbloquear el audio (primer toque) empieza lo que se había pedido
   reintentar() { const p = temaPedido; temaActual = null; this.tocar(p); },
+};
+
+// ============================================================
+//  LA GRADA (penaltis): murmullo que va subiendo, y luego
+//  "¡GOOOL!" (rugido) o "¡uuuuh!" (decepción)
+// ============================================================
+let murmullo = null;
+function capaRuido(f, q, vol) {
+  const src = ctx.createBufferSource(); src.buffer = ruidoBuffer; src.loop = true;
+  const fl = ctx.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q;
+  const g = ctx.createGain(); g.gain.value = 0.0001;
+  src.connect(fl).connect(g).connect(maestro);
+  src.start(ctx.currentTime, Math.random() * 0.5);
+  return { src, fl, g };
+}
+export const grada = {
+  empezar() {
+    if (!listo() || murmullo) return;
+    const t = ctx.currentTime;
+    // dos capas de "voces" con ruido filtrado; el volumen sube poco a poco (tensión)
+    murmullo = [capaRuido(450, 1.2, 0), capaRuido(900, 2, 0)];
+    murmullo[0].g.gain.linearRampToValueAtTime(0.09, t + 1.5); murmullo[0].g.gain.linearRampToValueAtTime(0.2, t + 7);
+    murmullo[1].g.gain.linearRampToValueAtTime(0.04, t + 1.5); murmullo[1].g.gain.linearRampToValueAtTime(0.1, t + 7);
+  },
+  parar(fin = null) {
+    if (!listo()) return;
+    const t = ctx.currentTime;
+    if (murmullo) {
+      for (const c of murmullo) { c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(c.g.gain.value, t); c.g.gain.linearRampToValueAtTime(0.0001, t + 0.3); c.src.stop(t + 0.35); }
+      murmullo = null;
+    }
+    if (fin === 'gol') {
+      // rugido: mucho ruido que sube de golpe y se apaga en 2,5 s
+      const c = capaRuido(700, 0.6, 0);
+      c.g.gain.linearRampToValueAtTime(0.45, t + 0.15); c.g.gain.linearRampToValueAtTime(0.25, t + 1.2); c.g.gain.linearRampToValueAtTime(0.0001, t + 2.6);
+      c.fl.frequency.setValueAtTime(600, t); c.fl.frequency.linearRampToValueAtTime(1100, t + 0.4);
+      c.src.stop(t + 2.7);
+    } else if (fin === 'uh') {
+      // "uuuuh": ruido con el tono bajando
+      const c = capaRuido(800, 3, 0);
+      c.g.gain.linearRampToValueAtTime(0.35, t + 0.15); c.g.gain.linearRampToValueAtTime(0.0001, t + 1.6);
+      c.fl.frequency.setValueAtTime(900, t); c.fl.frequency.exponentialRampToValueAtTime(250, t + 1.5);
+      c.src.stop(t + 1.7);
+    }
+  },
 };

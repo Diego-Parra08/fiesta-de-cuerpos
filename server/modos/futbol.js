@@ -29,7 +29,10 @@ const { FIS, pasoJugador, paredesFutbol } = fisica;
 const R = FIS.RADIO_JUGADOR;
 const RADIO_BALON = 22;
 const VEL_MAX_BALON = 24;
-const REGLAS = { saltar: null, empujar: null }; // en el fútbol no hay salto ni empujón con botón
+const REGLAS = { saltar: 'c', empujar: null }; // en el fútbol se salta con el botón C (para esquivar)
+const RECARGA_SEGADA = 45;   // segundos entre segadas de cada jugador
+const RECARGA_PUNCH = 45;    // segundos entre punches
+const T_ATURDIDO = 5;        // segundos que se queda KO el que recibe un punch
 const PROFUNDIDAD_PORTERIA = 70;
 
 // ---------- personajes ----------
@@ -59,8 +62,10 @@ const info = {
   botones: [
     { id: 'a', texto: 'CHUTAR' },
     { id: 'b', texto: 'PODER' },
-    { id: 'c', texto: 'OBJETO' },
+    { id: 'c', texto: 'SALTAR' },
     { id: 'd', texto: 'SEGADA' },
+    { id: 'e', texto: 'PUNCH' },
+    { id: 'f', texto: 'OBJETO' },
   ],
   personajes: PERSONAJES,
   ajustes: [
@@ -196,9 +201,9 @@ class Juego {
       carga: 0, cargando: false, antChute: false, antPoder: false, antObjeto: false,
       recargaPoder: 0, sprint: 0, fantasma: 0, iman: 0, canonListo: false,
       objeto: null, cara: 'feliz',
-      esPortero: false, segadas: 1, yeso: 0, roto: false, deslizando: false, estirada: 0, soltadoHace: 9,
+      esPortero: false, recargaSegada: 0, recargaPunch: 0, aturdido: 0, inmune: 0, yeso: 0, roto: false, deslizando: false, estirada: 0, soltadoHace: 9,
       stats: { goles: 0, autogoles: 0, tiros: 0, fallos: 0, poderes: 0, objetos: 0, toques: 0, estorbos: 0,
-        segadas: 0, paradas: 0, asistencias: 0 },
+        segadas: 0, punches: 0, paradas: 0, asistencias: 0 },
     };
     this.jugadores.set(datos.id, j);
     this.colocar(j);
@@ -474,6 +479,12 @@ class Juego {
     }
     if (this.fase === 'fin') return;
     if (this.fase === 'segada') { this.actualizarSegada(dt); return; }
+    // PUNCH: un momento a cámara lenta mientras el golpeado sale volando
+    if (this.fase === 'punch') {
+      this.tPunch += dt;
+      escala = 0.3;
+      if (this.tPunch >= 0.9) this.fase = 'juego';
+    }
     if (this.fase === 'penalti') { this.actualizarPenalti(dt); return; }
     const dts = dt * escala;
     if (this.fase === 'juego') this.tiempo += dt;
@@ -491,8 +502,14 @@ class Juego {
     // --- jugadores ---
     for (const j of this.jugadores.values()) {
       const c = j.cuerpo;
-      const e = this.fase === 'juego' ? j.entrada : { x: 0, y: 0, a: false, b: false, c: false };
-      for (const k of ['sprint', 'fantasma', 'iman', 'congelado', 'invertido', 'recargaPoder', 'yeso']) j[k] = Math.max(0, j[k] - dts);
+      const quieto = { x: 0, y: 0, a: false, b: false, c: false, d: false, e: false, f: false };
+      // aturdido por un punch: no puede hacer nada
+      const e = this.fase === 'juego' && j.aturdido <= 0 ? j.entrada : quieto;
+      for (const k of ['sprint', 'fantasma', 'iman', 'congelado', 'invertido', 'recargaPoder', 'yeso', 'aturdido', 'inmune']) j[k] = Math.max(0, j[k] - dts);
+      if (this.fase === 'juego') {
+        j.recargaSegada = Math.max(0, j.recargaSegada - dts);
+        j.recargaPunch = Math.max(0, j.recargaPunch - dts);
+      }
       j.soltadoHace += dts;
 
       // CHUTAR: mientras está pulsado se carga; al soltar, chuta
@@ -502,13 +519,19 @@ class Juego {
       if (congelado) { j.cargando = false; j.carga = 0; }
       // PODER y OBJETO (solo al pulsar, no al mantener)
       if (e.b && !j.antPoder && j.recargaPoder === 0 && this.ajustes.poderes && !congelado) this.usarPoder(j);
-      if (e.c && !j.antObjeto && j.objeto && !congelado) this.usarObjeto(j);
+      if (e.f && !j.antObjeto && j.objeto && !congelado) this.usarObjeto(j);
+      // PUNCH: hay que tener a alguien al lado
+      if (e.e && !j.antPunch && !congelado && j.recargaPunch === 0) {
+        const v = this.puedePunch(j);
+        if (v) { j.antPunch = e.e; this.iniciarPunch(j, v); }
+        else this.eventos.push({ t: 'punchNadie', id: j.id });
+      }
       // SEGADA
       if (e.d && !j.antSegada && !congelado) {
         const victima = this.puedeSegar(j);
         if (victima) { j.antSegada = e.d; this.iniciarSegada(j, victima); return; }
       }
-      j.antChute = e.a; j.antPoder = e.b; j.antObjeto = e.c; j.antSegada = e.d;
+      j.antChute = e.a; j.antPoder = e.b; j.antObjeto = e.f; j.antSegada = e.d; j.antPunch = e.e;
 
       // Movimiento con las reglas compartidas (las mismas que predice el móvil)
       j.mult = (j.sprint > 0 ? 1.8 : 1) * (j.cargando ? 0.6 : 1);
@@ -636,7 +659,7 @@ class Juego {
   //  SEGADA: cine en cámara lenta -> ¡crac! -> médicos en cámara rápida -> penalti
   // ============================================================
   puedeSegar(j) {
-    if (this.fase !== 'juego' || j.segadas <= 0) return null;
+    if (this.fase !== 'juego' || j.recargaSegada > 0) return null;
     const eq = this.equipoConBalon();
     if (!eq || eq === j.equipo) return null;                 // hay que estar defendiendo
     const bx = this.balones[0].cuerpo.position.x;
@@ -651,11 +674,40 @@ class Juego {
     this.soltarBalon();
     for (const o of this.jugadores.values()) { Body.setVelocity(o.cuerpo, { x: 0, y: 0 }); o.carga = 0; o.cargando = false; }
     for (const b of this.balones) Body.setVelocity(b.cuerpo, { x: 0, y: 0 });
-    j.segadas--;
+    j.recargaSegada = RECARGA_SEGADA;
     j.stats.segadas++;
     this.fase = 'segada';
     this.cine = { tipo: 'segada', t: 0, de: j.id, a: v.id, desde: { ...j.cuerpo.position }, crack: false, medicos: false };
     this.eventos.push({ t: 'segada', de: j.id, a: v.id, x: r1(v.cuerpo.position.x), y: r1(v.cuerpo.position.y) });
+  }
+
+  // ============================================================
+  //  PUNCH: ¡POW! cámara lenta, sale volando y se queda KO 5 s
+  // ============================================================
+  puedePunch(j) {
+    if (this.fase !== 'juego' || j.z > FIS.ALTURA_AIRE) return null;
+    let mejor = null, dMin = R * 2 + 34;
+    for (const o of this.jugadores.values()) {
+      if (o === j || o.inmune > 0 || o.z > FIS.ALTURA_AIRE) continue;   // el que salta, lo esquiva
+      const d = Math.hypot(o.cuerpo.position.x - j.cuerpo.position.x, o.cuerpo.position.y - j.cuerpo.position.y);
+      if (d < dMin) { dMin = d; mejor = o; }
+    }
+    return mejor;
+  }
+
+  iniciarPunch(j, v) {
+    if (this.sujeto && this.sujeto.j === v) this.soltarBalon(4);
+    j.recargaPunch = RECARGA_PUNCH;
+    j.stats.punches++;
+    v.aturdido = T_ATURDIDO;
+    v.inmune = T_ATURDIDO + 1.5;           // no se le puede volver a pegar hasta que se recupere
+    v.cargando = false; v.carga = 0;
+    v.vz = 820;                             // sale volando hacia arriba
+    const dx = v.cuerpo.position.x - j.cuerpo.position.x, dy = v.cuerpo.position.y - j.cuerpo.position.y;
+    const d = Math.hypot(dx, dy) || 1;
+    Body.setVelocity(v.cuerpo, { x: (dx / d) * 260, y: (dy / d) * 260 });
+    this.fase = 'punch'; this.tPunch = 0;
+    this.eventos.push({ t: 'punch', de: j.id, a: v.id, x: r1(v.cuerpo.position.x), y: r1(v.cuerpo.position.y) });
   }
 
   actualizarSegada(dt) {
@@ -869,6 +921,7 @@ class Juego {
 
   elegirCara(j) {
     if (this.fase === 'gol' && this.tGol > 0.3) return j.equipo === this.equipoGol ? 'celebra' : 'susto';
+    if (j.aturdido > 0) return 'mareo';
     if (j.congelado > 0) return 'susto';
     if (j.invertido > 0) return 'mareo';
     if (j.cargando) return 'esfuerzo';
@@ -905,7 +958,7 @@ class Juego {
       jug.push({
         id: j.id, x: r1(c.position.x), y: r1(c.position.y), z: r1(j.z),
         vx: r1(c.velocity.x), vy: r1(c.velocity.y), vz: Math.round(j.vz),
-        c: j.cara, m: 0,
+        c: j.cara, m: j.aturdido > 0 ? 1 : 0,     // m: aturdido (el móvil deja de predecir)
         p: j.personaje,
         k: r2(j.carga),                                  // carga del chute
         pc: r2(j.recargaPoder / PERSONAJE[j.personaje].recarga), // 0 = poder listo
@@ -913,7 +966,8 @@ class Juego {
         g: j.congelado > 0 ? 1 : 0, iv: j.invertido > 0 ? 1 : 0,
         s: j.sprint > 0 ? 1 : 0, f: j.fantasma > 0 ? 1 : 0, im: j.iman > 0 ? 1 : 0, cn: j.canonListo ? 1 : 0,
         gk: j.esPortero ? 1 : 0,
-        sg: j.segadas > 0 ? (this.puedeSegar(j) ? 2 : 1) : 0,     // 2 = ¡ahora puedes!, 1 = te queda, 0 = gastada
+        sg: r2(j.recargaSegada / RECARGA_SEGADA), so: this.puedeSegar(j) ? 1 : 0,   // recarga de la segada y si se puede ahora
+        pu: r2(j.recargaPunch / RECARGA_PUNCH),
         ys: j.yeso > 0 ? 1 : 0, rt: j.roto ? 1 : 0, sl: j.deslizando ? 1 : 0, es: j.estirada,
         q: j.equipo,
       });
@@ -975,6 +1029,7 @@ class Juego {
     premio('Superpoderoso', (n) => pl(n, 'poder usado', 'poderes usados'), (j) => j.stats.poderes, 2);
     premio('Coleccionista', (n) => pl(n, 'objeto usado', 'objetos usados'), (j) => j.stats.objetos);
     premio('Carnicero', (n) => pl(n, 'segada', 'segadas'), (j) => j.stats.segadas);
+    premio('Boxeador', (n) => pl(n, 'punch', 'punches'), (j) => j.stats.punches);
     premio('Manos de oro', (n) => pl(n, 'parada', 'paradas'), (j) => j.stats.paradas);
     // Estadísticas de cada jugador (las usa el campeonato)
     const stats = {};

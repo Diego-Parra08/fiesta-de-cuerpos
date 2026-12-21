@@ -14,11 +14,11 @@
 const RADIO_JOY = 55;     // px que puede alejarse el pomo
 const ZONA_MUERTA = 0.12;  // movimientos muy pequeños no cuentan
 
-const COLORES_BOTON = ['#ffd23f', '#ff5a8a', '#4cc9f0', '#ff9f1c'];
+const COLORES_BOTON = ['#ffd23f', '#ff5a8a', '#4cc9f0', '#ff9f1c', '#b388ff', '#7ae582'];
 const TECLAS = {
   KeyW: 'arriba', ArrowUp: 'arriba', KeyS: 'abajo', ArrowDown: 'abajo',
   KeyA: 'izq', ArrowLeft: 'izq', KeyD: 'der', ArrowRight: 'der',
-  Space: 'a', KeyJ: 'a', ShiftLeft: 'b', ShiftRight: 'b', KeyK: 'b', KeyL: 'c', KeyU: 'd',
+  Space: 'a', KeyJ: 'a', ShiftLeft: 'b', ShiftRight: 'b', KeyK: 'b', KeyL: 'c', KeyQ: 'c', KeyU: 'd', KeyE: 'e', KeyO: 'f',
 };
 
 export class Controles {
@@ -56,7 +56,7 @@ export class Controles {
     window.addEventListener('blur', () => this.soltarTodo());
   }
 
-  /** botones = [{id:'a', texto:'SALTAR'}, ...] (máximo 4) */
+  /** botones = [{id:'a', texto:'SALTAR'}, ...] (máximo 6) */
   configurar(botones) {
     this.botonera.innerHTML = '';
     this.pista.textContent = 'Pon el pulgar aquí para moverte';
@@ -67,9 +67,11 @@ export class Controles {
       { right: 116, bottom: 12, tam: 82 },
       { right: 30, bottom: 112, tam: 76 },
       { right: 128, bottom: 108, tam: 66 },
+      { right: 214, bottom: 6, tam: 64 },     // 5º y 6º (el fútbol tiene SALTAR, SEGADA, PUNCH...)
+      { right: 222, bottom: 92, tam: 58 },
     ];
     this.textosBoton = {};
-    botones.slice(0, 4).forEach((b, i) => {
+    botones.slice(0, 6).forEach((b, i) => {
       const el = document.createElement('div');
       el.className = 'boton-juego';
       el.dataset.boton = b.id;

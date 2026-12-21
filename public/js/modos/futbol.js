@@ -16,7 +16,7 @@
 import { dibujarElementosSuelo, objetosMapa, dibujarMuro } from '../mapa.js';
 import { paredesFutbol } from '../compartido/fisica.mjs';
 import { estrella, AnimPersonaje, dibujarPersonaje } from '../personaje.js';
-import { sonido, vibrar } from '../audio.js';
+import { sonido, vibrar, grada, musica } from '../audio.js';
 
 const LINEA = '#1b1b2f';
 const COLOR = { rojo: '#ff4d6d', azul: '#4cc9f0' };
@@ -105,12 +105,26 @@ export function alEstado(vista, foto) {
   // Si el penalti acaba en gol, seguimos con la cámara del penalti un poco más
   if (f.cine && f.cine.tipo === 'penalti' && !foto.cine && foto.f === 'gol') f.penaltiHasta = performance.now() + 2200;
   if (foto.cine && foto.cine.tipo === 'penalti') f.ultimoPenalti = foto.cine;
+  // por si el penalti acaba de otra forma: que la grada no se quede sonando
+  if (f.cine && f.cine.tipo === 'penalti' && !foto.cine && foto.f !== 'gol') { grada.parar(); musica.atenuar(1); }
   f.cine = foto.cine;
   f.meta = foto.meta;
   actualizarCapaPenalti(vista, foto.cine);
   f.marcador = foto.mc;
   f.oro = foto.oro;
   f.fase = foto.f;
+  // El del punch: cuando vuelve a tocar el suelo -> ¡PLOF!
+  if (f.volando) {
+    const v = foto.j.find((q) => q.id === f.volando.id);
+    if (!v) f.volando = null;
+    else if (v.z > 40) f.volando.subio = true;
+    else if (f.volando.subio && v.z <= 1) {
+      vista.texto('¡PLOF!', v.x, v.y - 120, '#ffffff', 1, 1.2);
+      vista.particulasEn(v.x, v.y, 14, ['#c9b79c', '#ffffff'], 260);
+      sonido.plof(1);
+      f.volando = null;
+    }
+  }
 }
 
 // Antes de cada paso de la predicción: velocidad según sprint/carga y controles invertidos
@@ -371,7 +385,7 @@ export function efecto(vista, e) {
       const quien = e.por ? (e.autogol ? `Autogol de ${e.por}` : `de ${e.por}`) : '';
       if (quien) vista.texto(quien, W / 2, H / 2 + 50, '#ffffff', 1.2, 2.5);
       if (e.asistente) vista.texto(`asistencia de ${e.asistente}`, W / 2, H / 2 + 115, '#c0ff3e', 0.8, 2.5);
-      if (e.penalti) vista.fut.anuncio = { txt: '¡GOOOL!', color, t0: performance.now() };
+      if (e.penalti) { vista.fut.anuncio = { txt: '¡GOOOL!', color, t0: performance.now() }; grada.parar('gol'); setTimeout(() => musica.atenuar(1), 2500); }
       if (e.oro) vista.texto('¡GOL DE ORO!', W / 2, H / 2 + 130, '#ffd23f', 1.3, 2.5);
       vista.particulasEn(e.x, e.y, 40, ['#ffd23f', color, '#ffffff', '#ff70c8'], 700, true);
       vista.temblor = 22;
@@ -431,6 +445,19 @@ export function efecto(vista, e) {
       vista.texto('¡ATRAPADA!', e.x, e.y - 150, '#c0ff3e', 0.8);
       sonido.clic();
       return true;
+    case 'punch': {
+      vista.texto('¡POW!', e.x, e.y - 170, '#ff4d6d', 1.2, 1.8);
+      vista.particulasEn(e.x, e.y - 60, 24, ['#ffd23f', '#ffffff', '#ff9f1c'], 520);
+      sonido.pum(1); sonido.plof(0.8);
+      vista.temblor = Math.max(vista.temblor || 0, 18);
+      if (e.de === vista.miId || e.a === vista.miId) vibrar(e.a === vista.miId ? [200, 80, 200] : 80);
+      // cuando cae al suelo: ¡PLOF! y estrellitas (lo detecta alEstado)
+      vista.fut.volando = { id: e.a, t: performance.now() };
+      return true;
+    }
+    case 'punchNadie':
+      if (e.id === vista.miId) vista.texto('¡Acércate a alguien!', vista.yoServidor?.x || 0, (vista.yoServidor?.y || 0) - 190, '#ffffff', 0.9, 0.8);
+      return true;
     case 'segada':
       vista.texto('¡SEGADA!', e.x, e.y - 200, '#ff9f1c', 1.6, 1.6);
       sonido.fiu(1);
@@ -452,12 +479,15 @@ export function efecto(vista, e) {
     case 'penalti':
       vista.texto('¡PENALTI!', W / 2, H / 2 - 40, '#ffd23f', 2.2, 2);
       sonido.pitido();
+      // la grada murmura cada vez más fuerte y la música baja
+      grada.empezar(); musica.atenuar(0.2);
       return true;
     case 'penaltiTiro':
       sonido.pitido();
       return true;
     case 'parada':
       vista.fut.anuncio = { txt: '¡PARADÓN!', color: '#c0ff3e', t0: performance.now() };
+      grada.parar('uh'); setTimeout(() => musica.atenuar(1), 2000);
       vista.texto('¡PARADÓN!', e.x + (e.x < W / 2 ? 250 : -250), e.y - 160, '#c0ff3e', 1.8, 2);
       vista.particulasEn(e.x, e.y, 20, ['#c0ff3e', '#ffffff', '#ffd23f'], 450, true);
       vista.temblor = 12;
@@ -493,11 +523,17 @@ export function estadoBotones(vista) {
   const yo = vista.yoServidor;
   if (!yo) return null;
   const per = (vista.init.personajes || []).find((p) => p.id === yo.p);
+  // ¿hay alguien al lado para el PUNCH? (lo mismo que comprueba el servidor)
+  const foto = vista.ultimaFoto;
+  const alcance = 30 * 2 + 34;
+  const cerca = !!foto && foto.j.some((o) => o.id !== yo.id && o.z <= 8 && Math.hypot(o.x - yo.x, o.y - yo.y) < alcance + 10);
   return {
     a: { texto: 'CHUTAR' },
     b: { texto: per ? per.poder.toUpperCase() : 'PODER', recarga: yo.pc || 0, apagado: !vista.init.poderes },
-    c: { texto: yo.o ? vista.init.objetos[yo.o] : 'OBJETO', apagado: !yo.o, resaltado: !!yo.o },
-    d: { texto: yo.sg === 0 ? 'GASTADA' : 'SEGADA', apagado: yo.sg !== 2, resaltado: yo.sg === 2 },
+    c: { texto: 'SALTAR' },
+    d: { texto: 'SEGADA', recarga: yo.sg || 0, apagado: !yo.so, resaltado: !!yo.so },
+    e: { texto: 'PUNCH', recarga: yo.pu || 0, apagado: (yo.pu || 0) > 0 || !cerca, resaltado: !(yo.pu > 0) && cerca },
+    f: yo.o ? { texto: vista.init.objetos[yo.o], resaltado: true } : { oculto: true },
   };
 }
 

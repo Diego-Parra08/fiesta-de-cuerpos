@@ -20,6 +20,10 @@ const COLORES = ['#ff5a5f', '#3ec1ff', '#ffd23f', '#7ae582', '#b388ff',
                  '#ff9f1c', '#ff70c8', '#2ee6c9', '#c0ff3e', '#f4f1de'];
 const SOMBREROS = ['ninguno', 'copa', 'gorra', 'corona', 'fiesta', 'peluca', 'vikingo', 'pirata', 'chef', 'helice', 'cresta', 'mago'];
 const CARAS = ['ninguno', 'bigote', 'gafas', 'nariz', 'barba', 'monoculo', 'parche', 'gafas3d'];
+// Emotes (la misma lista que public/js/emotes.js)
+const EMOTES = ['contento', 'enfadado', 'triste', 'peineta', '67', 'risa', 'sorpresa', 'aplauso', 'pulgar', 'burla', 'dormido', 'baile'];
+const EMOTES_DEFECTO = ['contento', 'enfadado', 'triste', 'peineta'];
+const MAX_CHAT = 50;
 
 const PASO_MS = 1000 / 60;            // un paso de física = 1/60 s
 const ENVIO_MS = 33;                  // enviamos el estado cada 33 ms (30 veces/s)
@@ -53,6 +57,7 @@ class Sala {
     this.resultados = null;
     this.campeonato = null;      // liga + final (solo fútbol)
     this.records = {};           // mejor puntuación de la sala en cada modo (p. ej. oleada de la nave)
+    this.chat = [];              // mensajes del chat de la sala (los últimos 50)
     this.noche = {};             // marcador de la noche: id -> {puntos, victorias, podios, premios, partidas}
     this.partidasNoche = 0;
     this.campeonNoche = null;    // cuando el admin cierra la noche: la clasificación final
@@ -89,7 +94,7 @@ class Sala {
       },
       jugadores: this.jugadores.map((j) => ({
         id: j.id, nombre: j.nombre, color: j.color,
-        sombrero: j.sombrero, cara: j.cara,
+        sombrero: j.sombrero, cara: j.cara, emotes: j.emotes,
         equipo: j.equipo, conectado: j.conectado,
         voto: j.voto,
         personaje: j.personaje,
@@ -98,6 +103,7 @@ class Sala {
       resultados: this.resultados,
       campeonato: this.campeonato ? this.campeonato.publico((id) => this.jugador(id)?.nombre || '(se fue)') : null,
       records: this.records,
+      chat: this.chat,
       noche: this.nochePublica(),
       partidasNoche: this.partidasNoche,
       campeonNoche: this.campeonNoche,
@@ -162,6 +168,8 @@ class Sala {
       color: this.colorLibre(),
       sombrero: 'ninguno',
       cara: 'ninguno',
+      emotes: [...EMOTES_DEFECTO],   // sus 4 emotes favoritos
+      tEmote: 0, tChat: 0,          // para que nadie los use sin parar
       voto: null,                // a qué modo quiere jugar
       personaje: null,           // futbolista elegido (null = al azar)
       portero: false,            // se ofrece para ser portero
@@ -482,6 +490,45 @@ class GestorSalas {
       s.enviarSala();
     });
 
+    // ---- elegir los 4 emotes favoritos ----
+    socket.on('emotes', (lista) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j || !Array.isArray(lista)) return;
+      const buenos = [...new Set(lista.filter((x) => EMOTES.includes(x)))].slice(0, 4);
+      if (buenos.length !== 4) return;
+      j.emotes = buenos;
+      s.enviarSala();
+    });
+
+    // ---- hacer un emote (en cualquier momento; como mucho 1 cada 1,5 s) ----
+    socket.on('emote', (id) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j || !EMOTES.includes(id)) return;
+      const ahora = Date.now();
+      if (ahora - j.tEmote < 1500) return;
+      j.tEmote = ahora;
+      this.io.to(s.codigo).emit('emote', { de: j.id, id });
+    });
+
+    // ---- chat de la sala ----
+    socket.on('chat', (texto, ack) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j || typeof texto !== 'string') return responder(ack, { ok: false });
+      const limpio = texto.replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!limpio) return responder(ack, { ok: false });
+      const ahora = Date.now();
+      if (ahora - j.tChat < 1000) return responder(ack, { ok: false, error: 'Más despacio 🙂' });
+      j.tChat = ahora;
+      const m = { id: ahora + Math.random(), de: j.id, nombre: j.nombre, color: j.color, texto: limpio, t: ahora };
+      s.chat.push(m);
+      if (s.chat.length > MAX_CHAT) s.chat.shift();
+      this.io.to(s.codigo).emit('chat', m);
+      responder(ack, { ok: true });
+    });
+
     // ---- elegir personaje (en los modos que tienen personajes, como el fútbol) ----
     socket.on('personaje', (datos) => {
       const s = this.salaDe(socket);
@@ -534,7 +581,7 @@ class GestorSalas {
       const b = e.b || {};
       s.juego.entrada(socket.data.jugadorId, {
         x: num(e.x), y: num(e.y),
-        a: !!b.a, b: !!b.b, c: !!b.c, d: !!b.d,
+        a: !!b.a, b: !!b.b, c: !!b.c, d: !!b.d, e: !!b.e, f: !!b.f,
       });
     });
 

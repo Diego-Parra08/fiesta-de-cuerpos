@@ -11,11 +11,12 @@
 
 import { sonido, vibrar } from '../audio.js';
 import { estrella, dibujarAccesorios } from '../personaje.js';
+import { dibujarBocadillo } from '../emotes.js';
 
 const LINEA = '#1b1b2f';
 const NOMBRE_PARTE = { bi: 'BRAZO IZQ.', bd: 'BRAZO DER.', pi: 'PIERNA IZQ.', pd: 'PIERNA DER.' };
 const AYUDA_PARTE = {
-  brazo: 'Joystick: mover la mano · AGARRAR: coger / soltar (llave, palanca, bandeja, peldaños)',
+  brazo: 'Joystick: mover la mano · AGARRAR: coger / soltar (llave, palanca, bandeja, cuchara, peldaños) · con la bandeja, la otra mano puede agarrar el vaso para sujetarlo',
   brazos: 'Joystick: mover las dos manos · un botón para agarrar con cada mano',
   pierna: 'PASO cuando te toque (¡turnaos con la otra pierna!) · Joystick ↑: paso alto · ←: hacia atrás · SALTAR: a la vez que la otra pierna',
   piernas: 'PASO IZQ. y PASO DER. alternando (¡si repites pierna, al suelo!) · Joystick ↑: paso alto',
@@ -55,7 +56,7 @@ function interpolar(vista) {
       ...e, p: mezcla(a.p, e.p),
       ll: e.ll.map((l, k) => (a.ll[k] ? [...mezcla(a.ll[k].slice(0, 2), l.slice(0, 2)), l[2]] : l)),
       ca: e.ca.map((c, k) => (a.ca[k] ? [...mezcla(a.ca[k].slice(0, 2), c.slice(0, 2)), c[2]] : c)),
-      ba: e.ba.map((b, k) => (a.ba[k] ? [...mezcla(a.ba[k].slice(0, 8), b.slice(0, 8)), b[8], b[9]] : b)),
+      ba: e.ba.map((b, k) => (a.ba[k] ? [...mezcla(a.ba[k].slice(0, 2), b.slice(0, 2)), ...b.slice(2)] : b)),
     };
   });
   return { eq, foto: B, tj: A.tj + (B.tj - A.tj) * al };
@@ -121,6 +122,20 @@ export function dibujarEspecial(ctx, vista, _estado, dt, W, H) {
   }
   dibujarMarioneta(ctx, vista, yo, grupo, true);
 
+  // emotes: bocadillos encima de la marioneta de cada uno (con su nombre)
+  for (const q of e.eq) {
+    const ids = q.gr.flatMap((g) => g.ids);
+    const cab = pt(q, 0);
+    let k = 0;
+    for (const id of ids) {
+      const em = vista.emoteDe(id);
+      if (!em) continue;
+      const nombre = vista.jugadoresSala.get(id)?.nombre || '';
+      dibujarBocadillo(ctx, cab.x + k * 72, cab.y - 40 - (sombrerosDe(vista, q) * 20), em.id, em.edad, nombre, q === yo ? 1.1 : 0.8);
+      k++;
+    }
+  }
+
   // partículas
   mr.particulas = mr.particulas.filter((p) => (p.vida -= dt) > 0);
   for (const p of mr.particulas) {
@@ -144,6 +159,10 @@ export function dibujarEspecial(ctx, vista, _estado, dt, W, H) {
 
   dibujarPantallaInfo(ctx, vista, e, yo, grupo, W, H);
   return true;
+}
+
+function sombrerosDe(vista, q) {
+  return q.gr.flatMap((g) => g.ids).map((id) => vista.jugadoresSala.get(id)).filter((j) => j && j.sombrero && j.sombrero !== 'ninguno').length;
 }
 
 function nombreEquipo(vista, id) {
@@ -204,6 +223,17 @@ function dibujarDecorFondo(ctx, C, yo, v) {
   }
   // ventanilla de entrega de la bandeja
   for (const m of C.mesas) {
+    if (m.tipo === 'nido') {
+      // el nido del huevo: una cesta de paja con un recuadro encima
+      ctx.fillStyle = '#c9a227'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(m.x + m.w / 2, m.y + 8, m.w / 2, 16, 0, 0, Math.PI); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#8d5524'; ctx.fillRect(m.x + m.w / 2 - 5, m.y + 20, 10, C.sueloY - m.y - 20);
+      ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fillRect(m.x, m.y - 80, m.w, 90);
+      ctx.setLineDash([8, 6]); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.strokeRect(m.x, m.y - 80, m.w, 90); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('¡AQUÍ EL HUEVO!', m.x + m.w / 2, m.y - 92);
+      continue;
+    }
     if (m.tipo !== 'entregar') continue;
     ctx.fillStyle = '#6d4c41'; ctx.fillRect(m.x - 10, m.y - 100, 10, 100 + (C.sueloY - m.y)); ctx.fillRect(m.x + m.w, m.y - 100, 10, 100 + (C.sueloY - m.y));
     ctx.fillRect(m.x - 10, m.y - 108, m.w + 20, 14);
@@ -324,19 +354,44 @@ function dibujarObjetos(ctx, C, yo, tj) {
     if (!l || l[2]) return;
     dibujarLlave(ctx, l[0], l[1]);
   });
-  // bandejas con vaso
-  C.bandejas.forEach((_, i) => {
+  // bandeja con vaso / cuchara con huevo (siempre planas; lo que se tambalea es lo de encima)
+  C.bandejas.forEach((def, i) => {
     const b = yo.ba[i];
-    if (!b || b[8]) return;
-    if (b[9]) return; // rota: no se dibuja (salen cristales)
-    const [x1, y1, x2, y2, g1x, g1y, g2x, g2y] = b;
-    ctx.strokeStyle = '#b0b7c3'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.lineCap = 'butt';
-    // vaso
-    ctx.save(); ctx.translate(g1x, g1y + 6); ctx.rotate(Math.atan2(g2x - g1x, -(g2y - g1y)));
-    ctx.fillStyle = 'rgba(200,240,255,0.7)'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-7, 0); ctx.lineTo(7, 0); ctx.lineTo(9, -36); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(76,201,240,0.8)'; ctx.fillRect(-7, -22, 14, 21);
+    if (!b || b[4] || b[5]) return;          // entregada o rota
+    const [x, y, eq, osc, , , llevada, sujeta] = b;
+    const balanceo = Math.sin(osc) * eq * (def.tipo === 'huevo' ? 0.9 : 0.6);
+    ctx.save(); ctx.translate(x, y);
+    ctx.strokeStyle = LINEA; ctx.lineCap = 'round';
+    if (def.tipo === 'huevo') {
+      // cuchara: mango hacia la mano y el cuenco
+      ctx.lineWidth = 6; ctx.strokeStyle = '#b0b7c3';
+      ctx.beginPath(); ctx.moveTo(-34, 4); ctx.lineTo(-8, 0); ctx.stroke();
+      ctx.fillStyle = '#d9dde8'; ctx.lineWidth = 3; ctx.strokeStyle = LINEA;
+      ctx.beginPath(); ctx.ellipse(6, 0, 15, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // huevo que baila
+      ctx.save(); ctx.translate(6 + balanceo * 10, -6); ctx.rotate(balanceo);
+      ctx.fillStyle = '#fff8e7'; ctx.beginPath(); ctx.ellipse(0, -9, 10, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = '#b0b7c3'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(-35, 0); ctx.lineTo(35, 0); ctx.stroke();
+      // vaso que se balancea (apoyado en la base)
+      ctx.save(); ctx.translate(balanceo * 8, -4); ctx.rotate(balanceo);
+      ctx.fillStyle = 'rgba(200,240,255,0.7)'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-7, 0); ctx.lineTo(7, 0); ctx.lineTo(9, -36); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(76,201,240,0.8)'; ctx.fillRect(-7, -22 - balanceo * 6, 14, 21);
+      ctx.restore();
+      if (sujeta) { ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 13px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('¡sujeto!', 0, -48); }
+    }
+    ctx.lineCap = 'butt';
+    // barra de equilibrio encima (solo mientras se lleva)
+    if (llevada) {
+      const w = 70, by = def.tipo === 'huevo' ? -40 : -62;
+      ctx.fillStyle = '#1b1b2f'; ctx.fillRect(-w / 2 - 2, by - 2, w + 4, 12);
+      ctx.fillStyle = eq < 0.5 ? '#7ae582' : eq < 0.8 ? '#ffd23f' : '#ff4d6d';
+      ctx.fillRect(-w / 2, by, w * Math.min(1, eq), 8);
+      if (eq > 0.8) { ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('¡CUIDADO!', 0, by - 8); }
+    }
     ctx.restore();
   });
 }
@@ -604,6 +659,7 @@ export function efecto(vista, e) {
     case 'pesada': if (mio) { anuncio('¡Con las DOS manos!', '#ff9f1c', 28); sonido.pitido(); } break;
     case 'puerta': if (mio) { sonido.caja(1); mr.temblor = 8; } break;
     case 'campana': if (mio) { sonido.pitido(); sonido.caja(0.6); chispas(mr, e.x, e.y, 10, ['#ffd23f', '#ffffff'], 250); texto('¡DING!', e.x, e.y - 30, '#ffd23f', 28); } break;
+    case 'huevoRoto': if (mio) { sonido.plof(1); sonido.crack(); chispas(mr, e.x, e.y, 18, ['#ffd23f', '#fff8e7', '#ffffff'], 260); anuncio('¡PLAF! Huevo al suelo…', '#ffd23f', 28); vibrar(200); } break;
     case 'vasoRoto': if (mio) { sonido.crack(); chispas(mr, e.x, e.y, 18, ['#c8f0ff', '#ffffff', '#4cc9f0'], 280); anuncio('¡CRASH! Otra vez…', '#4cc9f0', 28); vibrar(200); } break;
     case 'mision':
       if (mio) { anuncio(`✔ ${e.nombre}`, '#7ae582', 26); sonido.gol(); chispas(mr, cab.x, cab.y - 40, 30, ['#ff4d6d', '#ffd23f', '#4cc9f0', '#7ae582'], 380); vibrar([60, 40, 60]); }
@@ -655,19 +711,20 @@ export function estadoBotones(vista) {
   const turno = (lado) => q.ul !== lado;          // le toca a esa pierna si la última no fue ella
   const agarre = (i, nombre) => ({ texto: (q.ag[i] ? 'SOLTAR' : 'AGARRAR') + nombre, resaltado: !!q.ag[i] });
   const tipo = tipoGrupo(yo.grupo);
+  // A es el botón de la DERECHA y B el de su izquierda: cada lado en su sitio
   if (tipo === 'todo') {
-    b.b = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
-    b.a = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
+    b.a = { texto: 'PASO DER.', resaltado: turno('D') && !cai, apagado: cai };
+    b.b = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai && q.ul !== null, apagado: cai };
     b.c = { texto: q.ag[0] || q.ag[1] ? 'SOLTAR' : 'AGARRAR' };
     b.d = { texto: 'SALTAR', apagado: cai };
   } else if (tipo === 'brazos') {
-    b.b = agarre(0, ' IZQ.'); b.a = agarre(1, ' DER.');
+    b.a = agarre(1, ' DER.'); b.b = agarre(0, ' IZQ.');
   } else if (tipo === 'brazo') {
     const i = l[0] === 'bi' ? 0 : 1;
     b.a = agarre(i, '');
   } else if (tipo === 'piernas') {
-    b.b = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai, apagado: cai };
-    b.a = { texto: 'PASO DER.', resaltado: turno('D') && !cai && q.ul !== null, apagado: cai };
+    b.a = { texto: 'PASO DER.', resaltado: turno('D') && !cai, apagado: cai };
+    b.b = { texto: 'PASO IZQ.', resaltado: turno('I') && !cai && q.ul !== null, apagado: cai };
     b.c = { texto: 'SALTAR', apagado: cai };
   } else {
     const lado = l[0] === 'pi' ? 'I' : 'D';
@@ -678,5 +735,6 @@ export function estadoBotones(vista) {
     todo: 'Joystick: manos (y dirección)', brazos: 'Joystick: mover las manos', brazo: 'Joystick: mover la mano',
     piernas: 'Joystick ↑: paso alto · ←: atrás', pierna: 'Joystick ↑: paso alto · ←: atrás',
   };
-  return { ...b, pista: cai ? '¡Al suelo! Espera a que se levante…' : pistas[tipo] };
+  const llevando = (q.ba || []).some((x) => x[6]);
+  return { ...b, pista: cai ? '¡Al suelo! Espera a que se levante…' : llevando ? '¡Despacio! Mirad la barra de equilibrio' : pistas[tipo] };
 }

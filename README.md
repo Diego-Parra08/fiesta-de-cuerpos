@@ -1,6 +1,23 @@
-# Fiesta de Cuerpos — Fase 5 (pulido) · versión 1.0
+# Fiesta de Cuerpos · versión 1.1
 
 Party game para jugar desde el navegador del móvil.
+
+## Novedades de la versión 1.1
+- **Fútbol**
+  - **SEGADA** ya no es una por partido: cada jugador tiene una **cada 45 s** (el botón se va cargando como el poder). Siguen las condiciones: tu equipo defiende y el balón está en tu campo.
+  - Botón **SALTAR**: mientras estás en el aire esquivas segadas, punches y balones.
+  - Botón **PUNCH**: si tienes a alguien al lado, cámara lenta, ¡POW!, sale volando, cae con un ¡PLOF! y se queda **KO 5 s** (no se mueve y suelta el balón). Recarga de **45 s**. El que está KO no puede recibir otro punch hasta levantarse.
+  - **OBJETO** solo aparece cuando llevas uno. Botones: CHUTAR · PODER · SALTAR · SEGADA · PUNCH (· OBJETO).
+  - En los **penaltis** la música baja y se oye la **grada**: murmullo que crece, rugido si es gol y «¡uuuh!» si lo para.
+- **Nave**: barra de **cuánto queda de oleada** junto a la vida de la nave (con villano es tiempo; sin villano, los enemigos que quedan).
+- **Marioneta**: la bandeja ya no se inclina. Ahora hay una **barra de equilibrio**: sube si andáis rápido, saltáis, tropezáis o movéis mucho la mano, y baja si vais despacio o paráis. Si llega arriba, ¡crash!
+  - **Bandeja con vaso** (cocina y castillo): se coge con una mano; **la otra mano puede agarrar el vaso para sujetarlo** (se tambalea mucho menos).
+  - **Huevo en la cuchara** (nuevo, en el patio): con una sola mano y más delicado.
+  - Se entrega manteniéndolo 1 s dentro del recuadro (o soltándolo dentro).
+- **Emotes** (en todos los juegos): colección de 12 (contento, enfadado, triste, peineta, 67, risa, sorpresa, aplauso, pulgar, burla, dormido, baile). En la sala de espera eliges **tus 4 favoritos**; en la partida, el botón 😀 los muestra directos y el resto en «Más». En el fútbol y la zona de pruebas **el propio personaje hace el gesto**; en la nave y la marioneta sale un bocadillo con tu nombre. Uno cada 1,5 s como mucho.
+- **Chat** en la sala de espera y en los resultados (mensajes de hasta 120 letras, uno por segundo).
+- **Música nueva**: samba brasileña en el fútbol (batucada con surdo, caja, agogô y silbato) y épica espacial en la nave (melodía original con fanfarria, acordes largos y timbales).
+- **Teclado** (ordenador): Q saltar · E punch · O objeto · 1-4 tus emotes.
 
 ## Novedades de la fase 5 (pulido)
 - **Accesorios nuevos**: sombreros vikingo, pirata, chef, gorra con hélice (gira), cresta punk y mago; caras con barba, monóculo, parche y gafas 3D. Ahora salen también:

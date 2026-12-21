@@ -76,7 +76,8 @@ export class AnimPersonaje {
    * mirar: vector (x,y) hacia lo que mira (unitario) o null
    * expr: 'feliz' | 'susto' | 'esfuerzo' | 'mareo' | 'celebra'
    */
-  actualizar(dt, { vx = 0, vy = 0, z = 0, mirar = null, expr = 'feliz' } = {}) {
+  actualizar(dt, { vx = 0, vy = 0, z = 0, mirar = null, expr = 'feliz', emote = null } = {}) {
+    if (emote === 'contento' || emote === 'aplauso' || emote === 'baile') expr = expr === 'feliz' ? 'celebra' : expr;
     dt = Math.min(dt, 0.05);
     this.tiempo += dt;
 
@@ -129,7 +130,10 @@ export class AnimPersonaje {
     this.manos.forEach((m, i) => {
       const lado = i === 0 ? -1 : 1;
       let mx, my;
-      if (expr === 'mareo') {
+      const pose = emote && !this.enAire && expr !== 'mareo' ? poseEmote(emote, lado, i, t) : null;
+      if (pose) {
+        [mx, my] = pose;
+      } else if (expr === 'mareo') {
         mx = lado * (40 + Math.sin(t * 7 + i * 2) * 12);
         my = -52 + Math.cos(t * 6 + i * 3) * 26;
       } else if (this.enAire) {               // aletea como un pollo
@@ -191,7 +195,9 @@ export function dibujarPersonaje(ctx, d) {
   const color = d.color || '#ff5a5f';
   const claro = aclarar(color, 0.4);
   const oscuro = oscurecer(color, 0.3);
-  const expr = d.expr || 'feliz';
+  const em = d.emote || null;
+  let expr = d.expr || 'feliz';
+  if (em && expr === 'feliz') expr = { contento: 'celebra', aplauso: 'celebra', baile: 'celebra', sorpresa: 'susto' }[em] || expr;
   const z = d.z || 0;
   const tipo = d.tipo || null;
   // El aspecto delata el poder: Muro es enorme y cuadrado, Rayo flaco, Fantasma medio transparente
@@ -217,7 +223,7 @@ export function dibujarPersonaje(ctx, d) {
   // ---- todo el cuerpo sube con el salto y es de gelatina ----
   ctx.translate(0, -z);
   const respira = Math.sin(t * 3) * 0.025 * (1 - a.andando);
-  ctx.rotate(a.inc);
+  ctx.rotate(a.inc + (em === 'baile' ? Math.sin(t * 9) * 0.18 : 0) + (em === 'risa' || em === 'enfadado' ? Math.sin(t * 40) * 0.03 : 0));
   ctx.scale(1 + a.s + respira, 1 - a.s - respira);
 
   // ---- piernas cortitas (el fantasma no tiene: tiene una cola ondulada) ----
@@ -319,7 +325,13 @@ export function dibujarPersonaje(ctx, d) {
       elipse(ctx, m.x, m.y, 8, 8);
       rellenarYBorde(ctx, claro, 2.5);
     }
+    if (i === 1 && (em === 'peineta' || em === 'pulgar')) dibujarDedo(ctx, m.x, m.y - (d.guantes ? 6 : 0), d.guantes ? '#c0ff3e' : claro, em);
   });
+  if (em === '67') {
+    // "6" y "7" encima de cada mano, que suben y bajan
+    ctx.font = 'bold 26px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = LINEA;
+    a.manos.forEach((m, i) => { const txt = i === 0 ? '6' : '7'; ctx.strokeText(txt, m.x, m.y - 16); ctx.fillStyle = '#ffd23f'; ctx.fillText(txt, m.x, m.y - 16); });
+  }
 
   // ---- cabeza ENORME ----
   ctx.save();
@@ -356,7 +368,7 @@ export function dibujarPersonaje(ctx, d) {
   elipse(ctx, -21, 10, 7, 4.5); ctx.fill();
   elipse(ctx, 21, 10, 7, 4.5); ctx.fill();
 
-  dibujarOjos(ctx, a, expr, t);
+  if (!caraEmote(ctx, em, t, 'ojos')) dibujarOjos(ctx, a, expr, t);
   if (d.yeso) {
     // tirita en la cabeza
     ctx.save(); ctx.rotate(-0.4);
@@ -364,12 +376,13 @@ export function dibujarPersonaje(ctx, d) {
     ctx.beginPath(); ctx.roundRect(-10, -30, 26, 9, 3); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
-  dibujarBoca(ctx, expr, t);
+  if (!caraEmote(ctx, em, t, 'boca')) dibujarBoca(ctx, expr, t);
   dibujarCara(ctx, d.cara);
   dibujarSombrero(ctx, d.sombrero, color, t);
   if (tipo === 'iman') dibujarImanCabeza(ctx, d.sombrero && d.sombrero !== 'ninguno');
   if (tipo === 'canon') dibujarMecha(ctx, t);
 
+  caraEmote(ctx, em, t, 'encima');
   // estrellitas de mareo dando vueltas
   if (expr === 'mareo') {
     for (let k = 0; k < 3; k++) {
@@ -380,6 +393,133 @@ export function dibujarPersonaje(ctx, d) {
   ctx.restore();
 
   ctx.restore();
+}
+
+// ============================================================
+//  EMOTES: el personaje hace el gesto
+// ============================================================
+// Dónde van las manos en cada emote (coordenadas del cuerpo; la cabeza está en (0,-76))
+function poseEmote(em, lado, i, t) {
+  switch (em) {
+    case 'enfadado': return [lado * 46 + Math.sin(t * 30) * 4, -52 + Math.cos(t * 26) * 4];     // puños temblando
+    case 'triste': return [lado * 15, -78 + Math.sin(t * 8 + i) * 3];                            // frotándose los ojos
+    case 'peineta': return i === 1 ? [30, -112 + Math.sin(t * 4) * 2] : [-30, -22];
+    case '67': return [lado * 44, -42 + Math.sin(t * 7 + i * Math.PI) * 20];                     // palmas arriba y abajo
+    case 'risa': return [lado * 18, -28 + Math.sin(t * 22) * 2];                                 // manos en la barriga
+    case 'sorpresa': return [lado * 30, -62];                                                    // manos en los mofletes
+    case 'aplauso': return [lado * (5 + Math.abs(Math.sin(t * 9)) * 15), -48];
+    case 'pulgar': return i === 1 ? [42, -54] : [-35, -14];
+    case 'burla': return [lado * (38 + Math.sin(t * 14) * 5), -86];                               // manos en las orejas
+    case 'dormido': return [lado * 30, -6];
+    default: return null;   // contento y baile: el baile de celebrar
+  }
+}
+
+// Dedo levantado (peineta) o pulgar arriba, en la mano (x, y)
+function dibujarDedo(ctx, x, y, color, em) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (em === 'peineta') {
+    ctx.beginPath(); ctx.roundRect(-3.5, -22, 7, 20, 3.5);
+  } else {
+    ctx.rotate(-0.25);
+    ctx.beginPath(); ctx.roundRect(-4, -19, 8, 15, 4);
+  }
+  rellenarYBorde(ctx, color, 2.5);
+  ctx.restore();
+}
+
+// Ojos, boca o cosas encima de la cabeza según el emote. Devuelve true si ha dibujado esa parte.
+function caraEmote(ctx, em, t, parte) {
+  if (!em) return false;
+  ctx.lineWidth = 3; ctx.strokeStyle = LINEA; ctx.lineCap = 'round';
+  if (parte === 'ojos') {
+    if (em === 'risa' || em === 'burla') {
+      // ojos cerrados de risa: ^ ^
+      for (const [x, y] of [[-12, -6], [13, -8]]) { ctx.beginPath(); ctx.moveTo(x - 9, y + 3); ctx.lineTo(x, y - 5); ctx.lineTo(x + 9, y + 3); ctx.stroke(); }
+      return true;
+    }
+    if (em === 'dormido') {
+      for (const [x, y] of [[-12, -6], [13, -8]]) { ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.quadraticCurveTo(x, y + 6, x + 9, y); ctx.stroke(); }
+      return true;
+    }
+    if (em === 'enfadado' || em === 'triste' || em === 'peineta' || em === 'pulgar') {
+      // ojos normales (blancos y pupila) y luego las cejas
+      for (const [x, y, r] of [[-12, -6, 12], [13, -8, 11]]) {
+        elipse(ctx, x, y, r, r); rellenarYBorde(ctx, '#ffffff', 2.5);
+        const guino = (em === 'pulgar' && x > 0) || (em === 'peineta' && x > 0);
+        if (guino) {
+          // guiño / mirada chulesca: medio párpado
+          ctx.fillStyle = '#e8e3ff'; ctx.beginPath(); ctx.ellipse(x, y, r, r, 0, Math.PI, 0); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.stroke();
+          if (em === 'pulgar') continue;
+        }
+        elipse(ctx, x, y + (em === 'triste' ? 3 : 1), 5, 5); ctx.fillStyle = LINEA; ctx.fill();
+        const lado = x < 0 ? -1 : 1;
+        ctx.lineWidth = 4; ctx.beginPath();
+        if (em === 'enfadado') { ctx.moveTo(x - lado * 11, y - r - 8); ctx.lineTo(x + lado * 7, y - r + 2); }
+        if (em === 'triste') { ctx.moveTo(x - lado * 10, y - r + 1); ctx.lineTo(x + lado * 8, y - r - 6); }
+        ctx.stroke(); ctx.lineWidth = 3;
+      }
+      return true;
+    }
+    return false;
+  }
+  if (parte === 'boca') {
+    if (em === 'enfadado') {
+      ctx.beginPath(); ctx.roundRect(-11, 12, 22, 8, 3); rellenarYBorde(ctx, '#ffffff', 2.5);
+      ctx.beginPath(); for (const x of [-5, 0, 5]) { ctx.moveTo(x, 12); ctx.lineTo(x, 20); } ctx.lineWidth = 1.5; ctx.stroke();
+      return true;
+    }
+    if (em === 'triste') { ctx.beginPath(); ctx.moveTo(-10, 20); ctx.quadraticCurveTo(0, 10, 10, 20); ctx.stroke(); return true; }
+    if (em === 'peineta' || em === '67') { ctx.beginPath(); ctx.moveTo(-9, 15); ctx.quadraticCurveTo(3, 20, 11, 11); ctx.stroke(); return true; }
+    if (em === 'dormido') { elipse(ctx, 2, 16, 4, 4 + Math.sin(t * 2) * 1.5); rellenarYBorde(ctx, '#5a1020', 2); return true; }
+    if (em === 'risa') {
+      elipse(ctx, 0, 16, 13, 9 + Math.abs(Math.sin(t * 22)) * 3); rellenarYBorde(ctx, '#5a1020', 2.5);
+      elipse(ctx, 0, 21, 6, 3); ctx.fillStyle = '#ff7b9c'; ctx.fill();
+      return true;
+    }
+    if (em === 'burla') {
+      ctx.beginPath(); ctx.moveTo(-10, 12); ctx.lineTo(10, 12); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-6, 12, 12, 14 + Math.sin(t * 16) * 2, 6); rellenarYBorde(ctx, '#ff7b9c', 2.5);
+      return true;
+    }
+    return false;
+  }
+  // encima: cosas alrededor de la cabeza
+  if (em === 'enfadado') {
+    ctx.fillStyle = 'rgba(255,40,40,0.25)'; elipse(ctx, 0, 0, 33, 31); ctx.fill();
+    for (const l of [-1, 1]) {
+      const sube = (t * 1.6 + (l > 0 ? 0.5 : 0)) % 1;
+      ctx.globalAlpha = 1 - sube; ctx.fillStyle = '#ffffff';
+      elipse(ctx, l * (30 + sube * 10), -30 - sube * 30, 7 + sube * 6, 6 + sube * 5); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  } else if (em === 'triste') {
+    ctx.fillStyle = '#4cc9f0';
+    for (const [x, y] of [[-14, 4], [14, 2]]) {
+      for (let k = 0; k < 3; k++) {
+        const c = (t * 1.5 + k / 3) % 1;
+        elipse(ctx, x + (x < 0 ? -1 : 1) * c * 6, y + c * 34, 3, 4.5); ctx.fill();
+      }
+    }
+  } else if (em === 'risa') {
+    ctx.font = 'bold 18px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4;
+    const y = -52 - Math.abs(Math.sin(t * 10)) * 6;
+    ctx.strokeText('JA JA JA', 0, y); ctx.fillStyle = '#ffd23f'; ctx.fillText('JA JA JA', 0, y);
+  } else if (em === 'dormido') {
+    ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4;
+    for (let k = 0; k < 3; k++) {
+      const c = (t * 0.7 + k / 3) % 1;
+      ctx.globalAlpha = 1 - c;
+      ctx.strokeText('z', 30 + c * 20, -36 - c * 40); ctx.fillStyle = '#ffffff'; ctx.fillText('z', 30 + c * 20, -36 - c * 40);
+    }
+    ctx.globalAlpha = 1;
+  } else if (em === 'sorpresa') {
+    ctx.font = 'bold 30px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5;
+    ctx.strokeText('!', 0, -48); ctx.fillStyle = '#ff4d6d'; ctx.fillText('!', 0, -48);
+  }
+  return true;
 }
 
 // ---------- ojos saltones ----------

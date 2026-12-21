@@ -13,6 +13,7 @@
 
 import { AnimPersonaje, dibujarPersonaje, retrato, SOMBREROS, CARAS } from './personaje.js';
 import { sonido } from './audio.js';
+import { EMOTES, DURACION_EMOTE } from './emotes.js';
 import { INFO_MODOS, dibujarIlustracion } from './infoModos.js';
 
 const $ = (id) => document.getElementById(id);
@@ -96,7 +97,9 @@ export class Vestibulo {
       if (this.salto.z === 0) this.salto.vz = 0;
     }
     if (ahora > this.exprHasta) this.expr = 'feliz';
-    this.anim.actualizar(dt, { z: this.salto.z, expr: this.expr });
+    // emote de prueba (al tocar uno en la lista)
+    const em = this.emotePrueba && (performance.now() - this.emotePrueba.t0) / 1000 < DURACION_EMOTE ? this.emotePrueba.id : null;
+    this.anim.actualizar(dt, { z: this.salto.z, expr: this.expr, emote: em });
 
     this.animarIlustracion(ahora / 1000, dt, dpr);
     const ctx = c.getContext('2d');
@@ -106,7 +109,7 @@ export class Vestibulo {
     if (!yo) return;
     const escala = (h - 10) / 190;
     ctx.translate(w / 2, h - 10);
-    dibujarPersonaje(ctx, { ...yo, ...this.extrasFutbol(yo), anim: this.anim, z: this.salto.z / 2, expr: this.expr, escala });
+    dibujarPersonaje(ctx, { ...yo, ...this.extrasFutbol(yo), anim: this.anim, z: this.salto.z / 2, expr: this.expr, escala, emote: em });
   }
 
   animarIlustracion(t, dt, dpr) {
@@ -151,7 +154,26 @@ export class Vestibulo {
             <button class="chip ${yo.portero ? 'sel' : ''}" id="v-portero">${yo.portero ? '¡Quiero ser portero! (quitar)' : 'Quiero ser portero'}</button>
           </div>`;
       }
-      $('v-accesorios').innerHTML = extra + fila('sombrero', SOMBREROS, yo.sombrero) + fila('cara', CARAS, yo.cara);
+      // Emotes: 4 favoritos de la colección (los que salen directos en la partida)
+      const favs = this.emotesPend || yo.emotes || [];
+      const filaEmotes = `<div class="fila-chips"><span class="etiqueta">Tus emotes (elige 4: ${favs.length}/4) · los demás salen en «Más»</span>
+          ${EMOTES.map((e) => {
+            const n = favs.indexOf(e.id);
+            return `<button class="chip emote-chip ${n >= 0 ? 'sel' : ''}" data-emote="${e.id}">${n >= 0 ? `<b>${n + 1}</b> ` : ''}${e.id === '67' ? '67' : `${e.emoji} ${e.nombre}`}</button>`;
+          }).join('')}
+        </div>`;
+      $('v-accesorios').innerHTML = extra + fila('sombrero', SOMBREROS, yo.sombrero) + fila('cara', CARAS, yo.cara) + filaEmotes;
+      $('v-accesorios').querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => {
+        const id = b.dataset.emote;
+        const lista = [...(this.emotesPend || yo.emotes || [])];
+        const k = lista.indexOf(id);
+        if (k >= 0) lista.splice(k, 1); else if (lista.length < 4) lista.push(id);
+        this.emotePrueba = { id, t0: performance.now() };   // tu personaje lo hace para que lo veas
+        sonido.clic();
+        if (lista.length === 4) { this.emotesPend = null; this.socket.emit('emotes', lista); }
+        else this.emotesPend = lista;
+        this.render(this.sala);
+      }));
       $('v-accesorios').querySelectorAll('[data-personaje]').forEach((b) => b.addEventListener('click', () => {
         this.socket.emit('personaje', { id: b.dataset.personaje || null });
         sonido.clic();
