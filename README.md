@@ -454,3 +454,9 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Captura la bandera:** cada uno elige su traje en el vestíbulo (o al azar). Lista de bajas con caras y colores de equipo e icono del arma; avisos de primera baja, rachas (3, 5, 7…) y racha cortada; premio «Imparable».
 - **Caras:** todas centradas y enderezadas usando la posición de los ojos.
 - **2.5.1 · Zona segura:** alrededor de la furgoneta hay una zona amarilla rayada (con carteles) donde la policía no puede entrar y el taser no funciona, para que no se pueda campear la salida de los ladrones.
+
+## Versión 3.0 — dos modos nuevos en 3D (tercera persona)
+
+- **El suelo es lava** (`server/modos/lava.js`, `public/js/modos/lava.js`, física en `public/js/compartido/lava.mjs`): salón lleno de muebles (sofás, mesas, camas, estanterías, armarios, neveras, lavadoras, pianos, cajas, libros, cojines) con su altura de verdad. Doble salto, empujón, la lava sube cada 25 s, sacos de boxeo que se balancean y te hacen rebotar, barras que giran como la aguja de un reloj encima de las mesas grandes (hay que saltarlas) y ventiladores que empujan. Los que caen son fantasmas que vuelan y SOPLAN para tirar a los vivos. Salón según los jugadores; varias rondas con puntos por aguantar.
+- **Coches de choque** (`server/modos/choques.js`, `public/js/modos/choques.js`, física en `public/js/compartido/choques.mjs`): pista con vallas acolchadas, luces de feria, techo eléctrico con chispas, columnas, flechas de turbo y aceite. Policías (blancos y azules con sirena) contra ladrones: +25 por pillar, +1 por segundo libre. El pillado da vueltas y luego tiene escudo. Turbo y saltito. Los papeles rotan; la pista crece con los jugadores.
+- Cámara en tercera persona (`camaraTercera` en `motor3d.js`) y ganchos nuevos de predicción para modos con física propia (`crearPrediccion`, `pasoPropio`, `reconciliar` en `juego.js`).

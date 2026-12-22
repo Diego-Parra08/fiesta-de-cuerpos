@@ -117,6 +117,29 @@ export const INFO_MODOS = {
       'Obras: vuestras fotos colgadas en las paredes y en caballetes, estatuas que giran y joyas con alarma. Cada ronda hay una OBRA ESTRELLA (vale el triple, en rojo en el mapa) y un T-rex vigilando. El museo crece con los jugadores.',
     ],
   },
+  lava: {
+    resumen: 'En 3D (te ves por detrás): ¡el suelo es lava! Salta de mueble en mueble y aguanta hasta el final.',
+    puntos: [
+      'Joystick para moverte; arrastra el dedo por la derecha para girar la cámara.',
+      'SALTAR: y en el aire, otra vez = DOBLE SALTO (para subir al armario o cruzar huecos grandes).',
+      'EMPUJAR: un acelerón que tira a quien tengas delante.',
+      'Cada 25 s la lava SUBE y tapa los muebles más bajos: busca los altos (estanterías, neveras, armarios).',
+      'Cuidado con los sacos de boxeo (rebotas), las barras que giran encima de las mesas grandes (sáltalas) y los ventiladores.',
+      'Si te caes, eres un FANTASMA: vuelas y puedes SOPLAR para tirar a los vivos (si cae alguien por tu soplido, punto extra).',
+      'Puntos por aguantar más que los demás; el último en pie gana la ronda. El salón crece con los jugadores.',
+    ],
+  },
+  choques: {
+    resumen: 'En 3D (te ves por detrás): coches de choque. Unos son POLICÍAS y tienen que chocar contra los LADRONES.',
+    puntos: [
+      'Joystick: arriba acelera, abajo marcha atrás, izquierda/derecha giras.',
+      'TURBO: acelerón (cada 5 s). SALTO: saltito para pasar por encima del aceite o esquivar.',
+      'Policía: +25 puntos por cada ladrón que pillas. Ladrón: +1 punto por cada segundo libre.',
+      'Al ladrón pillado se le pone el coche a dar vueltas y luego tiene unos segundos de escudo para escapar.',
+      'Las flechas amarillas del suelo dan turbo y el aceite hace patinar.',
+      'En cada ronda cambian los papeles: todos sois policía una vez. La pista crece con los jugadores.',
+    ],
+  },
 };
 
 // ------------------------------------------------------------
@@ -131,7 +154,7 @@ function personajes(clave, n) {
 export function dibujarIlustracion(modo, ctx, w, h, t, dt) {
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0, 0, w, h, 14); ctx.clip();
-  const f = { pruebas, futbol, nave, marioneta, sumo, infectado, carrera, bandera, atraco }[modo];
+  const f = { pruebas, futbol, nave, marioneta, sumo, infectado, carrera, bandera, atraco, lava, choques }[modo];
   if (f) f(ctx, w, h, t, dt);
   ctx.restore();
 }
@@ -458,4 +481,43 @@ function atraco(ctx, w, h, t, dt) {
   ctx.save(); ctx.translate(px, h * 0.9); dibujarPersonaje(ctx, { color: '#2a4d9b', anim: pol, expr: 'esfuerzo', escala: s * 0.7 });
   ctx.fillStyle = '#14213d'; ctx.fillRect(-22 * s, -104 * s, 44 * s, 12 * s); ctx.restore();
   if (Math.floor(t * 5) % 4 === 0) { ctx.strokeStyle = '#7df9ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px + 30 * s, h * 0.72); for (let k = 1; k < 6; k++) ctx.lineTo(px + 30 * s + k * (lx - px - 30 * s) / 6, h * 0.72 + (k % 2 ? -8 : 8)); ctx.stroke(); }
+}
+
+// --- El suelo es lava: uno salta de un sofá a una mesa con doble salto ---
+function lava(ctx, w, h, t, dt) {
+  const s = h / 230;
+  const g = ctx.createLinearGradient(0, h * 0.75, 0, h); g.addColorStop(0, '#ff8c00'); g.addColorStop(1, '#e63900');
+  ctx.fillStyle = '#7a4b3a'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = g; ctx.fillRect(0, h * 0.78, w, h * 0.22);
+  for (let k = 0; k < 8; k++) { ctx.fillStyle = 'rgba(255,240,120,0.7)'; ctx.beginPath(); ctx.arc((k * 73 + t * 30) % w, h * (0.84 + (k % 3) * 0.05), (4 + (k % 3) * 3) * s, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#2a6f97'; ctx.fillRect(w * 0.08, h * 0.62, w * 0.28, h * 0.18); ctx.fillRect(w * 0.08, h * 0.5, w * 0.06, h * 0.3);
+  ctx.fillStyle = '#8b5a2b'; ctx.fillRect(w * 0.6, h * 0.52, w * 0.3, h * 0.05); ctx.fillRect(w * 0.62, h * 0.57, w * 0.02, h * 0.22); ctx.fillRect(w * 0.86, h * 0.57, w * 0.02, h * 0.22);
+  const [a] = personajes('lava', 1);
+  const c = (t % 2.6) / 2.6;
+  const x = w * (0.22 + c * 0.53), y = h * (0.62 - Math.sin(Math.min(1, c * 1.1) * Math.PI) * 0.4) - (c > 0.45 && c < 0.75 ? Math.sin((c - 0.45) / 0.3 * Math.PI) * h * 0.1 : 0);
+  a.actualizar(dt, { vx: 200, expr: c > 0.3 && c < 0.8 ? 'susto' : 'celebra', mirar: { x: 1, y: 0 } });
+  ctx.save(); ctx.translate(x, Math.min(y, c > 0.9 ? h * 0.52 : y)); dibujarPersonaje(ctx, { color: '#ffd23f', anim: a, expr: 'celebra', escala: s * 0.6, z: 0 }); ctx.restore();
+  if (c > 0.45 && c < 0.55) { ctx.fillStyle = '#ffffff'; ctx.font = `bold ${14 * s}px sans-serif`; ctx.fillText('¡DOBLE SALTO!', x - 40 * s, y - 70 * s); }
+}
+
+// --- Coches de choque: un coche de policía persigue a un coche de colores ---
+function choques(ctx, w, h, t, dt) {
+  const s = h / 230;
+  ctx.fillStyle = '#4a4f5c'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2; for (let x = 0; x < w; x += 30 * s) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let x = 0; x < w; x += 24 * s) { ctx.fillStyle = ['#ff3b3b', '#ffd23f', '#4cc9f0', '#80ed99'][Math.floor(x / (24 * s) + t * 4) % 4]; ctx.beginPath(); ctx.arc(x, 8 * s, 4 * s, 0, 7); ctx.fill(); }
+  const coche = (x, y, col, poli, ang) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.fillStyle = '#151515'; ctx.beginPath(); ctx.ellipse(0, 0, 38 * s, 28 * s, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, 0, 32 * s, 23 * s, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#222'; ctx.fillRect(-14 * s, -10 * s, 14 * s, 20 * s);
+    if (poli) { ctx.fillStyle = Math.floor(t * 6) % 2 ? '#ff2a2a' : '#2a5bff'; ctx.fillRect(-20 * s, -6 * s, 6 * s, 12 * s); }
+    ctx.restore();
+  };
+  const c = (t % 4) / 4, a = c * Math.PI * 2;
+  const lx = w / 2 + Math.cos(a) * w * 0.3, ly = h / 2 + Math.sin(a) * h * 0.25;
+  const px = w / 2 + Math.cos(a - 0.7) * w * 0.3, py = h / 2 + Math.sin(a - 0.7) * h * 0.25;
+  coche(lx, ly, '#f72585', false, a + Math.PI / 2);
+  coche(px, py, '#f4f4f4', true, a - 0.7 + Math.PI / 2);
+  if (Math.floor(t * 3) % 3 === 0) { ctx.fillStyle = '#ffd23f'; ctx.font = `bold ${16 * s}px sans-serif`; ctx.fillText('¡PILLADO!', w / 2 - 40 * s, h / 2); }
 }

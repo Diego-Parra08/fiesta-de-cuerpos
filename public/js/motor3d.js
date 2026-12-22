@@ -59,6 +59,7 @@ function liberar(obj) {
 }
 
 export function limpiar(E) {
+  E.camSuave = null;
   for (const h of [...E.mundo.children]) { E.mundo.remove(h); liberar(h); }
   for (const h of [...E.mano.children]) { E.mano.remove(h); liberar(h); }
   E.efectos = [];
@@ -77,8 +78,24 @@ export function renderizar(E, W, H) {
 // Cámara en primera persona en (x,y) del mundo, mirando a "giro" e "incl"
 export function ponerCamara(E, x, y, giro, incl, alto = OJOS, z = 0) {
   E.camera.position.set(m(x), alto + m(z), m(y));
-  E.camera.rotation.y = -giro - Math.PI / 2;
-  E.camera.rotation.x = incl;
+  E.camera.rotation.set(incl, -giro - Math.PI / 2, 0);
+}
+
+// Cámara en TERCERA PERSONA: detrás del personaje (x, y, z en px del mundo),
+// mirando hacia "giro", a "dist" metros y "alto" metros por encima.
+// "limites" (opcional, en px) evita que la cámara se meta detrás de las paredes.
+const _v3 = new THREE.Vector3();
+export function camaraTercera(E, x, y, z, giro, incl = 0, dist = 4.6, alto = 2.4, limites = null) {
+  const d = dist * Math.cos(incl * 0.8);
+  let cx = m(x) - Math.cos(giro) * d, cz = m(y) - Math.sin(giro) * d;
+  if (limites) { cx = Math.max(m(limites.x0) + 0.4, Math.min(m(limites.x1) - 0.4, cx)); cz = Math.max(m(limites.y0) + 0.4, Math.min(m(limites.y1) - 0.4, cz)); }
+  const cy = m(z) + alto + Math.sin(-incl) * dist * 0.9;
+  // suavizado: la cámara va un poco detrás (se nota menos el temblor de la red)
+  if (!E.camSuave) E.camSuave = new THREE.Vector3(cx, cy, cz);
+  _v3.set(cx, cy, cz);
+  E.camSuave.lerp(_v3, 0.35);
+  E.camera.position.copy(E.camSuave);
+  E.camera.lookAt(m(x), m(z) + 1.2, m(y));
 }
 
 // ============================================================

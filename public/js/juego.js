@@ -35,8 +35,10 @@ import * as modoInfectado from './modos/infectado.js';
 import * as modoCarrera from './modos/carrera.js';
 import * as modoBandera from './modos/bandera.js';
 import * as modoAtraco from './modos/atraco.js';
+import * as modoLava from './modos/lava.js';
+import * as modoChoques from './modos/choques.js';
 
-const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, atraco: modoAtraco };
+const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, atraco: modoAtraco, lava: modoLava, choques: modoChoques };
 const RETRASO = 80;          // ms de interpolación para los demás
 const PASO_MS = 1000 / 60;   // la predicción va a 60 pasos/s, como el servidor
 
@@ -144,6 +146,7 @@ export class VistaJuego {
   //  PREDICCIÓN de mi personaje
   // ============================================================
   crearPrediccion(yo) {
+    if (this.modo.crearPrediccion) return { ...this.modo.crearPrediccion(this, yo), siguiendoServidor: false };
     return {
       x: yo.x, y: yo.y, vx: yo.vx, vy: yo.vy, z: yo.z, vz: yo.vz,
       empujon: 0, recarga: 0, mareo: 0, cdTrampolin: 0,
@@ -172,6 +175,7 @@ export class VistaJuego {
     // ¿Dónde creía yo que estaba cuando el servidor sacó esta foto?
     const h = this.buscarHistorial(ahora - this.rtt);
     if (!h) return;
+    if (this.modo.reconciliar) { this.modo.reconciliar(this, p, yo, h); return; }
     const ex = yo.x - h.x, ey = yo.y - h.y;
     const error = Math.hypot(ex, ey);
     if (error > 150) {
@@ -197,7 +201,7 @@ export class VistaJuego {
         const a = H[i], b = H[i + 1];
         if (!b) return a;
         const f = (t - a.t) / Math.max(1, b.t - a.t);
-        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, vx: a.vx + (b.vx - a.vx) * f, vy: a.vy + (b.vy - a.vy) * f };
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, vx: a.vx + (b.vx - a.vx) * f, vy: a.vy + (b.vy - a.vy) * f, z: (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * f };
       }
     }
     return null;
@@ -215,6 +219,12 @@ export class VistaJuego {
       const c = !!e.b.c;
       entrada.c = c;
       this.modo.antesDePredecir?.(this, p, entrada);   // el modo puede ajustar velocidad, etc.
+      if (this.modo.pasoPropio) {
+        // el modo tiene su propia física (lava, coches de choque…)
+        this.modo.pasoPropio(this, p, entrada, 1 / 60);
+        this.historial.push({ t: ahora - this.acumulado, x: p.x, y: p.y, vx: p.vx, vy: p.vy, z: p.z });
+        continue;
+      }
       for (const ev of pasoJugador(p, entrada, this.mapa, 1 / 60, this.init.reglas)) {
         const anim = this.anims.get(this.miId);
         if (ev === 'salto') sonido.boing(0.9);
