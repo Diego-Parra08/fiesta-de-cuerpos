@@ -23,7 +23,7 @@
 const { fisica, fps } = require('../compartido');
 const { FIS, pasoJugador, moverYChocar } = fisica;
 const { girarEntrada, rayoCirculo, primeraPared, envolver } = fps;
-const { MAPAS, construirMapa, BASE } = require('./bandera-mapas');
+const { MAPAS, construirMapa } = require('./bandera-mapas');
 
 const R = FIS.RADIO_JUGADOR;
 const AYUDA_APUNTAR = 14;        // px extra de "radio" al disparar (en el móvil cuesta apuntar)
@@ -90,7 +90,8 @@ class Juego {
   constructor(ajustes, jugadores) {
     this.ajustes = ajustes;
     const id = ajustes.mapa === 'azar' ? azar(Object.keys(MAPAS)) : ajustes.mapa;
-    this.mapa = construirMapa(id);
+    this.mapa = construirMapa(id, jugadores.length);
+    const BASE = this.mapa.bases;
     this.eventos = [];
     this.tiempo = 0;
     this.fase = 'juego';
@@ -144,7 +145,7 @@ class Juego {
     if (!j || !d) return;
     if (d.t === 'arma' && ARMAS[d.arma]) {
       j.principal = d.arma;
-      const enBase = Math.hypot(j.x - BASE[j.equipo].x, j.y - BASE[j.equipo].y) < 260;
+      const enBase = Math.hypot(j.x - this.mapa.bases[j.equipo].x, j.y - this.mapa.bases[j.equipo].y) < 260;
       if (j.muerto > 0 || enBase) this.prepararArmas(j);
     }
   }
@@ -160,7 +161,7 @@ class Juego {
   conCuchillo(j) { return j.armas[j.actual] === 'cuchillo'; }
 
   reaparecer(j) {
-    const b = BASE[j.equipo];
+    const b = this.mapa.bases[j.equipo];
     const sx = j.equipo === 'rojo' ? 1 : -1;
     for (let k = 0; k < 20; k++) {
       const x = b.x + sx * (Math.random() * 120 - 20), y = b.y + (Math.random() - 0.5) * 380;
@@ -271,7 +272,7 @@ class Juego {
 
   devolver(eq, por = null) {
     const b = this.banderas[eq];
-    b.estado = 'base'; b.por = null; b.x = BASE[eq].x; b.y = BASE[eq].y;
+    b.estado = 'base'; b.por = null; b.x = this.mapa.bases[eq].x; b.y = this.mapa.bases[eq].y;
     if (por) por.stats.devueltas++;
     this.eventos.push({ t: 'banderaVuelve', eq, id: por ? por.id : null });
   }
@@ -288,7 +289,7 @@ class Juego {
         if (!j || j.muerto > 0) { if (j) this.soltarBandera(j); else this.devolver(eq); continue; }
         b.x = j.x; b.y = j.y;
         // ¿Captura? Llega a su base con su propia bandera en casa
-        const casa = BASE[j.equipo];
+        const casa = this.mapa.bases[j.equipo];
         if (Math.hypot(j.x - casa.x, j.y - casa.y) < 90 && this.banderas[j.equipo].estado === 'base') {
           this.marcador[j.equipo]++;
           j.stats.capturas++;

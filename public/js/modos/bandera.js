@@ -184,7 +184,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     let g = B.modelos.get(p.id);
     if (!g) {
       const info = vista.jugadoresSala.get(p.id) || { color: '#ccc', nombre: '?' };
-      g = M.crearPersonaje(info.color, info.nombre, COLOR[d.eq]);
+      g = M.crearPersonaje(info.color, info.nombre, COLOR[d.eq], info.quien);
       E.mundo.add(g); B.modelos.set(p.id, g);
     }
     g.visible = !d.m;

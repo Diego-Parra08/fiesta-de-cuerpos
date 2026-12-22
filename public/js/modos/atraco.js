@@ -48,8 +48,23 @@ function construir(vista) {
   alf.rotation.x = -Math.PI / 2; alf.position.set(M.m(I.furgo.x + 80), 0.02, M.m(I.furgo.y)); E.mundo.add(alf);
   const zona = new THREE.Mesh(new THREE.CircleGeometry(M.m(220), 32), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.25 }));
   zona.rotation.x = -Math.PI / 2; zona.position.set(M.m(I.furgo.x), 0.03, M.m(I.furgo.y)); E.mundo.add(zona);
-  // obras
-  A.obras = I.obras.map((o) => { const g = modeloObra(o); g.position.set(M.m(o.x), 0, M.m(o.y)); E.mundo.add(g); return g; });
+  // suelo de parqué dentro del museo y zócalo oscuro
+  const xs = I.salas.map((q) => q.x - q.w / 2), xe = I.salas.map((q) => q.x + q.w / 2);
+  const x0 = Math.min(...xs), x1 = Math.max(...xe, I.seguridad.x + 400);
+  const parq = new THREE.Mesh(new THREE.PlaneGeometry(M.m(x1 - x0), M.m(1600)), new THREE.MeshLambertMaterial({ map: texturaParquet(M.m(x1 - x0), M.m(1600)) }));
+  parq.rotation.x = -Math.PI / 2; parq.position.set(M.m((x0 + x1) / 2), 0.012, M.m(900)); E.mundo.add(parq);
+  // plantas en las esquinas de cada galería
+  for (const q of I.salas) for (const sy of [-1, 1]) {
+    const pl = modeloPlanta(); pl.position.set(M.m(q.x + q.w / 2 - 55), 0, M.m(q.y + sy * (q.h / 2 - 55))); E.mundo.add(pl);
+  }
+  // el dinosaurio del centro
+  if (I.dino) { const d = modeloDino(); d.position.set(M.m(I.dino.x), 0, M.m(I.dino.y)); E.mundo.add(d); }
+  // obras (las de pared, mirando a la sala)
+  A.obras = I.obras.map((o) => {
+    const g = modeloObra(o); g.position.set(M.m(o.x), 0, M.m(o.y));
+    if (o.pared !== undefined && o.pared !== null) g.rotation.y = Math.atan2(-Math.sin(o.pared), Math.cos(o.pared));
+    E.mundo.add(g); return g;
+  });
   // puertas
   A.puertas = I.puertas.map((p) => {
     const g = new THREE.Group();
@@ -84,11 +99,75 @@ function foto(img) {
   return texturas.get(img);
 }
 
+// Suelo de parqué (tablas de madera) que se repite
+let texParquet = null;
+function texturaParquet(ancho, largo) {
+  if (!texParquet) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+    const c = cv.getContext('2d');
+    const az = (k) => { const x = Math.sin(k * 127.1) * 43758.5; return x - Math.floor(x); };
+    for (let f = 0; f < 8; f++) for (let k = 0; k < 4; k++) {
+      const off = (f % 2) * 64, x = k * 128 + off, y = f * 64;
+      const l = 110 + az(f * 9 + k) * 30;
+      c.fillStyle = `rgb(${l + 40},${l - 5},${l - 50})`; c.fillRect(x, y, 128, 64); c.fillRect(x - 512, y, 128, 64);
+      c.strokeStyle = 'rgba(60,30,10,0.18)'; for (let v = 0; v < 6; v++) { c.beginPath(); c.moveTo(x, y + 8 + v * 9 + az(v + f) * 4); c.bezierCurveTo(x + 40, y + 4 + v * 9, x + 80, y + 14 + v * 9, x + 128, y + 8 + v * 9); c.stroke(); }
+    }
+    c.strokeStyle = 'rgba(40,20,5,0.55)'; c.lineWidth = 2;
+    for (let f = 0; f <= 8; f++) { c.beginPath(); c.moveTo(0, f * 64); c.lineTo(512, f * 64); c.stroke(); }
+    for (let f = 0; f < 8; f++) for (let k = 0; k <= 4; k++) { const x = k * 128 + (f % 2) * 64; c.beginPath(); c.moveTo(x % 512, f * 64); c.lineTo(x % 512, f * 64 + 64); c.stroke(); }
+    texParquet = new THREE.CanvasTexture(cv);
+    texParquet.wrapS = texParquet.wrapT = THREE.RepeatWrapping; texParquet.colorSpace = THREE.SRGBColorSpace; texParquet.anisotropy = 4;
+  }
+  const t = texParquet.clone(); t.needsUpdate = true; t.repeat.set(ancho / 4, largo / 4);
+  return t;
+}
+
+function modeloPlanta() {
+  const g = new THREE.Group();
+  const maceta = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.5, 12), new THREE.MeshLambertMaterial({ color: 0x8d4b2a }));
+  maceta.position.y = 0.25; g.add(maceta);
+  const hoja = new THREE.MeshLambertMaterial({ color: 0x2d6a4f });
+  for (let k = 0; k < 7; k++) {
+    const h = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.9, 6), hoja);
+    const a = k * 0.9;
+    h.position.set(Math.cos(a) * 0.15, 0.85, Math.sin(a) * 0.15); h.rotation.set(Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5); g.add(h);
+  }
+  return M.fusionar(g);
+}
+
+// El T-rex de la pandilla (con el gorro amarillo de Millergo)
+function modeloDino() {
+  const g = new THREE.Group(), cuerpo = new THREE.Group();
+  const hueso = new THREE.MeshLambertMaterial({ color: 0xd9cfb8 }), negro = new THREE.MeshBasicMaterial({ color: 0x111111 });
+  const pieza = (geo, x, y, z = 0, rz = 0, mat = hueso, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.z = rz; o.scale.set(sx, sy, sz); cuerpo.add(o); return o; };
+  pieza(new THREE.SphereGeometry(1, 18, 12), 0, 2.0, 0, -0.25, hueso, 1.3, 0.75, 0.6);
+  pieza(new THREE.CapsuleGeometry(0.3, 0.6, 4, 10), 0.95, 2.55, 0, -0.9);
+  pieza(new THREE.BoxGeometry(0.95, 0.45, 0.48), 1.5, 2.98);
+  pieza(new THREE.BoxGeometry(0.8, 0.14, 0.42), 1.48, 2.66, 0, 0.18);
+  for (let k = 0; k < 6; k++) for (const sz of [-1, 1]) pieza(new THREE.ConeGeometry(0.035, 0.12, 5), 1.15 + k * 0.12, 2.72, sz * 0.2, Math.PI, new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  for (const sz of [-1, 1]) pieza(new THREE.SphereGeometry(0.06, 8, 6), 1.62, 3.08, sz * 0.24, 0, negro);
+  pieza(new THREE.ConeGeometry(0.45, 2.3, 12), -1.75, 1.75, 0, Math.PI / 2 + 0.18);
+  for (const sz of [-1, 1]) {
+    pieza(new THREE.CapsuleGeometry(0.3, 0.7, 4, 8), -0.1, 1.4, sz * 0.38, 0.4);
+    pieza(new THREE.CapsuleGeometry(0.16, 0.75, 4, 8), 0.05, 0.62, sz * 0.38, -0.3);
+    pieza(new THREE.BoxGeometry(0.55, 0.12, 0.28), 0.28, 0.08, sz * 0.38);
+    pieza(new THREE.CapsuleGeometry(0.06, 0.3, 3, 6), 0.78, 1.95, sz * 0.3, -1.2);
+  }
+  // el gorro amarillo
+  pieza(new THREE.CylinderGeometry(0.2, 0.27, 0.55, 14), 1.42, 3.45, 0, 0.15, new THREE.MeshLambertMaterial({ color: 0xd4a017 }));
+  cuerpo.scale.setScalar(0.82); cuerpo.position.y = 0.3;
+  g.add(cuerpo);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(5, 0.3, 2), new THREE.MeshLambertMaterial({ color: 0xeeeeee })); base.position.y = 0.15; g.add(base);
+  const tex = placa({ nombre: 'Rex, el dinosaurio de la pandilla', valor: 0 }, 'No se vende');
+  for (const sz of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: tex })); p.position.set(0, 0.2, sz * 1.01); p.rotation.y = sz > 0 ? 0 : Math.PI; g.add(p); }
+  return M.fusionar(g);
+}
+
 // Placa con el nombre y el precio (debajo de cada obra)
-function placa(o) {
+function placa(o, abajo = null) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
   const c = cv.getContext('2d');
-  c.fillStyle = '#c9a227'; c.fillRect(0, 0, 256, 96);
+  c.fillStyle = o.estrella ? '#e63946' : '#c9a227'; c.fillRect(0, 0, 256, 96);
   c.fillStyle = '#1b1b2f'; c.fillRect(6, 6, 244, 84);
   c.fillStyle = '#f1e3c8'; c.textAlign = 'center';
   c.font = 'bold 19px Georgia, serif';
@@ -96,7 +175,7 @@ function placa(o) {
   for (const p of palabras) { if ((l1 + ' ' + p).length < 24 && !l2) l1 = (l1 + ' ' + p).trim(); else l2 = (l2 + ' ' + p).trim(); }
   c.fillText(l1, 128, 32); c.fillText(l2, 128, 56);
   c.fillStyle = '#ffd23f'; c.font = 'bold 18px Georgia, serif';
-  c.fillText(`${o.valor.toLocaleString('es-ES')} €`, 128, 82);
+  c.fillText(abajo || `${o.estrella ? '★ ' : ''}${o.valor.toLocaleString('es-ES')} €${o.estrella ? ' ★' : ''}`, 128, 82);
   return new THREE.CanvasTexture(cv);
 }
 
@@ -104,34 +183,64 @@ export function modeloObra(o) {
   const g = new THREE.Group();
   const L = (c) => new THREE.MeshLambertMaterial({ color: c });
   const marmol = L(0xf1f1f1);
-  // peana o vitrina (ya hay una caja que choca; aquí solo el objeto encima)
+  const enPared = o.pared !== undefined && o.pared !== null;
+  // ---------------- cuadros ----------------
   if (o.tipo === 'cuadro') {
-    // tamaño del lienzo según la forma de la foto
-    const ar = o.ar || 0.8;
-    const ch = ar < 0.92 ? 1.25 : 1.15 / ar, cw = ch * ar, yc = 1.55;
-    const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, yc - ch / 2, 8), L(0x3a2a1a)); pie.position.y = (yc - ch / 2) / 2; g.add(pie);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 0.06, 16), L(0x3a2a1a)); base.position.y = 0.03; g.add(base);
-    const oro = new THREE.MeshLambertMaterial({ color: 0xd4a017, emissive: 0x2a1c00 });
-    const marco = new THREE.Mesh(new THREE.BoxGeometry(0.1, ch + 0.24, cw + 0.24), oro); marco.position.set(0, yc, 0); g.add(marco);
-    const moldura = new THREE.Mesh(new THREE.BoxGeometry(0.12, ch + 0.08, cw + 0.08), L(0x7a5a10)); moldura.position.set(0, yc, 0); g.add(moldura);
-    for (const [y, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const bola = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), oro); bola.position.set(0, yc + y * (ch / 2 + 0.12), z * (cw / 2 + 0.12)); g.add(bola); }
+    // tamaño del lienzo según la forma de la foto (los de pared, más grandes)
+    const ar = o.ar || 0.8, k = enPared ? 1.3 : 1;
+    const ch = (ar < 0.92 ? 1.25 : 1.15 / ar) * k, cw = ch * ar, yc = enPared ? 1.8 : 1.6;
+    const oro = new THREE.MeshLambertMaterial({ color: o.estrella ? 0xe63946 : 0xd4a017, emissive: o.estrella ? 0x400000 : 0x2a1c00 });
     const mat = o.img ? new THREE.MeshBasicMaterial({ map: foto(o.img) }) : new THREE.MeshBasicMaterial({ color: 0x6b5b3e });
-    for (const s of [-1, 1]) {
-      const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), mat);
-      cuadro.position.set(s * 0.063, yc, 0); cuadro.rotation.y = s * Math.PI / 2; g.add(cuadro);
+    const marco = new THREE.Group();
+    const grosorX = enPared ? 0.08 : 0.1;
+    // marco dorado con listones (más bonito que una caja)
+    for (const [w, h, y, z] of [[cw + 0.3, 0.15, ch / 2 + 0.075, 0], [cw + 0.3, 0.15, -ch / 2 - 0.075, 0], [0.15, ch, 0, cw / 2 + 0.075], [0.15, ch, 0, -cw / 2 - 0.075]]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(grosorX + 0.04, h, w === 0.15 ? 0.15 : w), oro);
+      l.position.set(enPared ? grosorX / 2 : 0, y, z); marco.add(l);
     }
-    // foco que lo ilumina
-    const foco = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.4, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
-    foco.position.set(0, 2.9, 0); g.add(foco);
+    const fondo = new THREE.Mesh(new THREE.BoxGeometry(grosorX, ch + 0.02, cw + 0.02), L(0x5a3d10)); fondo.position.x = enPared ? grosorX / 2 - 0.01 : 0; marco.add(fondo);
+    for (const s of (enPared ? [1] : [-1, 1])) {
+      const lienzo = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), mat);
+      lienzo.position.set(enPared ? grosorX + 0.005 : s * 0.056, 0, 0); lienzo.rotation.y = s * Math.PI / 2; marco.add(lienzo);
+    }
+    marco.position.y = yc; g.add(marco);
+    if (enPared) {
+      // lámpara de latón encima del cuadro, con su haz de luz
+      const brazo = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.35, 6), L(0xb08d57)); brazo.rotation.z = Math.PI / 2; brazo.position.set(0.17, yc + ch / 2 + 0.3, 0); g.add(brazo);
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, Math.min(0.9, cw * 0.7), 10), L(0xb08d57)); lamp.rotation.x = Math.PI / 2; lamp.position.set(0.34, yc + ch / 2 + 0.28, 0); g.add(lamp);
+      const haz = new THREE.Mesh(new THREE.PlaneGeometry(cw + 0.2, ch * 0.9), new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.07, depthWrite: false }));
+      haz.position.set(grosorX + 0.02, yc + ch * 0.05, 0); haz.rotation.y = Math.PI / 2; g.add(haz);
+    } else {
+      // caballete de madera de tres patas
+      const madera = L(0x7a4e2d);
+      for (const [x, z, rx, rz] of [[0.18, 0.32, 0.12, -0.08], [0.18, -0.32, -0.12, -0.08], [-0.32, 0, 0, 0.22]]) {
+        const pata = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.1, 0.06), madera);
+        pata.position.set(x * 0.5, 1.02, z * 0.85); pata.rotation.set(rx, 0, rz); g.add(pata);
+      }
+      const repisa = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, cw + 0.3), madera); repisa.position.set(0.02, yc - ch / 2 - 0.18, 0); g.add(repisa);
+      const foco = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.2, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+      foco.position.set(0, 3.1, 0); g.add(foco);
+    }
+  // ---------------- estatuas (recorte con volumen, en peana giratoria) ----------------
   } else if (o.tipo === 'estatua') {
-    // pedestal de mármol + la figura recortada de la foto (siempre de cara a quien mira)
     const bronce = o.mat === 'bronce';
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 0.75), marmol); base.position.y = 0.4; g.add(base);
-    const moldura = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.85), bronce ? L(0x6b4a1f) : L(0xd8d8d8)); moldura.position.y = 0.82; g.add(moldura);
-    const ar = o.ar || 0.6, alto = Math.min(1.75, 1.1 / ar), ancho = alto * ar;
-    const cara = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map: o.img ? foto(o.img) : null, color: 0xffffff, transparent: true, alphaTest: 0.45, side: THREE.DoubleSide }));
-    cara.position.y = 0.86 + alto / 2; g.add(cara);
-    g.userData.cara = cara;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, 0.8), marmol); base.position.y = 0.375; g.add(base);
+    const zocalo = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.92), L(0xd0d0d0)); zocalo.position.y = 0.05; g.add(zocalo);
+    const gira = new THREE.Group(); gira.position.y = 0.75; g.add(gira);
+    const disco = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 24), bronce ? L(0x6b4a1f) : L(0xdadada)); disco.position.y = 0.04; gira.add(disco);
+    const ar = o.ar || 0.6, alto = Math.min(1.8, 1.15 / ar), ancho = alto * ar;
+    const tex = o.img ? foto(o.img) : null;
+    const CAPAS = 6, GROSOR = 0.2;
+    for (let k = 0; k < CAPAS; k++) {
+      const f = k / (CAPAS - 1), borde = k === 0 || k === CAPAS - 1;
+      const sombra = borde ? 0xffffff : bronce ? 0x8a6a40 : 0xb8b8b8;
+      const capa = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map: tex, color: sombra, transparent: true, alphaTest: 0.45, side: THREE.DoubleSide }));
+      capa.position.set(0, 0.08 + alto / 2, (f - 0.5) * GROSOR);
+      gira.add(capa);
+    }
+    M.fusionar(gira, [disco]);
+    g.userData.gira = gira;
+  // ---------------- joyas ----------------
   } else {
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.6), L(0x333344)); base.position.y = 0.5; g.add(base);
     const vidrio = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), new THREE.MeshLambertMaterial({ color: 0xaaddff, transparent: true, opacity: 0.3 })); vidrio.position.y = 1.3; g.add(vidrio);
@@ -147,25 +256,43 @@ export function modeloObra(o) {
   // placa con el nombre y el precio
   if (o.nombre) {
     const tex = placa(o);
-    for (const s of [-1, 1]) {
+    if (enPared) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.23), new THREE.MeshBasicMaterial({ map: tex }));
-      p.position.set(s * 0.32, 0.62, 0); p.rotation.y = s * Math.PI / 2; p.rotation.x = 0; g.add(p);
+      p.position.set(0.02, 0.95, 0); p.rotation.y = Math.PI / 2; g.add(p);
+    } else {
+      const y = o.tipo === 'estatua' ? 0.4 : o.tipo === 'cuadro' ? 0.55 : 0.62;
+      const r = o.tipo === 'estatua' ? 0.405 : 0.32;
+      for (const s of [-1, 1]) {
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.23), new THREE.MeshBasicMaterial({ map: tex }));
+        p.position.set(s * r, y, 0); p.rotation.y = s * Math.PI / 2; g.add(p);
+      }
     }
   }
-  // cordón de terciopelo alrededor (postes dorados)
+  // OBRA ESTRELLA: aro rojo en el suelo y estrella flotando encima
+  if (o.estrella) {
+    const aro = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+    aro.rotation.x = -Math.PI / 2; aro.position.set(enPared ? 0.9 : 0, 0.03, 0); g.add(aro);
+    const forma = new THREE.Shape();
+    for (let k = 0; k < 10; k++) { const r = k % 2 ? 0.09 : 0.22, a = -Math.PI / 2 + k * Math.PI / 5; forma[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    const est = new THREE.Mesh(new THREE.ExtrudeGeometry(forma, { depth: 0.05, bevelEnabled: false }), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+    est.position.set(enPared ? 0.5 : 0, 3.25, 0); g.add(est);
+    g.userData.estrella = { aro, est };
+  }
+  // cordón de terciopelo alrededor (postes dorados); en la pared, por delante
   const poste = new THREE.CylinderGeometry(0.035, 0.05, 0.9, 8), dorado = new THREE.MeshLambertMaterial({ color: 0xd4a017 });
-  const puntos = [[0.85, 0.85], [0.85, -0.85], [-0.85, -0.85], [-0.85, 0.85]];
-  for (const [x, z] of puntos) { const ps = new THREE.Mesh(poste, dorado); ps.position.set(x, 0.45, z); g.add(ps); }
   const terciopelo = new THREE.MeshLambertMaterial({ color: 0x9b2226 });
-  for (let k = 0; k < 4; k++) {
-    const [x1, z1] = puntos[k], [x2, z2] = puntos[(k + 1) % 4];
-    if (k === 1) continue;   // un lado abierto (por ahí se roba)
-    const cuerda = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.7, 6), terciopelo);
+  const puntos = enPared ? [[0.75, 0.9], [0.75, -0.9]] : [[0.85, 0.85], [0.85, -0.85], [-0.85, -0.85], [-0.85, 0.85]];
+  for (const [x, z] of puntos) { const ps = new THREE.Mesh(poste, dorado); ps.position.set(x, 0.45, z); g.add(ps); }
+  const tramos = enPared ? [[0, 1]] : [[0, 1], [2, 3], [3, 0]];   // un lado abierto (por ahí se roba)
+  for (const [i1, i2] of tramos) {
+    const [x1, z1] = puntos[i1], [x2, z2] = puntos[i2];
+    const cuerda = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, Math.hypot(x2 - x1, z2 - z1), 6), terciopelo);
     cuerda.position.set((x1 + x2) / 2, 0.75, (z1 + z2) / 2);
     cuerda.rotation.set(x1 === x2 ? Math.PI / 2 : 0, 0, x1 === x2 ? 0 : Math.PI / 2);
     g.add(cuerda);
   }
-  return g;
+  const u = g.userData;
+  return M.fusionar(g, [u.gira, u.joya, u.estrella?.aro, u.estrella?.est].filter(Boolean));
 }
 
 // ============================================================
@@ -230,8 +357,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     if (!g || g.userData.clave !== clave) {
       if (g) E.mundo.remove(g);
       const info = vista.jugadoresSala.get(p.id) || { color: '#ccc', nombre: '?' };
-      g = M.crearPersonaje(pareceP ? AZUL_POLI : info.color, pareceP && d.rol !== 'p' ? 'Policía' : info.nombre, pareceP ? '#8fb8ff' : '#ffffff');
-      disfrazar(g, pareceP);
+      const disfrazado = pareceP && d.rol !== 'p';
+      g = M.crearPersonaje(pareceP ? AZUL_POLI : info.color, disfrazado ? 'Policía' : info.nombre, pareceP ? '#8fb8ff' : '#ffffff', disfrazado ? null : info.quien);
+      disfrazar(g, pareceP, !disfrazado && !!info.quien);
       g.userData.clave = clave;
       E.mundo.add(g); A.modelos.set(p.id, g);
     }
@@ -262,7 +390,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     if (est === 2) { g.position.set(M.m(x), 0, M.m(y)); g.scale.setScalar(0.6); g.rotation.z = 0; }
     else { g.position.set(M.m(I.obras[i].x), 0, M.m(I.obras[i].y)); g.scale.setScalar(1); }
     if (g.userData.joya) g.userData.joya.rotation.y = t * 1.5;
-    if (g.userData.cara) g.userData.cara.rotation.y = Math.atan2(E.camera.position.x - g.position.x, E.camera.position.z - g.position.z);
+    if (g.userData.gira) g.userData.gira.rotation.y = t * 0.45 + i;
+    const es = g.userData.estrella;
+    if (es) { es.est.rotation.y = t * 2; es.est.position.y = 3.25 + Math.sin(t * 3) * 0.08; es.aro.material.opacity = 0.45 + Math.sin(t * 6) * 0.3; es.aro.visible = est === 0; }
   });
   // ---------- puertas ----------
   A.puertas.forEach((g, i) => { g.visible = !!f.pu[i]; if (g.visible && soyPoli) g.children[0].material.opacity = 0.6; });
@@ -285,7 +415,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   return true;
 }
 
-function disfrazar(g, poli) {
+function disfrazar(g, poli, conFoto = false) {
   const u = g.userData;
   if (poli) {
     const gorra = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.36, 0.2, 12), new THREE.MeshLambertMaterial({ color: 0x14213d }));
@@ -294,6 +424,11 @@ function disfrazar(g, poli) {
     visera.position.set(0.3, 1.47, 0); g.add(visera);
     const placa = new THREE.Mesh(new THREE.CircleGeometry(0.07, 6), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     placa.position.set(0.43, 0.95, 0.12); placa.rotation.y = Math.PI / 2; g.add(placa);
+  } else if (conFoto) {
+    // con la foto en la cara: gorro negro de ladrón en vez de antifaz
+    const gorro = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x111111 }));
+    gorro.position.y = 1.5; g.add(gorro);
+    u.cuerpo.material = u.cuerpo.material.clone();
   } else {
     const antifaz = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.07, 6, 20), new THREE.MeshLambertMaterial({ color: 0x111111 }));
     antifaz.rotation.x = Math.PI / 2; antifaz.position.y = 1.28; g.add(antifaz);
@@ -325,8 +460,8 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
     if (yoD.ll.length) M.rotulo(ctx, `Lleva el botín a la furgoneta (${yoD.ll.length}/${I.maxObras})`, W / 2, H - 22 - yoD.ll.length * 18, 12, '#ffd23f');
     // ¿qué tengo delante?
     if (yo) {
-      const k = f.ob.findIndex(([est, x, y]) => (est === 0 || est === 2) && Math.hypot(x - yo.x, y - yo.y) < 110);
-      if (k >= 0 && yoD.ll.length < I.maxObras) { const o = I.obras[k]; M.rotulo(ctx, `Pulsa COGER: ${o.nombre} (${euros(o.valor)})${o.tipo === 'joya' ? ' ⚠️ ¡alarma!' : o.tipo === 'estatua' ? ' (pesa)' : ''}`, W / 2, H * 0.62, 14, '#ffffff'); }
+      const k = f.ob.findIndex(([est, x, y], i) => { const pa = I.obras[i].pared; if (est === 0 && pa !== undefined && pa !== null && (yo.x - x) * Math.cos(pa) + (yo.y - y) * Math.sin(pa) < 0) return false; return (est === 0 || est === 2) && Math.hypot(x - yo.x, y - yo.y) < 110; });
+      if (k >= 0 && yoD.ll.length < I.maxObras) { const o = I.obras[k]; M.rotulo(ctx, `Pulsa COGER: ${o.estrella ? '★ ' : ''}${o.nombre} (${euros(o.valor)})${o.estrella ? ' 🚨 ¡OBRA ESTRELLA!' : o.tipo === 'joya' ? ' ⚠️ ¡alarma!' : o.tipo === 'estatua' ? ' (pesa)' : ''}`, W / 2, H * 0.62, 14, '#ffffff'); }
       else if (I.puertas.some((p, i) => f.pu[i] && Math.hypot(p.x - yo.x, p.y - yo.y) < 130)) M.rotulo(ctx, 'Mantén ABRIR para forzar la cerradura', W / 2, H * 0.62, 14, '#ffffff');
     }
     if (yoD.fz > 0) M.barra(ctx, W / 2 - 80, H * 0.66, 160, 12, yoD.fz, '#ffd23f');
@@ -368,6 +503,13 @@ function minimapa(ctx, vista, f, yoD, yo, W, H, t) {
   ctx.fillStyle = '#ffd23f'; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(I.furgo.x, I.furgo.y, 220, 0, 7); ctx.fill(); ctx.globalAlpha = 0.9;
   // obras que quedan
   f.ob.forEach(([est, x, y], i) => { if (est === 0 || est === 2) { ctx.fillStyle = I.obras[i].tipo === 'joya' ? '#7df9ff' : I.obras[i].tipo === 'estatua' ? '#ffffff' : '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, 45, 0, 7); ctx.fill(); } });
+  // la obra estrella: en rojo y latiendo (también si alguien la lleva)
+  const ie = I.obras.findIndex((o) => o.estrella);
+  if (ie >= 0 && f.ob[ie][0] !== 3) {
+    const [, x, y] = f.ob[ie], r = 95 + Math.sin(t * 6) * 25;
+    ctx.fillStyle = '#ff2a2a'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 16;
+    ctx.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? r * 0.45 : r, a = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
   const punto = (x, y, c, r = 60) => { ctx.fillStyle = c; ctx.strokeStyle = '#1b1b2f'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); };
   for (const q of f.j) {
     if (q.id === vista.miId || q.m) continue;
@@ -418,7 +560,12 @@ export function efecto(vista, e) {
       Object.assign(vista.init, e.museo);
       construir(vista); A.primera = true; A.rolAnterior = null; vista.pred = null;
       return true;
-    case 'ya': aviso(vista, soyPoli ? '¡A por ellos!' : '¡Que empiece el atraco!', '#ffd23f', 2); sonido.pitido?.(); return true;
+    case 'ya': {
+      aviso(vista, soyPoli ? '¡A por ellos!' : '¡Que empiece el atraco!', '#ffd23f', 2); sonido.pitido?.();
+      const est = I.obras.find((o) => o.estrella);
+      if (est) aviso(vista, `★ Obra estrella: ${est.nombre} (vale el triple, está en rojo en el mapa)`, '#ff8080', 5);
+      return true;
+    }
     case 'coge': {
       const o = I.obras.find((q) => q.id === e.obra);
       if (soyYo && o) { aviso(vista, `🎒 ${o.nombre} (+${euros(o.valor)})`, '#80ed99', 2); sonido.caja?.(); }
@@ -429,6 +576,12 @@ export function efecto(vista, e) {
       if (soyPoli) aviso(vista, `🚨 ¡Han robado ${o ? o.nombre : 'una joya'}!`, '#ff4d6d', 3);
       else if (soyYo) aviso(vista, '🚨 ¡Ha saltado la alarma de la vitrina! Huye', '#ff4d6d', 3);
       sonido.alarma?.(); return true;
+    }
+    case 'alarmaEstrella': {
+      const o = I.obras.find((q) => q.id === e.obra);
+      aviso(vista, soyYo ? '🚨 ¡Tienes la OBRA ESTRELLA! Todos saben dónde estás: corre a la furgoneta' : `🚨 ¡${nombre(e.id)} ha robado la OBRA ESTRELLA${o ? ` (${o.nombre})` : ''}!`, '#ff4d6d', 4);
+      sonido.alarma?.(); setTimeout(() => sonido.alarma?.(), 450); vibrar(200);
+      return true;
     }
     case 'vende': if (soyYo) { aviso(vista, `💰 ¡Vendido! +${euros(e.total)}`, '#80ed99', 2.5); sonido.gol?.(); vibrar(150); } else aviso(vista, `💰 ${nombre(e.id)} ha vendido ${euros(e.total)}`, '#ffd23f', 2); return true;
     case 'taser': {

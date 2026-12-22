@@ -78,6 +78,8 @@ const CAT = { COCHE: 0x0002, MURO: 0x0001 };
 class Juego {
   constructor(ajustes, jugadores) {
     this.ajustes = ajustes;
+    // con más coches, pista más ancha (si no, en la salida es un atasco)
+    this.anchoPista = jugadores.length <= 5 ? ANCHO_PISTA : jugadores.length <= 8 ? ANCHO_PISTA + 30 : ANCHO_PISTA + 60;
     this.eventos = [];
     this.pendientes = [];
     this.reloj = 0;
@@ -328,7 +330,7 @@ class Juego {
       if (j.cp === 1 && i > n * 0.75) ef = i - n;   // marcha atrás por detrás de la meta
       j.efectivo = Math.max(lo, Math.min(hi, ef));
     }
-    const enPista = d < ANCHO_PISTA / 2 + 10;
+    const enPista = d < this.anchoPista / 2 + 10;
     if (enPista) j.ultimoSeguro = i;
 
     // lava: te caes y vuelves a la pista
@@ -485,7 +487,7 @@ class Juego {
   datosIniciales() {
     return {
       modo: 'carrera',
-      mapa: { ancho: 2900, alto: 2000 },
+      mapa: { ancho: 2900, alto: 2000 }, anchoPista: this.anchoPista,
       botones: info.botones,
       reglas: { saltar: null, empujar: null },
       vehiculos: VEHICULOS, objetos: OBJETOS, especiales: ESPECIALES,

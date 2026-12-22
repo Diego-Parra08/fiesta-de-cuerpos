@@ -17,7 +17,7 @@
 // ============================================================
 
 import { sonido, vibrar } from '../audio.js';
-import { estrella, dibujarAccesorios } from '../personaje.js';
+import { estrella, dibujarAccesorios, fotoCara } from '../personaje.js';
 import { dibujarBocadillo } from '../emotes.js';
 
 const LINEA = '#1b1b2f';
@@ -285,8 +285,12 @@ function dibujarNave(ctx, vista, n, t, op = {}) {
     const color = vista.jugadoresSala.get(id)?.color || '#fff';
     const zarandeo = (golpe ? 6 : 1.5) * Math.sin(t * (golpe ? 40 : 6) + k * 2);
     ctx.save(); ctx.beginPath(); ctx.arc(vx, vy, 8, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(vx + zarandeo, vy + 3, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(vx + zarandeo - 2, vy + 2, 1.8, 0, 7); ctx.arc(vx + zarandeo + 2, vy + 2, 1.8, 0, 7); ctx.fill();
+    const foto = fotoCara(vista.jugadoresSala.get(id)?.quien);
+    if (foto) ctx.drawImage(foto, vx + zarandeo - 8, vy - 6, 16, 16);
+    else {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(vx + zarandeo, vy + 3, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(vx + zarandeo - 2, vy + 2, 1.8, 0, 7); ctx.arc(vx + zarandeo + 2, vy + 2, 1.8, 0, 7); ctx.fill();
+    }
     ctx.restore();
     // su sombrero asoma por encima de la ventanilla
     const jug = vista.jugadoresSala.get(id);

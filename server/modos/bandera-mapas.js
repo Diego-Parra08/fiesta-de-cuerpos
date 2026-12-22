@@ -110,12 +110,18 @@ function libres(puntos, cajas, margen = 60) {
   return puntos.filter((p) => !cajas.some((r) => Math.abs(p.x - r.x) < r.w / 2 + margen && Math.abs(p.y - r.y) < r.h / 2 + margen));
 }
 
-function construirMapa(id) {
+// El mapa se escala según los jugadores: con pocos, más pequeño (se encuentran antes)
+function escalaPara(n) { return n <= 4 ? 0.8 : n <= 6 ? 0.9 : n <= 8 ? 1 : 1.12; }
+
+function construirMapa(id, nJug = 8) {
   const def = MAPAS[id];
-  const cajas = def.crear().map((r) => ({ ...r, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }));
+  const e = escalaPara(nJug);
+  const cajas = def.crear().map((r) => ({ ...r, x: Math.round(r.x * e), y: Math.round(r.y * e), w: Math.round(r.w * e), h: Math.round(r.h * e) }));
+  const esc = (p) => ({ ...p, x: Math.round(p.x * e), y: Math.round(p.y * e) });
   return {
-    id, nombre: def.nombre, ancho: W, alto: H, cajas, tema: def.tema, bases: BASE,
-    municion: libres(MUNICION, cajas), potenciadores: libres(POTENCIADORES, cajas),
+    id, nombre: def.nombre, ancho: Math.round(W * e), alto: Math.round(H * e), cajas, tema: def.tema,
+    bases: { rojo: esc(BASE.rojo), azul: esc(BASE.azul) },
+    municion: libres(MUNICION.map(esc), cajas), potenciadores: libres(POTENCIADORES.map(esc), cajas),
   };
 }
 

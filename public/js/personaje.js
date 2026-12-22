@@ -42,6 +42,15 @@ export const CARAS = [
 ];
 
 const LINEA = '#1b1b2f';
+
+// Caras de la pandilla (fotos en caras/<id>.png). Devuelve la imagen cuando ya ha cargado.
+const fotos = new Map();
+export function fotoCara(id) {
+  if (!id) return null;
+  let im = fotos.get(id);
+  if (!im) { im = new Image(); im.onload = () => window.dispatchEvent(new Event('caraCargada')); im.src = `caras/${id}.png`; fotos.set(id, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
 const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Un muelle de 1 dimensión. Devuelve la nueva velocidad.
@@ -363,12 +372,22 @@ export function dibujarPersonaje(ctx, d) {
     return;
   }
 
+  const foto = fotoCara(d.quien);
+  if (foto) {
+    // la cara de verdad, dentro de la cabeza (con un poco de gelatina al moverse)
+    ctx.save();
+    elipse(ctx, 0, 0, 31.5, 29.5); ctx.clip();
+    ctx.drawImage(foto, -35, -35, 70, 70);
+    ctx.restore();
+    elipse(ctx, 0, 0, 33, 31); ctx.lineWidth = 3.5; ctx.strokeStyle = LINEA; ctx.stroke();
+  } else {
   // mofletes
   ctx.fillStyle = 'rgba(255,120,150,0.45)';
   elipse(ctx, -21, 10, 7, 4.5); ctx.fill();
   elipse(ctx, 21, 10, 7, 4.5); ctx.fill();
+  }
 
-  if (!caraEmote(ctx, em, t, 'ojos')) dibujarOjos(ctx, a, expr, t);
+  if (!foto && !caraEmote(ctx, em, t, 'ojos')) dibujarOjos(ctx, a, expr, t);
   if (d.yeso) {
     // tirita en la cabeza
     ctx.save(); ctx.rotate(-0.4);
@@ -376,7 +395,7 @@ export function dibujarPersonaje(ctx, d) {
     ctx.beginPath(); ctx.roundRect(-10, -30, 26, 9, 3); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
-  if (!caraEmote(ctx, em, t, 'boca')) dibujarBoca(ctx, expr, t);
+  if (!foto && !caraEmote(ctx, em, t, 'boca')) dibujarBoca(ctx, expr, t);
   dibujarCara(ctx, d.cara);
   dibujarSombrero(ctx, d.sombrero, color, t);
   if (tipo === 'iman') dibujarImanCabeza(ctx, d.sombrero && d.sombrero !== 'ninguno');

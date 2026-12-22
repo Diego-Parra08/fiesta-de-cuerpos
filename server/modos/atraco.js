@@ -101,24 +101,49 @@ function construirMuseo(nJug) {
   for (let c = 0; c < cols; c++) for (let f = 0; f < 2; f++) salas.push({ c, f, x: (X[c] + X[c + 1]) / 2, y: (Y[f] + Y[f + 1]) / 2, w: X[c + 1] - X[c], h: Y[f + 1] - Y[f] });
   const galerias = salas.filter((s) => !(s.c === cols - 1 && s.f === 0));
   const seg = salas.find((s) => s.c === cols - 1 && s.f === 0);
-  // huecos: 4 por galería
-  const huecos = [];
-  for (const s of galerias) for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [-0.22, 0.22], [0.22, 0.22]]) huecos.push({ x: s.x + dx * s.w, y: s.y + dy * s.h, lejos: s.c });
-  huecos.sort((a, b) => a.lejos - b.lejos || Math.random() - 0.5);
-  // qué se expone hoy: unas joyas, unas estatuas y cuadros al azar
+  // huecos: 4 peanas/caballetes en el centro de cada galería y cuadros colgados en las paredes
+  const peanas = [], paredes = [];
+  for (const s of galerias) {
+    for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) peanas.push({ x: s.x + dx * s.w, y: s.y + dy * s.h, lejos: s.c });
+    const muro = [];
+    const dentro = 26;   // a ras de pared (la pared mide 40 de grosor)
+    for (const k of [-0.25, 0.25]) {
+      muro.push({ x: s.x - s.w / 2 + dentro, y: s.y + k * s.h, nx: 1, ny: 0 });
+      muro.push({ x: s.x + s.w / 2 - dentro, y: s.y + k * s.h, nx: -1, ny: 0 });
+      muro.push({ x: s.x + k * s.w, y: s.y - s.h / 2 + dentro, nx: 0, ny: 1 });
+      muro.push({ x: s.x + k * s.w, y: s.y + s.h / 2 - dentro, nx: 0, ny: -1 });
+    }
+    paredes.push(...mezclar(muro).slice(0, 4).map((m) => ({ ...m, lejos: s.c, pared: true })));
+  }
+  // qué se expone hoy: unas joyas, unas estatuas y todos los cuadros que quepan
   const nJoyas = cols <= 3 ? 2 : 3, nEst = Math.min(galerias.length, 5);
   const est = mezclar(CATALOGO.filter((o) => o.tipo === 'estatua')).slice(0, nEst);
-  const resto = huecos.length - nJoyas - est.length;
+  const joyas = mezclar(JOYAS).slice(0, nJoyas);
   const mona = CATALOGO.find((o) => o.id === 'mona');
-  const cuadros = [mona, ...mezclar(CATALOGO.filter((o) => o.tipo === 'cuadro' && o !== mona))].filter(Boolean).slice(0, resto);
-  const elegidas = [...mezclar(JOYAS).slice(0, nJoyas), ...est, ...cuadros];
-  // las más valiosas, al fondo
+  const huecosCuadro = peanas.length + paredes.length - est.length - joyas.length;
+  const cuadros = [mona, ...mezclar(CATALOGO.filter((o) => o.tipo === 'cuadro' && o !== mona))].filter(Boolean).slice(0, huecosCuadro);
+  // la OBRA ESTRELLA: un cuadro o estatua al azar vale el triple
+  const candidatas = [...est, ...cuadros];
+  const estrella = candidatas[Math.floor(Math.random() * candidatas.length)];
+  const valorDe = (o) => (o === estrella ? o.valor * 3 : o.valor);
   const obras = [];
-  elegidas.sort((a, b) => a.valor - b.valor).forEach((o, i) => {
-    const h = huecos[Math.min(huecos.length - 1, i)];
-    obras.push({ ...o, x: Math.round(h.x), y: Math.round(h.y), bx: Math.round(h.x), by: Math.round(h.y) });
-    cajas.push({ x: Math.round(h.x), y: Math.round(h.y), w: 60, h: 60, t: o.tipo === 'joya' ? 'vitrina' : 'peana', obra: o.id });
-  });
+  const poner = (o, h) => {
+    const ob = { ...o, valor: valorDe(o), x: Math.round(h.x), y: Math.round(h.y), bx: Math.round(h.x), by: Math.round(h.y) };
+    if (o === estrella) ob.estrella = true;
+    if (h.pared) ob.pared = Math.round(Math.atan2(h.ny, h.nx) * 100) / 100;
+    else cajas.push({ x: Math.round(h.x), y: Math.round(h.y), w: 60, h: 60, t: o.tipo === 'joya' ? 'vitrina' : 'peana', obra: o.id });
+    obras.push(ob);
+  };
+  // estatuas y joyas en las peanas (las más valiosas, al fondo)
+  const pOrden = [...peanas].sort((a, b) => b.lejos - a.lejos || Math.random() - 0.5);
+  [...joyas, ...est].sort((a, b) => valorDe(b) - valorDe(a)).forEach((o) => poner(o, pOrden.shift()));
+  // cuadros: el resto de peanas (caballetes) y las paredes; los caros, más adentro
+  const resto = [...pOrden, ...paredes].sort((a, b) => b.lejos - a.lejos || Math.random() - 0.5);
+  cuadros.sort((a, b) => valorDe(b) - valorDe(a)).forEach((o) => { const h = resto.shift(); if (h) poner(o, h); });
+  // el dinosaurio, en el centro de la galería del medio (decoración: se choca con él)
+  const gDino = galerias.filter((s) => s.f === 1)[Math.floor((cols - 1) / 2)] || galerias[0];
+  const dino = { x: Math.round(gDino.x), y: Math.round(gDino.y) };
+  cajas.push({ x: dino.x, y: dino.y, w: 200, h: 80, t: 'peana', dino: true });
   // la furgoneta de los ladrones (fuera)
   cajas.push({ x: FURGO.x - 90, y: FURGO.y, w: 90, h: 200, t: 'coche', alto: 2.2 });
   // muebles en la sala de seguridad
@@ -128,7 +153,7 @@ function construirMuseo(nJug) {
     const cx = s.x - s.w / 2 + 60, cy = s.y + (i % 2 ? s.h / 2 - 60 : -s.h / 2 + 60);
     return { x: cx, y: cy, a: Math.atan2(s.y - cy, s.x - cx), rango: 950, abre: 0.75, sala: i };
   });
-  return { ancho: W, alto: H, cajas, puertas, obras, camaras, seguridad: { x: seg.x + 60, y: 450 }, salas: galerias.map(({ x, y, w, h }) => ({ x, y, w, h })) };
+  return { ancho: W, alto: H, cajas, puertas, obras, camaras, dino, seguridad: { x: seg.x + 60, y: 450 }, salas: galerias.map(({ x, y, w, h }) => ({ x, y, w, h })) };
 }
 
 class Juego {
@@ -226,6 +251,8 @@ class Juego {
     let mejor = null, dm = 110;
     for (const o of this.obras) {
       if (o.estado !== 'sitio' && o.estado !== 'suelo') continue;
+      // los cuadros colgados solo se cogen desde su lado de la pared
+      if (o.estado === 'sitio' && o.pared !== undefined && (j.x - o.x) * Math.cos(o.pared) + (j.y - o.y) * Math.sin(o.pared) < 0) continue;
       const d = Math.hypot(o.x - j.x, o.y - j.y);
       if (d < dm) { dm = d; mejor = o; }
     }
@@ -248,7 +275,10 @@ class Juego {
     o.estado = 'llevada'; o.por = j.id;
     j.lleva.push(o.id);
     this.eventos.push({ t: 'coge', id: j.id, obra: o.id, x: r1(o.x), y: r1(o.y) });
-    if (o.tipo === 'joya') {   // ¡la alarma de la vitrina!
+    if (o.estrella) {   // ¡la obra estrella! salta una alarma especial en todo el museo
+      j.revelado = 8;
+      this.eventos.push({ t: 'alarmaEstrella', id: j.id, obra: o.id, x: r1(o.x), y: r1(o.y) });
+    } else if (o.tipo === 'joya') {   // ¡la alarma de la vitrina!
       j.revelado = 6;
       this.eventos.push({ t: 'alarmaJoya', id: j.id, obra: o.id, x: r1(o.x), y: r1(o.y) });
     }
@@ -387,8 +417,8 @@ class Juego {
     return {
       mapa: { ancho: m.ancho, alto: H, cajas: m.cajas, tema: { cielo: '#20263a', suelo: '#e9e2d0', suelo2: 'rgba(0,0,0,0.07)', nieblaCerca: 30, nieblaLejos: 95 } },
       puertas: m.puertas.map(({ x, y, w, h }) => ({ x, y, w, h })),
-      obras: m.obras.map(({ id, nombre, tipo, valor, bx, by, img, ar, mat }) => ({ id, nombre, tipo, valor, x: bx, y: by, img, ar, mat })),
-      camaras: m.camaras, salas: m.salas, furgo: FURGO, seguridad: m.seguridad,
+      obras: m.obras.map(({ id, nombre, tipo, valor, bx, by, img, ar, mat, estrella, pared }) => ({ id, nombre, tipo, valor, x: bx, y: by, img, ar, mat, estrella, pared })),
+      camaras: m.camaras, salas: m.salas, dino: m.dino, furgo: FURGO, seguridad: m.seguridad,
     };
   }
 

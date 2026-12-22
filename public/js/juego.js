@@ -463,7 +463,7 @@ export class VistaJuego {
     ctx.translate(p.x, p.y);
     this.modo.decorarJugador?.(ctx, this, p, 'detras');
     dibujarPersonaje(ctx, {
-      color: info.color, sombrero: info.sombrero, cara: info.cara,
+      color: info.color, sombrero: info.sombrero, cara: info.cara, quien: info.quien,
       expr: p.c, anim, z: p.z, escala: 1.1, emote: em ? em.id : null,
       anillo: this.coloresEquipo.get(info.equipo) || null,
       ...(this.modo.opcionesJugador?.(this, p, info) || {}),

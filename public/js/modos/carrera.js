@@ -8,7 +8,10 @@
 //  · PODIO: tabla con los puntos de la carrera.
 // ============================================================
 
-import { PISTAS, ANCHO_PISTA, muestras, peligros, azarSemilla } from '../compartido/pistas.mjs';
+import { PISTAS, ANCHO_PISTA as ANCHO_BASE, muestras, peligros, azarSemilla } from '../compartido/pistas.mjs';
+
+// el ancho de la pista lo decide el servidor según los jugadores
+let ANCHO_PISTA = ANCHO_BASE;
 import { dibujarPersonaje } from '../personaje.js';
 import { sonido, vibrar } from '../audio.js';
 
@@ -21,6 +24,7 @@ const TEMA = {
 };
 
 export function iniciar(vista) {
+  ANCHO_PISTA = vista.init.anchoPista || ANCHO_BASE;
   vista.car = { foto: null, angulos: new Map(), cartel: null, avisos: [], miEspecial: null, decor: new Map(), tienda: null, firma: '' };
   crearTienda(vista);
 }
@@ -345,7 +349,7 @@ function vehiculo(ctx, vista, p, d, a, dt, t) {
   // el personaje, de pie y mirando hacia donde va
   const anim = vista.animDe(p.id);
   anim.actualizar(dt, { vx: Math.cos(a) * 100, vy: 0, z: 0, mirar: { x: Math.cos(a), y: Math.sin(a) }, expr: p.c });
-  dibujarPersonaje(ctx, { color: col, sombrero: info.sombrero, cara: info.cara, expr: p.c, anim, z: 0, escala: 0.62 });
+  dibujarPersonaje(ctx, { color: col, sombrero: info.sombrero, cara: info.cara, quien: info.quien, expr: p.c, anim, z: 0, escala: 0.62 });
   if (ef.invertido) { ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🔄', 0, -130); }
   if (ef.lento) { ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡', 0, -130); }
   ctx.restore();

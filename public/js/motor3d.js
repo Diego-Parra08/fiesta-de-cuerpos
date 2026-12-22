@@ -112,7 +112,21 @@ function texturaMuro(tipo, colorHex) {
   const base = '#' + colorHex.toString(16).padStart(6, '0');
   c.fillStyle = base; c.fillRect(0, 0, 128, 128);
   const az = (k) => { const x = Math.sin(k * 127.1) * 43758.5; return x - Math.floor(x); };
-  if (['pared', 'almena', 'torre', 'muro', 'borde', 'museo'].includes(tipo)) {
+  if (tipo === 'museo') {
+    // pared de museo: yeso crema, zócalo de madera oscura, moldura dorada y cornisa
+    // (solo franjas horizontales: así no se nota que la textura se estira a lo largo)
+    const H = 128;
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#efe6d2'); g.addColorStop(1, '#e2d5bb');
+    c.fillStyle = g; c.fillRect(0, 0, 128, H);
+    c.fillStyle = '#6b4a2f'; c.fillRect(0, 0, 128, 7);          // cornisa
+    c.fillStyle = '#c9a227'; c.fillRect(0, 7, 128, 2);
+    c.fillStyle = '#c9a227'; c.fillRect(0, H * 0.3, 128, 2);    // moldura para colgar cuadros
+    c.fillStyle = '#4a3020'; c.fillRect(0, H * 0.7, 128, H * 0.3);   // zócalo de madera
+    c.fillStyle = '#5c3d28'; c.fillRect(0, H * 0.7, 128, 4);
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(0, H * 0.7 + 4, 128, 2);
+    c.fillStyle = '#c9a227'; c.fillRect(0, H * 0.7 - 2, 128, 2);
+    c.fillStyle = '#2e1d12'; c.fillRect(0, H - 6, 128, 6);
+  } else if (['pared', 'almena', 'torre', 'muro', 'borde'].includes(tipo)) {
     // ladrillos / sillares
     const alto = tipo === 'museo' ? 32 : 16, ancho = tipo === 'museo' ? 64 : 32;
     for (let f = 0; f < 128 / alto; f++) for (let k = -1; k < 128 / ancho; k++) {
@@ -224,14 +238,36 @@ export function cartelito(texto, color = '#ffffff', ancho = 2.2) {
 // ============================================================
 //  Personaje 3D (versión "muñeco" del de 2D)
 // ============================================================
-export function crearPersonaje(color, nombre, colorNombre = '#ffffff') {
+// Caras de la pandilla (caras/<id>.png) como textura
+const texCaras = new Map();
+function texturaCara(id) {
+  if (!texCaras.has(id)) {
+    const t = new THREE.TextureLoader().load(`caras/${id}.png`);
+    t.colorSpace = THREE.SRGBColorSpace;
+    texCaras.set(id, t);
+  }
+  return texCaras.get(id);
+}
+
+export function crearPersonaje(color, nombre, colorNombre = '#ffffff', quien = null) {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color });
   const cuerpo = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.55, 4, 10), mat);
   cuerpo.position.y = 1.0;
   g.add(cuerpo);
+  // zapatillas y cinturón: le dan un poco más de forma
+  const oscuroM = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.45) });
+  const cint = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 20), oscuroM);
+  cint.rotation.x = Math.PI / 2; cint.position.y = 0.78; g.add(cint);
   const blanco = new THREE.MeshBasicMaterial({ color: 0xffffff }), negro = new THREE.MeshBasicMaterial({ color: 0x1b1b2f });
-  for (const s of [-1, 1]) {
+  if (quien) {
+    // la foto de la cara, en un disco con borde, delante de la cabeza
+    const cara = new THREE.Mesh(new THREE.CircleGeometry(0.36, 28), new THREE.MeshBasicMaterial({ map: texturaCara(quien), transparent: true, alphaTest: 0.3 }));
+    cara.position.set(0.425, 1.22, 0); cara.rotation.y = Math.PI / 2; g.add(cara);
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.03, 6, 28), negro);
+    aro.position.copy(cara.position); aro.rotation.y = Math.PI / 2; g.add(aro);
+  }
+  for (const s of (quien ? [] : [-1, 1])) {
     const ojo = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), blanco);
     ojo.position.set(0.36, 1.28, s * 0.15);
     const pupila = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), negro);
@@ -240,7 +276,7 @@ export function crearPersonaje(color, nombre, colorNombre = '#ffffff') {
   }
   const boca = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 6, 10, Math.PI), negro);
   boca.position.set(0.41, 1.06, 0); boca.rotation.set(0, Math.PI / 2, Math.PI);
-  g.add(boca);
+  if (!quien) g.add(boca);
   const piel = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.8) });
   const brazos = [], piernas = [];
   for (const s of [-1, 1]) {
@@ -252,6 +288,8 @@ export function crearPersonaje(color, nombre, colorNombre = '#ffffff') {
     const p = new THREE.Group();
     const pm = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.25, 3, 6), piel);
     pm.position.y = -0.2; p.add(pm);
+    const zap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.17), new THREE.MeshLambertMaterial({ color: 0xf1f1f1 }));
+    zap.position.set(0.06, -0.4, 0); p.add(zap);
     p.position.set(0, 0.42, s * 0.2);
     g.add(p); piernas.push(p);
   }
@@ -323,16 +361,30 @@ export function ponerArmaMano(E, tipo) {
   if (tipo === 'cuchillo') a.rotation.z = 0.35;
   E.mano.add(a);
   if (tipo === 'pistolas') { const b = modeloArma('pistolas'); b.rotation.y = Math.PI / 2; b.scale.setScalar(0.62); b.position.set(-0.24, -0.24, -0.5); E.mano.add(b); }
-  E.mano.userData = { retroceso: 0, tipo };
+  // fogonazo en la boca del cañón (se enciende un instante al disparar)
+  const flashes = [];
+  if (tipo !== 'cuchillo') {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const forma = new THREE.Shape();
+    for (let k = 0; k < 16; k++) { const r = k % 2 ? 0.045 : 0.13, a = k * Math.PI / 8; forma[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    for (const x of tipo === 'pistolas' ? [0.24, -0.24] : [0.24]) {
+      const f = new THREE.Mesh(new THREE.ShapeGeometry(forma), mat);
+      f.position.set(x, -0.2, tipo === 'pistolas' ? -0.82 : -1.02); f.visible = false;
+      E.mano.add(f); flashes.push(f);
+    }
+  }
+  E.mano.userData = { retroceso: 0, tipo, flashes, tFlash: 0 };
 }
 
 export function estocada(E) { if (E.mano.userData) E.mano.userData.estocada = 1; }
 
-export function retroceso(E, fuerza = 1) { if (E.mano.userData) E.mano.userData.retroceso = Math.min(1.5, (E.mano.userData.retroceso || 0) + fuerza); }
+export function retroceso(E, fuerza = 1) { const u = E.mano.userData; if (!u) return; u.retroceso = Math.min(1.5, (u.retroceso || 0) + fuerza); u.tFlash = 0.055; for (const f of u.flashes || []) { f.rotation.z = Math.random() * 6; f.scale.setScalar(0.8 + Math.random() * 0.6 + fuerza * 0.3); } }
 
 export function animarMano(E, dt, andando) {
   const u = E.mano.userData || {};
   u.retroceso = Math.max(0, (u.retroceso || 0) - dt * 6);
+  u.tFlash = Math.max(0, (u.tFlash || 0) - dt);
+  for (const f of u.flashes || []) f.visible = u.tFlash > 0;
   u.estocada = Math.max(0, (u.estocada || 0) - dt * 4);
   const est = Math.sin(Math.min(1, u.estocada) * Math.PI);   // adelante y atrás
   u.paso = (u.paso || 0) + dt * (andando ? 9 : 2);
@@ -582,4 +634,58 @@ export function decorarMapa(E, mapa, id, tema, colores = {}) {
     instancias(E, new THREE.CylinderGeometry(0.25, 0.3, 3.6, 8), new THREE.MeshLambertMaterial({ map: texturaMuro('pared', 0x6f7ea3) }), postes, (q, p, e, sc) => { p.set(q.x, 1.8, q.z); e.set(0, 0, 0); sc.setScalar(1); });
     instancias(E, new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xc77dff }), postes, (q, p, e, sc) => { p.set(q.x, 3.75, q.z); e.set(0, 0, 0); sc.setScalar(1); });
   }
+}
+
+// ============================================================
+//  Fusionar mallas estáticas: junta las piezas de un objeto que
+//  comparten aspecto en una sola malla (muchas menos llamadas de
+//  dibujo = más fluido en el móvil). "quedan" son las piezas que se
+//  animan y no se tocan.
+// ============================================================
+export function fusionar(grupo, quedan = []) {
+  const libres = new Set();
+  for (const q of quedan) q.traverse((o) => libres.add(o));
+  grupo.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(grupo.matrixWorld).invert();
+  const lotes = new Map();
+  const mallas = [];
+  grupo.traverse((o) => { if (o.isMesh && !libres.has(o) && !o.isInstancedMesh) mallas.push(o); });
+  for (const o of mallas) {
+    const m = o.material;
+    if (Array.isArray(m)) continue;
+    const clave = [m.type, m.color?.getHex(), m.emissive?.getHex(), m.map?.uuid, m.transparent, m.opacity, m.alphaTest, m.side, m.depthWrite].join('|');
+    if (!lotes.has(clave)) lotes.set(clave, { mat: m, piezas: [] });
+    const mat = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    lotes.get(clave).piezas.push({ geo: o.geometry, mat });
+  }
+  for (const o of mallas) { if (!Array.isArray(o.material)) o.parent.remove(o); }
+  for (const { mat, piezas } of lotes.values()) {
+    let nv = 0, ni = 0;
+    for (const p of piezas) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
+    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    let ov = 0, oi = 0;
+    const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    for (const { geo, mat: mt } of piezas) {
+      nm.getNormalMatrix(mt);
+      const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv;
+      for (let k = 0; k < P.count; k++) {
+        v.fromBufferAttribute(P, k).applyMatrix4(mt); pos.set([v.x, v.y, v.z], (ov + k) * 3);
+        if (N) { v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (ov + k) * 3); }
+        if (U) uv.set([U.getX(k), U.getY(k)], (ov + k) * 2);
+      }
+      if (geo.index) for (let k = 0; k < geo.index.count; k++) idx[oi + k] = geo.index.getX(k) + ov;
+      else for (let k = 0; k < P.count; k++) idx[oi + k] = ov + k;
+      oi += geo.index ? geo.index.count : P.count; ov += P.count;
+      geo.dispose();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+    grupo.add(new THREE.Mesh(g, mat));
+  }
+  return grupo;
 }

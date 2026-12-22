@@ -20,6 +20,8 @@ const COLORES = ['#ff5a5f', '#3ec1ff', '#ffd23f', '#7ae582', '#b388ff',
                  '#ff9f1c', '#ff70c8', '#2ee6c9', '#c0ff3e', '#f4f1de'];
 const SOMBREROS = ['ninguno', 'copa', 'gorra', 'corona', 'fiesta', 'peluca', 'vikingo', 'pirata', 'chef', 'helice', 'cresta', 'mago'];
 const CARAS = ['ninguno', 'bigote', 'gafas', 'nariz', 'barba', 'monoculo', 'parche', 'gafas3d'];
+// La pandilla: fotos de las caras en public/caras (las elige cada uno si el admin lo activa)
+const PANDILLA = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../public/caras/pandilla.json'), 'utf8')).map((p) => p.id);
 // Emotes (la misma lista que public/js/emotes.js)
 const EMOTES = ['contento', 'enfadado', 'triste', 'peineta', '67', 'risa', 'sorpresa', 'aplauso', 'pulgar', 'burla', 'dormido', 'baile'];
 const EMOTES_DEFECTO = ['contento', 'enfadado', 'triste', 'peineta'];
@@ -84,6 +86,7 @@ class Sala {
       pausa: this.pausa,
       modo: this.modo,
       ajustes: this.ajustes,
+      carasPandilla: !!this.carasPandilla,
       catalogo: CATALOGO,
       modoInfo: {
         nombre: info.nombre,
@@ -95,6 +98,7 @@ class Sala {
       jugadores: this.jugadores.map((j) => ({
         id: j.id, nombre: j.nombre, color: j.color,
         sombrero: j.sombrero, cara: j.cara, emotes: j.emotes,
+        quien: this.carasPandilla ? j.quien || null : null,
         equipo: j.equipo, conectado: j.conectado,
         voto: j.voto,
         personaje: j.personaje,
@@ -168,6 +172,7 @@ class Sala {
       color: this.colorLibre(),
       sombrero: 'ninguno',
       cara: 'ninguno',
+      quien: null,               // quién es de la pandilla (para ponerle su cara)
       emotes: [...EMOTES_DEFECTO],   // sus 4 emotes favoritos
       tEmote: 0, tChat: 0,          // para que nadie los use sin parar
       voto: null,                // a qué modo quiere jugar
@@ -490,6 +495,16 @@ class GestorSalas {
       s.enviarSala();
     });
 
+    // ---- ¿quién eres de la pandilla? (para ponerte tu cara) ----
+    socket.on('quien', (datos) => {
+      const s = this.salaDe(socket);
+      if (!s || !datos) return;
+      const j = s.jugador(socket.data.jugadorId);
+      if (!j) return;
+      j.quien = PANDILLA.includes(datos.valor) ? datos.valor : null;
+      s.enviarSala();
+    });
+
     // ---- elegir los 4 emotes favoritos ----
     socket.on('emotes', (lista) => {
       const s = this.salaDe(socket);
@@ -623,6 +638,7 @@ class GestorSalas {
       j.equipo = d.equipo;
     }));
 
+    socket.on('admin:caras', comoAdmin((s, d) => { s.carasPandilla = !!d.activo; }));
     socket.on('admin:aleatorio', comoAdmin((s) => { s.equiposAleatorios(); }));
     socket.on('admin:empezar', comoAdmin((s) => s.empezar()));
     socket.on('admin:pausa', comoAdmin((s, d) => { if (s.fase === 'partida') s.pausa = !!d.pausa; }));

@@ -11,7 +11,11 @@
 //  - Ajustes del modo (solo el admin los cambia)
 // ============================================================
 
-import { AnimPersonaje, dibujarPersonaje, retrato, SOMBREROS, CARAS } from './personaje.js';
+import { AnimPersonaje, dibujarPersonaje, retrato, SOMBREROS, CARAS, fotoCara } from './personaje.js';
+
+// La pandilla (para ponerse su cara): se carga una vez y se precargan las fotos
+let PANDILLA = [];
+fetch('caras/pandilla.json').then((r) => r.json()).then((l) => { PANDILLA = l; l.forEach((p) => fotoCara(p.id)); }).catch(() => {});
 import { sonido } from './audio.js';
 import { EMOTES, DURACION_EMOTE } from './emotes.js';
 import { INFO_MODOS, dibujarIlustracion } from './infoModos.js';
@@ -42,6 +46,7 @@ export class Vestibulo {
     this.visible = false;
 
     $('v-aleatorio').addEventListener('click', () => this.socket.emit('admin:aleatorio'));
+    $('v-caras').addEventListener('click', () => this.socket.emit('admin:caras', { activo: !this.sala?.carasPandilla }));
     $('v-empezar').addEventListener('click', () => {
       this.socket.emit('admin:empezar', {}, (r) => { if (r && !r.ok) this.app.toast(r.error); });
     });
@@ -50,6 +55,7 @@ export class Vestibulo {
     window.addEventListener('pointermove', (e) => this.moverArrastre(e));
     window.addEventListener('pointerup', (e) => this.soltarArrastre(e));
     window.addEventListener('pointercancel', () => this.cancelarArrastre());
+    window.addEventListener('caraCargada', () => { if (this.visible && this.sala) { clearTimeout(this.tCara); this.tCara = setTimeout(() => this.render(this.sala), 150); } });
   }
 
   mostrar() {
@@ -162,7 +168,15 @@ export class Vestibulo {
             return `<button class="chip emote-chip ${n >= 0 ? 'sel' : ''}" data-emote="${e.id}">${n >= 0 ? `<b>${n + 1}</b> ` : ''}${e.id === '67' ? '67' : `${e.emoji} ${e.nombre}`}</button>`;
           }).join('')}
         </div>`;
-      $('v-accesorios').innerHTML = extra + fila('sombrero', SOMBREROS, yo.sombrero) + fila('cara', CARAS, yo.cara) + filaEmotes;
+      const filaQuien = sala.carasPandilla && PANDILLA.length ? `<div class="fila-chips"><span class="etiqueta">¿Quién eres? (tu cara sale en el muñeco)</span>
+          ${PANDILLA.map((p) => `<button class="chip chip-cara ${p.id === yo.quien ? 'sel' : ''}" data-quien="${p.id}"><img src="caras/${p.id}.png" alt="">${esc(p.nombre)}</button>`).join('')}
+          <button class="chip ${!yo.quien ? 'sel' : ''}" data-quien="">Ninguno</button>
+        </div>` : '';
+      $('v-accesorios').innerHTML = filaQuien + extra + fila('sombrero', SOMBREROS, yo.sombrero) + fila('cara', CARAS, yo.cara) + filaEmotes;
+      $('v-accesorios').querySelectorAll('[data-quien]').forEach((b) => b.addEventListener('click', () => {
+        this.socket.emit('quien', { valor: b.dataset.quien || null }); sonido.clic();
+      }));
+      this.ventanaQuien(sala, yo);
       $('v-accesorios').querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => {
         const id = b.dataset.emote;
         const lista = [...(this.emotesPend || yo.emotes || [])];
@@ -209,6 +223,9 @@ export class Vestibulo {
     $('v-ayuda-equipos').textContent = admin && sala.modoInfo.equipos.length
       ? 'Arrastra a un jugador para cambiarlo de equipo' : '';
     $('v-aleatorio').classList.toggle('oculto', !admin || !sala.modoInfo.equipos.length);
+    $('v-caras').classList.toggle('oculto', !admin);
+    $('v-caras').textContent = sala.carasPandilla ? '📸 Caras de la pandilla: SÍ' : '📸 Caras de la pandilla: NO';
+    $('v-caras').classList.toggle('gris', !sala.carasPandilla);
 
     // --- modos: lista + explicación del que está abierto ---
     if (!this.modoAbierto) this.modoAbierto = sala.modo;
@@ -275,6 +292,26 @@ export class Vestibulo {
       </div>`;
     $('v-pedir')?.addEventListener('click', () => { this.socket.emit('votar', { modo: m.id }); sonido.clic(); });
     $('v-elegir')?.addEventListener('click', () => { this.socket.emit('admin:modo', { modo: m.id }); sonido.clic(); });
+  }
+
+  // Cuando el admin activa las caras, a cada uno le sale una ventana para elegir quién es
+  ventanaQuien(sala, yo) {
+    let capa = $('capa-quien');
+    const toca = sala.carasPandilla && !yo.quien && !this.quienCerrado && PANDILLA.length;
+    if (!sala.carasPandilla) this.quienCerrado = false;
+    if (!toca) { if (capa) capa.remove(); return; }
+    if (capa) return;
+    capa = document.createElement('div');
+    capa.id = 'capa-quien'; capa.className = 'capa-quien';
+    capa.innerHTML = `<div class="caja-quien"><h2>📸 ¿Quién eres?</h2><p class="ayuda">Tu cara saldrá en tu muñeco en todos los juegos</p>
+      <div class="rejilla-quien">${PANDILLA.map((p) => `<button data-q="${p.id}"><img src="caras/${p.id}.png" alt=""><span>${esc(p.nombre)}</span></button>`).join('')}</div>
+      <button class="btn peq gris" data-q="">No salgo / ninguno</button></div>`;
+    document.body.appendChild(capa);
+    capa.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.q) this.socket.emit('quien', { valor: b.dataset.q });
+      else this.quienCerrado = true;
+      sonido.clic(); capa.remove();
+    }));
   }
 
   htmlJugador(j, admin) {

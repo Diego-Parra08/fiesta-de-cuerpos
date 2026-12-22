@@ -428,3 +428,14 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Atraco al museo con fotos del grupo:** los cuadros dibujados se han cambiado por 32 fotos de la pandilla enmarcadas (cada marco se ajusta a la forma de la foto) y 5 estatuas de mármol o bronce hechas recortando a la persona de una foto (siempre miran hacia ti). Se mantienen las joyas con alarma.
 - **El museo crece con los jugadores:** 2 a 4 jugadores, 3 galerías; 5 a 6, 5 galerías; 7 a 10, 7 galerías; 11 o más, 9. En cada partida se elige una selección al azar de obras (la Gioconda Malota siempre está).
 - Las fotos están en `public/museo/` y el catálogo (título, valor, forma) en `public/museo/catalogo.json`; lo genera `tools/preparar_museo.py`, y `tools/estatuas_marmol.py` da el acabado de las estatuas.
+
+## Versión 2.3
+
+- **Caras de la pandilla:** el admin activa «📸 Caras de la pandilla» en el vestíbulo y a cada jugador le sale una ventana para elegir quién es. Su cara sale en el muñeco en todos los modos: 2D (cabeza), las ventanillas de la nave y los modos 3D (disco en la cara, como un casco de astronauta). Fotos en `public/caras/` y lista en `public/caras/pandilla.json`.
+- **Atraco:**
+  - **Obra estrella:** cada ronda un cuadro o estatua vale el triple; sale en rojo (una estrella que late) en el mapa de todos, con aro rojo y estrella flotando en el museo, y al robarla salta una alarma especial y la policía te ve 8 s.
+  - **Museo de verdad:** cuadros colgados en las paredes (con lámpara de latón) y en caballetes de madera de tres patas; los de pared solo se cogen desde su sala.
+  - **Estatuas con volumen** sobre peanas giratorias, **T-rex** en la galería del centro (con el gorro amarillo), suelo de parqué, paredes con zócalo de madera y moldura dorada, plantas.
+  - Las piezas fijas se fusionan en pocas mallas (`fusionar` en `motor3d.js`) para que vaya fluido en el móvil.
+- **Mapas según los jugadores:** laberinto del infectado (11×7 con 4 o menos, hasta 17×10 con 9 o más), mapas de Captura la bandera (del 80 % al 112 %), pista de la carrera más ancha con 6 o más coches. (Ya lo hacían el fútbol, el sumo y el atraco.)
+- **Detalles 3D:** personajes con zapatillas y cinturón, fogonazo en la boca del cañón al disparar.

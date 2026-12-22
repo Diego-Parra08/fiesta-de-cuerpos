@@ -29,8 +29,8 @@ const { FIS, pasoJugador } = fisica;
 const R = FIS.RADIO_JUGADOR;
 const S = 150;          // tamaño de cada casilla del laberinto
 const T = 26;           // grosor de las paredes
-const COLS = 15, FILAS = 9;
-const W = COLS * S, H = FILAS * S;
+// el laberinto crece con los jugadores (columnas x filas)
+const tamLaberinto = (n) => (n <= 4 ? [11, 7] : n <= 6 ? [13, 8] : n <= 8 ? [15, 9] : [17, 10]);
 const REGLAS = { saltar: null, empujar: null };
 const VEL_RUIDO = 4.6;          // por encima de esto (px/paso) haces ruido
 const T_SALIDA_INF = 6;         // segundos que el infectado espera al principio
@@ -65,7 +65,7 @@ const centro = (c, f) => ({ x: c * S + S / 2, y: f * S + S / 2 });
 //  huecos extra para que haya caminos alternativos (si no, el
 //  infectado te acorrala en un callejón y se acabó la gracia).
 // ------------------------------------------------------------
-function crearLaberinto() {
+function crearLaberinto(COLS, FILAS) {
   // paredes[c][f] = { e: hay pared al este, s: hay pared al sur }
   const P = Array.from({ length: COLS }, () => Array.from({ length: FILAS }, () => ({ e: true, s: true })));
   const visto = Array.from({ length: COLS }, () => Array(FILAS).fill(false));
@@ -104,8 +104,9 @@ function rectHueco(c, f, eje) {
     : { x: c * S + S / 2, y: (f + 1) * S, w: S + T, h: T };
 }
 
-function construirMapa() {
-  const { P, extras } = crearLaberinto();
+function construirMapa(COLS, FILAS) {
+  const W = COLS * S, H = FILAS * S;
+  const { P, extras } = crearLaberinto(COLS, FILAS);
   const cajas = [];
   const huecos = [];   // pasos abiertos (candidatos a puerta)
   for (let c = 0; c < COLS; c++) {
@@ -119,11 +120,12 @@ function construirMapa() {
   // paredes que se mueven: solo en huecos "extra" (así el laberinto nunca queda cortado)
   const extraSet = new Set(extras.map((e) => `${e.c},${e.f},${e.eje}`));
   const candidatosMuro = huecos.filter((h) => extraSet.has(`${h.c},${h.f},${h.eje}`) && lejosCentro(h)).sort(() => Math.random() - 0.5);
-  const muros = candidatosMuro.slice(0, 10).map((h, i) => ({ x: h.x, y: h.y, w: h.w, h: h.h, grupo: i % 2 }));
+  const area = COLS * FILAS / 135;   // 1 = el tamaño de siempre (15 x 9)
+  const muros = candidatosMuro.slice(0, Math.round(10 * area)).map((h, i) => ({ x: h.x, y: h.y, w: h.w, h: h.h, grupo: i % 2 }));
   const usados = new Set(muros.map((m) => `${m.x},${m.y}`));
   // puertas
   const puertas = huecos.filter((h) => !usados.has(`${h.x},${h.y}`) && lejosCentro(h)).sort(() => Math.random() - 0.5)
-    .slice(0, 16).map((h) => ({ x: h.x, y: h.y, w: h.eje === 'e' ? T - 6 : S - 8, h: h.eje === 'e' ? S - 8 : T - 6, eje: h.eje }));
+    .slice(0, Math.round(16 * area)).map((h) => ({ x: h.x, y: h.y, w: h.eje === 'e' ? T - 6 : S - 8, h: h.eje === 'e' ? S - 8 : T - 6, eje: h.eje }));
   // casillas especiales (lejos del centro y distintas entre sí)
   const casillas = [];
   for (let c = 0; c < COLS; c++) for (let f = 0; f < FILAS; f++) if (Math.abs(c - mc) + Math.abs(f - mf) > 3) casillas.push([c, f]);
@@ -158,7 +160,7 @@ class Juego {
   nuevaRonda() {
     if (this.motor) this.destruir();
     this.ronda++;
-    this.mapa = construirMapa();
+    this.mapa = construirMapa(...tamLaberinto(this.datosJug.length));
     this.motor = Engine.create();
     this.motor.gravity.x = 0; this.motor.gravity.y = 0;
     this.mundo = new MundoMapa(this.motor, this.mapa);
@@ -208,6 +210,7 @@ class Juego {
     const n = this.ajustes.infectados || (lista.length >= 7 ? 2 : 1);
     // primero los que aún no han sido paciente cero
     const orden = lista.sort(() => Math.random() - 0.5).sort((a, b) => this.yaFueron.has(a.id) - this.yaFueron.has(b.id));
+    const { cols: COLS, filas: FILAS } = this.mapa;
     const mc = Math.floor(COLS / 2), mf = Math.floor(FILAS / 2);
     const libres = [];
     for (let c = 0; c < COLS; c++) for (let f = 0; f < FILAS; f++) if (Math.abs(c - mc) + Math.abs(f - mf) >= 5) libres.push([c, f]);
@@ -231,7 +234,7 @@ class Juego {
     const j = this.crearJugador(d);
     // quien entra a mitad de ronda empieza infectado (así no estropea la partida)
     j.inf = true;
-    Body.setPosition(j.cuerpo, centro(Math.floor(COLS / 2), Math.floor(FILAS / 2)));
+    Body.setPosition(j.cuerpo, centro(Math.floor(this.mapa.cols / 2), Math.floor(this.mapa.filas / 2)));
   }
 
   quitarJugador(id) {
@@ -381,7 +384,7 @@ class Juego {
         const tr = this.mapa.trampillas.find((q) => Math.hypot(q.x - j.x, q.y - j.y) < q.r);
         if (tr) {
           j.cdTrampilla = 3; j.stats.trampillas++;
-          const destino = centro(Math.floor(Math.random() * COLS), Math.floor(Math.random() * FILAS));
+          const destino = centro(Math.floor(Math.random() * this.mapa.cols), Math.floor(Math.random() * this.mapa.filas));
           this.pendientes.push(() => { Body.setPosition(c, destino); Body.setVelocity(c, { x: 0, y: 0 }); j.mareo = 0.8; });
           this.eventos.push({ t: 'trampilla', id: j.id, x: r1(tr.x), y: r1(tr.y), x2: r1(destino.x), y2: r1(destino.y) });
         }
@@ -439,7 +442,7 @@ class Juego {
     return {
       modo: 'infectado',
       mapa: { nombre: m.nombre, ancho: m.ancho, alto: m.alto, cajas: m.cajas.map(({ x, y, w, h }) => ({ x, y, w, h })),
-        trampillas: m.trampillas, portales: m.portales, celda: S, cols: COLS, filas: FILAS },
+        trampillas: m.trampillas, portales: m.portales, celda: S, cols: m.cols, filas: m.filas },
       puertas: this.mapa.puertas.map(({ x, y, w, h, eje }) => ({ x, y, w, h, eje })),
       muros: this.mapa.muros.map(({ x, y, w, h }) => ({ x, y, w, h })),
       botones: info.botones,
