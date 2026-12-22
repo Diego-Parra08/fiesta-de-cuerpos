@@ -453,3 +453,4 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Romper cámaras:** un ladrón junto a una cámara mantiene el botón 1,5 s y la rompe (LED apagado, chispas). La policía recibe el aviso, la ve con ✕ en el mapa y la tablet, y se arregla con un policía al lado 2 s. Premios nuevos: Saboteador y Electricista.
 - **Captura la bandera:** cada uno elige su traje en el vestíbulo (o al azar). Lista de bajas con caras y colores de equipo e icono del arma; avisos de primera baja, rachas (3, 5, 7…) y racha cortada; premio «Imparable».
 - **Caras:** todas centradas y enderezadas usando la posición de los ojos.
+- **2.5.1 · Zona segura:** alrededor de la furgoneta hay una zona amarilla rayada (con carteles) donde la policía no puede entrar y el taser no funciona, para que no se pueda campear la salida de los ladrones.

@@ -50,6 +50,22 @@ function construir(vista) {
   alf.rotation.x = -Math.PI / 2; alf.position.set(M.m(I.furgo.x + 80), 0.02, M.m(I.furgo.y)); E.mundo.add(alf);
   const zona = new THREE.Mesh(new THREE.CircleGeometry(M.m(220), 32), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.25 }));
   zona.rotation.x = -Math.PI / 2; zona.position.set(M.m(I.furgo.x), 0.03, M.m(I.furgo.y)); E.mundo.add(zona);
+  // zona segura de los ladrones: suelo rayado amarillo, borde y carteles (la policía no puede entrar)
+  if (I.zona) {
+    const Z = I.zona;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
+    c.fillStyle = 'rgba(255,210,63,0.18)'; c.fillRect(0, 0, 64, 64); c.strokeStyle = 'rgba(255,210,63,0.45)'; c.lineWidth = 10;
+    for (let k = -64; k < 128; k += 32) { c.beginPath(); c.moveTo(k, 64); c.lineTo(k + 64, 0); c.stroke(); }
+    const tx = new THREE.CanvasTexture(cv); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(M.m(Z.w) / 2, M.m(Z.h) / 2);
+    const suelo = new THREE.Mesh(new THREE.PlaneGeometry(M.m(Z.w), M.m(Z.h)), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false }));
+    suelo.rotation.x = -Math.PI / 2; suelo.position.set(M.m(Z.x), 0.025, M.m(Z.y)); E.mundo.add(suelo);
+    const borde = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+    for (const [x, y, w, h] of [[Z.x, Z.y - Z.h / 2, Z.w, 0], [Z.x, Z.y + Z.h / 2, Z.w, 0], [Z.x + Z.w / 2, Z.y, 0, Z.h]]) {
+      const pared = new THREE.Mesh(new THREE.PlaneGeometry(M.m(w || h), 1.2), borde);
+      pared.position.set(M.m(x), 0.6, M.m(y)); if (!w) pared.rotation.y = Math.PI / 2; E.mundo.add(pared);
+    }
+    for (const sy of [-1, 1]) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaCartel('ZONA SEGURA', '#b8860b') })); sp.scale.set(1.6, 0.55, 1); sp.position.set(M.m(Z.x + Z.w / 2), 1.6, M.m(Z.y + sy * Z.h * 0.35)); E.mundo.add(sp); }
+  }
   // suelo de parqué dentro del museo y zócalo oscuro
   const parq = new THREE.Mesh(new THREE.PlaneGeometry(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)), new THREE.MeshLambertMaterial({ map: texturaParquet(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)) }));
   parq.rotation.x = -Math.PI / 2; parq.position.set(M.m((Lm.x0 + Lm.x1) / 2), 0.012, M.m((Lm.y0 + Lm.y1) / 2)); E.mundo.add(parq);
@@ -100,7 +116,7 @@ function texturaCartel(txt, fondo) {
   const cv = document.createElement('canvas'); cv.width = 192; cv.height = 64;
   const c = cv.getContext('2d');
   c.fillStyle = fondo; c.fillRect(0, 0, 192, 64); c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(4, 4, 184, 56);
-  c.fillStyle = '#ffffff'; c.font = 'bold 30px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`🏃 ${txt}`, 96, 34);
+  c.fillStyle = '#ffffff'; c.font = 'bold 30px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`${txt === 'SALIDA' ? '🏃' : '🛡️'} ${txt}`, 96, 34); if (txt.length > 8) { c.clearRect(8, 8, 176, 48); c.fillStyle = fondo; c.fillRect(8, 8, 176, 48); c.fillStyle = '#ffffff'; c.font = 'bold 22px "Trebuchet MS", sans-serif'; c.fillText(`🛡️ ${txt}`, 96, 34); }
   const t = new THREE.CanvasTexture(cv); carteles.set(k, t); return t;
 }
 
@@ -370,7 +386,7 @@ export function alEstado(vista, foto) {
     vista.extraEntrada = { r: A.mira.giro, p: 0 }; vista.enviarEntradaAhora?.();
   }
   // los ladrones chocan con las puertas cerradas (los policías tienen llave)
-  vista.extrasChoque = yo.rol === 'l' ? vista.init.puertas.filter((p, i) => foto.pu[i]) : [];
+  vista.extrasChoque = yo.rol === 'l' ? vista.init.puertas.filter((p, i) => foto.pu[i]) : (vista.init.zona ? [vista.init.zona] : []);
 }
 
 export function antesDePredecir(vista, p, entrada) {
@@ -554,7 +570,9 @@ function minimapa(ctx, vista, f, yoD, yo, W, H, t) {
   ctx.translate(x0, y0); ctx.scale(k, k);
   ctx.fillStyle = '#9aa3b8'; for (const r of map.cajas) ctx.fillRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h);
   I.puertas.forEach((p, i) => { if (f.pu[i]) { ctx.fillStyle = '#c77d3a'; ctx.fillRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h); } });
-  ctx.fillStyle = '#ffd23f'; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(I.furgo.x, I.furgo.y, 220, 0, 7); ctx.fill(); ctx.globalAlpha = 0.9;
+  ctx.fillStyle = '#ffd23f'; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(I.furgo.x, I.furgo.y, 220, 0, 7); ctx.fill();
+  if (I.zona) { ctx.globalAlpha = 0.2; ctx.fillRect(I.zona.x - I.zona.w / 2, I.zona.y - I.zona.h / 2, I.zona.w, I.zona.h); }
+  ctx.globalAlpha = 0.9;
   // obras que quedan
   f.ob.forEach(([est, x, y], i) => { if (est === 0 || est === 2) { ctx.fillStyle = I.obras[i].tipo === 'joya' ? '#7df9ff' : I.obras[i].tipo === 'estatua' ? '#ffffff' : '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, 45, 0, 7); ctx.fill(); } });
   // la obra estrella: en rojo y latiendo (también si alguien la lleva)
@@ -620,6 +638,7 @@ export function efecto(vista, e) {
     case 'ya': {
       aviso(vista, soyPoli ? '¡A por ellos!' : '¡Que empiece el atraco!', '#ffd23f', 2); sonido.pitido?.();
       const est = I.obras.find((o) => o.estrella);
+      if (soyPoli) aviso(vista, '🛡️ La zona amarilla de la furgoneta es de los ladrones: ahí no puedes entrar ni usar el taser', '#ffd23f', 4);
       if (est) aviso(vista, `★ Obra estrella: ${est.nombre} (vale el triple, está en rojo en el mapa)`, '#ff8080', 5);
       return true;
     }

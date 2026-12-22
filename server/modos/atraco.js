@@ -32,6 +32,9 @@ const H = 2400, FUERA = 300;
 const T_RONDA_DEF = 240;
 const FURGO = { x: 230, y: H / 2 };
 const MAX_OBRAS = 3;
+// zona segura de la furgoneta: la policía no puede entrar y el taser no funciona dentro
+const ZONA = { x: 200, y: H / 2, w: 400, h: 600 };
+const enZona = (j) => Math.abs(j.x - ZONA.x) < ZONA.w / 2 && Math.abs(j.y - ZONA.y) < ZONA.h / 2;
 
 // Obras: las fotos del grupo (public/museo/catalogo.json, lo genera
 // tools/preparar_museo.py) más unas cuantas joyas dibujadas con código.
@@ -342,7 +345,7 @@ class Juego {
     for (const h of this.humos) { const t = rayoCirculo(j.x, j.y, dx, dy, h.x, h.y, h.r); if (t < fin) fin = t; }
     let mejor = null, tm = fin;
     for (const o of this.jugadores.values()) {
-      if (o.rol !== 'ladron' || o.aturdido > 0) continue;
+      if (o.rol !== 'ladron' || o.aturdido > 0 || enZona(o)) continue;
       const t = rayoCirculo(j.x, j.y, dx, dy, o.x, o.y, R + 14);
       if (t < tm) { tm = t; mejor = o; }
     }
@@ -424,7 +427,7 @@ class Juego {
       if (j.rol === 'policia' && j.camaras) mult = 0.35;   // mirando la tablet vas despacito
       j.mult = mult;
       pasoJugador(j, ent, this.mapa, dt, { saltar: null, empujar: null });
-      moverYChocar(j, this.mapa, 0, j.rol === 'ladron' ? cerradas : []);
+      moverYChocar(j, this.mapa, 0, j.rol === 'ladron' ? cerradas : [ZONA]);
     }
     // las obras que lleva alguien van con él
     for (const o of this.obras) if (o.estado === 'llevada') { const j = this.jugadores.get(o.por); if (j) { o.x = j.x; o.y = j.y; } }
@@ -461,7 +464,7 @@ class Juego {
       mapa: { ancho: m.ancho, alto: H, cajas: m.cajas, tema: { cielo: '#141a2e', suelo: '#2f5a33', suelo2: 'rgba(0,0,0,0.07)', nieblaCerca: 30, nieblaLejos: 95 } },
       puertas: m.puertas.map(({ x, y, w, h }) => ({ x, y, w, h })),
       obras: m.obras.map(({ id, nombre, tipo, valor, bx, by, img, ar, mat, estrella, pared }) => ({ id, nombre, tipo, valor, x: bx, y: by, img, ar, mat, estrella, pared })),
-      camaras: m.camaras.map(({ x, y, a, rango, abre, sala, fuera }) => ({ x, y, a, rango, abre, sala, fuera })), salas: m.salas, dino: m.dino, entradas: m.entradas, limites: m.limites, furgo: FURGO, seguridad: m.seguridad,
+      camaras: m.camaras.map(({ x, y, a, rango, abre, sala, fuera }) => ({ x, y, a, rango, abre, sala, fuera })), salas: m.salas, dino: m.dino, entradas: m.entradas, limites: m.limites, furgo: FURGO, zona: ZONA, seguridad: m.seguridad,
     };
   }
 
