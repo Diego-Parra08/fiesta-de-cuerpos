@@ -407,3 +407,11 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
   - Objetos: plátano, muelle (onda al caer), imán, guante gigante y bola de bolos.
   - Cosas raras: viento, suelo de hielo, balancín, lluvia de pelotas de playa y bola gigante.
   - Los eliminados son nubes que tiran plátanos.
+
+## Novedades de la versión 2.0: cuatro modos nuevos
+
+- **El infectado:** laberinto a oscuras (nuevo en cada ronda). Los humanos ven solo lo que alumbran y no tapan las paredes; el infectado ve todo el laberinto pero a los humanos solo de cerca o cuando hacen ruido (correr, puertas). Puertas que abren los humanos y rompe el infectado, apagones, paredes que se mueven, trampillas y teletransportes.
+- **Subasta y carrera:** tienda antes de cada carrera (mismo dinero para todos, 11 vehículos, 7 objetos) y especiales secretos que solo te llevas si nadie más los pide. 4 circuitos (ciudad, playa, volcán, nieve), 3 vueltas, puntos por puesto y monedas.
+- **Captura la bandera (3D, primera persona):** Three.js. 7 armas equilibradas (probadas con duelos simulados), cuchillo, 11 potenciadores, 4 mapas simétricos, radar/minimapa ampliable.
+- **Atraco al museo (3D, primera persona):** ladrones contra policías con papeles que rotan, obras-parodia con distinto valor, ganzúa, humo, disfraz, taser, alarma y cámaras.
+- Código común de los modos 3D: `public/js/motor3d.js` (escena, personajes, armas, mirar con el dedo) y `public/js/compartido/fps.mjs` (rayos y movimiento relativo a la mirada). Three.js está en `public/js/lib` (licencia MIT).

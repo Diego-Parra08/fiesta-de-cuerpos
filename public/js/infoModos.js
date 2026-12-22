@@ -105,6 +105,18 @@ export const INFO_MODOS = {
       '4 mapas: bosque, laberinto, castillo y ciudad en ruinas. Gana quien llegue a 3 capturas (o más a los 5 min).',
     ],
   },
+  atraco: {
+    resumen: 'En PRIMERA PERSONA (3D): ladrones contra policías en un museo lleno de obras muy raras.',
+    puntos: [
+      'Hay 1 policía por cada 2 ladrones, y en cada ronda cambian los papeles: todos sois policía una vez.',
+      'Ladrones: COGER obras (máximo 3) y llevarlas a la furgoneta. Mantén ABRIR para forzar puertas cerradas.',
+      'Cuadros (poco dinero), estatuas (mucho, pero pesan) y joyas (muchísimo, pero salta la alarma al cogerlas).',
+      'Ladrones: HUMO (tapa la vista y para el taser) y DISFRAZ (los policías te ven como policía 8 s).',
+      'Policías: TASER (el ladrón suelta todo y vuelve a la furgoneta), ALARMA (ves a todos 4 s) y CÁMARAS (tablet).',
+      'Los policías tienen llave: atraviesan las puertas cerradas.',
+      'Obras: la Mona Lisa con gafas de sol, el Pensador mirando el móvil, una momia en chándal… Gana quien robe más.',
+    ],
+  },
 };
 
 // ------------------------------------------------------------
@@ -119,7 +131,7 @@ function personajes(clave, n) {
 export function dibujarIlustracion(modo, ctx, w, h, t, dt) {
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0, 0, w, h, 14); ctx.clip();
-  const f = { pruebas, futbol, nave, marioneta, sumo, infectado, carrera, bandera }[modo];
+  const f = { pruebas, futbol, nave, marioneta, sumo, infectado, carrera, bandera, atraco }[modo];
   if (f) f(ctx, w, h, t, dt);
   ctx.restore();
 }
@@ -423,4 +435,27 @@ function bandera(ctx, w, h, t, dt) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; const cx = w / 2, cy = h * 0.45;
   ctx.beginPath(); ctx.moveTo(cx - 12, cy); ctx.lineTo(cx - 4, cy); ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + 12, cy); ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy - 4); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 12); ctx.stroke();
   if (Math.floor(t * 4) % 3 === 0) { ctx.fillStyle = 'rgba(255,220,100,0.9)'; ctx.beginPath(); ctx.arc(w * 0.705, h * 0.715, 8, 0, 7); ctx.fill(); }
+}
+
+// --- Atraco al museo: un ladrón con antifaz se lleva un cuadro y le persigue un policía ---
+function atraco(ctx, w, h, t, dt) {
+  const s = h / 230;
+  ctx.fillStyle = '#e9e2d0'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#d6ccb4'; for (let x = 0; x < w; x += 40 * s) ctx.fillRect(x, h * 0.75, 20 * s, h * 0.25);
+  // cuadro en la pared
+  ctx.fillStyle = '#c9a227'; ctx.fillRect(w * 0.12, h * 0.12, 70 * s, 86 * s);
+  ctx.fillStyle = '#6b5b3e'; ctx.fillRect(w * 0.12 + 6 * s, h * 0.12 + 6 * s, 58 * s, 74 * s);
+  ctx.fillStyle = '#e0b48a'; ctx.beginPath(); ctx.ellipse(w * 0.12 + 35 * s, h * 0.12 + 36 * s, 13 * s, 17 * s, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.fillRect(w * 0.12 + 22 * s, h * 0.12 + 31 * s, 26 * s, 6 * s);
+  const [lad, pol] = personajes('atraco', 2);
+  const ciclo = (t % 3.5) / 3.5;
+  const lx = w * (0.3 + ciclo * 0.8), px = lx - w * 0.35;
+  lad.actualizar(dt, { vx: 300, expr: 'susto', mirar: { x: 1, y: 0 } });
+  pol.actualizar(dt, { vx: 300, expr: 'esfuerzo', mirar: { x: 1, y: 0 } });
+  ctx.save(); ctx.translate(lx, h * 0.9); dibujarPersonaje(ctx, { color: '#555555', anim: lad, expr: 'susto', escala: s * 0.7 });
+  ctx.fillStyle = '#111'; ctx.fillRect(-28 * s, -78 * s, 56 * s, 10 * s);
+  ctx.fillStyle = '#8d6e63'; ctx.beginPath(); ctx.arc(-26 * s, -50 * s, 16 * s, 0, 7); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(px, h * 0.9); dibujarPersonaje(ctx, { color: '#2a4d9b', anim: pol, expr: 'esfuerzo', escala: s * 0.7 });
+  ctx.fillStyle = '#14213d'; ctx.fillRect(-22 * s, -104 * s, 44 * s, 12 * s); ctx.restore();
+  if (Math.floor(t * 5) % 4 === 0) { ctx.strokeStyle = '#7df9ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px + 30 * s, h * 0.72); for (let k = 1; k < 6; k++) ctx.lineTo(px + 30 * s + k * (lx - px - 30 * s) / 6, h * 0.72 + (k % 2 ? -8 : 8)); ctx.stroke(); }
 }

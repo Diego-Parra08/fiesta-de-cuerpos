@@ -1,0 +1,452 @@
+// ============================================================
+//  server/modos/atraco.js — ATRACO AL MUSEO (primera persona)
+// ------------------------------------------------------------
+//  Unos son LADRONES y otros POLICÍAS (1 policía por cada 2
+//  ladrones). En cada ronda los papeles rotan, así todos son
+//  policía una vez. Gana quien robe más dinero en total.
+//
+//  LADRONES (salen de la furgoneta, fuera del museo):
+//    A = COGER / ABRIR: coge la obra que tengas delante (máx. 3),
+//        o fuerza una puerta cerrada con la ganzúa (mantener 2 s).
+//        Al volver a la furgoneta se vende lo que llevas.
+//    B = HUMO (2 por ronda): nube que tapa la vista y frena el taser.
+//    C = DISFRAZ (8 s): los policías te ven como policía.
+//  POLICÍAS (salen de la sala de seguridad):
+//    A = TASER: si alcanza a un ladrón, suelta lo que lleva y
+//        vuelve a la furgoneta. Recarga de 3 s.
+//    B = ALARMA: durante 4 s todos los ladrones salen en el mapa.
+//    C = CÁMARAS: ver en la tablet lo que ven las cámaras.
+//    Los policías tienen llave: atraviesan las puertas cerradas.
+//  Obras: cuadros (poco valor), estatuas (mucho, pero te frenan) y
+//  joyas (muchísimo, pero hacen saltar la alarma al cogerlas).
+// ============================================================
+
+const { fisica, fps } = require('../compartido');
+const { FIS, pasoJugador, moverYChocar } = fisica;
+const { girarEntrada, rayoCirculo, primeraPared, hayVision, envolver } = fps;
+
+const R = FIS.RADIO_JUGADOR;
+const W = 3200, H = 1800;
+const T_RONDA_DEF = 240;
+const FURGO = { x: 230, y: H / 2 };
+const SEGURIDAD = { x: 2700, y: 450 };
+const MAX_OBRAS = 3;
+
+// Obras (parodias de obras famosas)
+const OBRAS = [
+  { id: 'mona', nombre: 'La Mona Lisa con gafas de sol', tipo: 'cuadro', valor: 900 },
+  { id: 'grito', nombre: 'El Grito con auriculares', tipo: 'cuadro', valor: 700 },
+  { id: 'noche', nombre: 'La noche estrellada con ovni', tipo: 'cuadro', valor: 800 },
+  { id: 'gato', nombre: 'Retrato del gato del director', tipo: 'cuadro', valor: 400 },
+  { id: 'girasoles', nombre: 'Los girasoles con gafas', tipo: 'cuadro', valor: 600 },
+  { id: 'pensador', nombre: 'El Pensador mirando el móvil', tipo: 'estatua', valor: 2200 },
+  { id: 'dab', nombre: 'Estatua griega haciendo un dab', tipo: 'estatua', valor: 2000 },
+  { id: 'momia', nombre: 'Momia en chándal', tipo: 'estatua', valor: 1800 },
+  { id: 'venus', nombre: 'Venus con riñonera', tipo: 'estatua', valor: 1600 },
+  { id: 'busto', nombre: 'Busto de emperador con gorra', tipo: 'estatua', valor: 1400 },
+  { id: 'diamante', nombre: 'El diamante «Pepito»', tipo: 'joya', valor: 5000 },
+  { id: 'corona', nombre: 'Corona del rey del karaoke', tipo: 'joya', valor: 4000 },
+  { id: 'huevo', nombre: 'Huevo de dinosaurio de oro', tipo: 'joya', valor: 3500 },
+  { id: 'calavera', nombre: 'Calavera de cristal con piercing', tipo: 'joya', valor: 3000 },
+];
+
+const info = {
+  id: 'atraco',
+  nombre: 'Atraco al museo',
+  minJugadores: 2,
+  botones: [{ id: 'a', texto: 'ACCIÓN' }, { id: 'b', texto: 'B' }, { id: 'c', texto: 'C' }],
+  ajustes: [
+    { clave: 'duracion', nombre: 'Duración de cada ronda', tipo: 'opciones', defecto: 240,
+      opciones: [{ v: 180, t: '3 min' }, { v: 240, t: '4 min' }, { v: 300, t: '5 min' }] },
+  ],
+  equipos() { return []; },   // los papeles los reparte el juego en cada ronda
+};
+
+const r1 = (v) => Math.round(v * 10) / 10;
+const r2 = (v) => Math.round(v * 100) / 100;
+
+// ------------------------------------------------------------
+//  El museo: salas en cuadrícula con puertas entre ellas
+// ------------------------------------------------------------
+function construirMuseo() {
+  const cajas = [], puertas = [];
+  const X = [520, 1340, 2160, 3120], Y = [100, 900, 1700], T = 40, HUECO = 190;
+  const pared = (x, y, w, h) => cajas.push({ x, y, w, h, t: 'museo' });
+  // pared vertical en x de y0 a y1 con hueco centrado (o sin hueco)
+  const vertical = (x, y0, y1, conHueco, puerta) => {
+    if (!conHueco) { pared(x, (y0 + y1) / 2, T, y1 - y0 + T); return; }
+    const c = (y0 + y1) / 2;
+    pared(x, (y0 + c - HUECO / 2) / 2, T, c - HUECO / 2 - y0);
+    pared(x, (c + HUECO / 2 + y1) / 2, T, y1 - c - HUECO / 2);
+    if (puerta) puertas.push({ x, y: c, w: T - 10, h: HUECO, cerrada: puerta === 'cerrada' });
+  };
+  const horizontal = (y, x0, x1, conHueco, puerta) => {
+    if (!conHueco) { pared((x0 + x1) / 2, y, x1 - x0 + T, T); return; }
+    const c = (x0 + x1) / 2;
+    pared((x0 + c - HUECO / 2) / 2, y, c - HUECO / 2 - x0, T);
+    pared((c + HUECO / 2 + x1) / 2, y, x1 - c - HUECO / 2, T);
+    if (puerta) puertas.push({ x: c, y, w: HUECO, h: T - 10, cerrada: puerta === 'cerrada' });
+  };
+  // contorno: pared izquierda con dos entradas, resto cerrado
+  vertical(X[0], Y[0], Y[1], true, null); vertical(X[0], Y[1], Y[2], true, null);
+  horizontal(Y[0], X[0], X[3], false); horizontal(Y[2], X[0], X[3], false);
+  vertical(X[3], Y[0], Y[2], false);
+  // tabiques interiores
+  vertical(X[1], Y[0], Y[1], true, 'abierta'); vertical(X[1], Y[1], Y[2], true, 'cerrada');
+  vertical(X[2], Y[0], Y[1], true, 'cerrada'); vertical(X[2], Y[1], Y[2], true, 'abierta');
+  horizontal(Y[1], X[0], X[1], true, null); horizontal(Y[1], X[1], X[2], true, 'cerrada'); horizontal(Y[1], X[2], X[3], true, 'abierta');
+  // salas: centro de cada una
+  const salas = [];
+  for (let c = 0; c < 3; c++) for (let f = 0; f < 2; f++) salas.push({ c, f, x: (X[c] + X[c + 1]) / 2, y: (Y[f] + Y[f + 1]) / 2, w: X[c + 1] - X[c], h: Y[f + 1] - Y[f] });
+  // la de arriba a la derecha es la sala de seguridad (sin obras)
+  const galerias = salas.filter((s) => !(s.c === 2 && s.f === 0));
+  // obras: las más valiosas, al fondo
+  const obras = [];
+  const orden = [...OBRAS].sort((a, b) => a.valor - b.valor);
+  const huecos = [];
+  for (const s of galerias) {
+    const lejos = s.c;   // 0 cerca de la entrada, 2 al fondo
+    for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [0, 0.22]]) huecos.push({ x: s.x + dx * s.w, y: s.y + dy * s.h, lejos });
+  }
+  huecos.sort((a, b) => a.lejos - b.lejos || Math.random() - 0.5);
+  orden.forEach((o, i) => {
+    const h = huecos[Math.min(huecos.length - 1, i)];
+    obras.push({ ...o, x: Math.round(h.x), y: Math.round(h.y), bx: Math.round(h.x), by: Math.round(h.y) });
+    cajas.push({ x: Math.round(h.x), y: Math.round(h.y), w: 60, h: 60, t: o.tipo === 'joya' ? 'vitrina' : 'peana', obra: o.id });
+  });
+  // la furgoneta de los ladrones (fuera)
+  cajas.push({ x: FURGO.x - 90, y: FURGO.y, w: 90, h: 200, t: 'coche', alto: 2.2 });
+  // muebles en la sala de seguridad
+  cajas.push({ x: 2900, y: 250, w: 200, h: 60, t: 'caja' });
+  // cámaras: una por galería, en una esquina, mirando al centro
+  const camaras = galerias.map((s, i) => {
+    const cx = s.x - s.w / 2 + 60, cy = s.y + (i % 2 ? s.h / 2 - 60 : -s.h / 2 + 60);
+    return { x: cx, y: cy, a: Math.atan2(s.y - cy, s.x - cx), rango: 950, abre: 0.75, sala: i };
+  });
+  return { ancho: W, alto: H, cajas, puertas, obras, camaras, salas: galerias.map(({ x, y, w, h }) => ({ x, y, w, h })) };
+}
+
+class Juego {
+  constructor(ajustes, jugadores) {
+    this.ajustes = ajustes;
+    this.eventos = [];
+    this.ronda = 0;
+    this.dinero = new Map();
+    this.orden = [...jugadores].sort(() => Math.random() - 0.5).map((d) => d.id);
+    this.jugadores = new Map();
+    this.datos = jugadores;
+    for (const d of jugadores) this.dinero.set(d.id, 0);
+    const n = jugadores.length;
+    this.policiasPorRonda = Math.max(1, Math.round(n / 3));
+    this.totalRondas = Math.max(2, Math.ceil(n / this.policiasPorRonda));
+    this.nuevaRonda();
+  }
+
+  // ============================================================
+  //  Rondas: quién es policía en cada una
+  // ============================================================
+  nuevaRonda() {
+    this.ronda++;
+    this.museo = construirMuseo();
+    this.mapa = { ancho: W, alto: H, cajas: this.museo.cajas };
+    this.puertas = this.museo.puertas.map((p) => ({ ...p, forzando: 0 }));
+    this.obras = this.museo.obras.map((o) => ({ ...o, estado: 'sitio', por: null }));   // sitio | llevada | suelo | vendida
+    this.humos = [];
+    this.tiempo = 0;
+    this.fase = 'cuenta';
+    this.tFase = 0;
+    const k = this.ronda - 1, p = this.policiasPorRonda;
+    const polis = new Set(this.orden.slice((k * p) % this.orden.length, (k * p) % this.orden.length + p));
+    if (polis.size < p) for (const id of this.orden.slice(0, p - polis.size)) polis.add(id);
+    const vistos = new Map(this.jugadores);
+    this.jugadores = new Map();
+    for (const d of this.datos) {
+      const viejo = vistos.get(d.id);
+      this.jugadores.set(d.id, this.crearJugador(d, polis.has(d.id) ? 'policia' : 'ladron', viejo));
+    }
+    this.eventos.push({ t: 'ronda', n: this.ronda, total: this.totalRondas, polis: [...polis], museo: this.datosMuseo() });
+  }
+
+  crearJugador(d, rol, viejo) {
+    const j = {
+      id: d.id, nombre: d.nombre, rol,
+      entrada: { x: 0, y: 0, a: false, b: false, c: false, r: 0, p: 0 },
+      x: 0, y: 0, vx: 0, vy: 0, z: 0, vz: 0, empujon: 0, recarga: 0, mareo: 0, cdTrampolin: 0,
+      antA: false, antB: false, dir: { x: 1, y: 0 }, mult: 1, giro: 0, incl: 0,
+      ant: {}, lleva: [], humos: 2, disfraz: 0, cdDisfraz: 0, cdTaser: 0, cdAlarma: 0, revelado: 0, aturdido: 0,
+      camaras: false, forzando: null,
+      stats: (viejo && viejo.stats) || { robado: 0, obras: 0, taseados: 0, aciertos: 0, puertas: 0, humos: 0, disfraces: 0, caidas: 0 },
+    };
+    this.colocar(j);
+    return j;
+  }
+
+  colocar(j) {
+    const b = j.rol === 'policia' ? SEGURIDAD : FURGO;
+    j.x = b.x + (Math.random() - 0.5) * 120; j.y = b.y + (Math.random() - 0.5) * 300;
+    if (j.rol === 'ladron') j.x = FURGO.x + 30 + Math.random() * 100;
+    j.vx = j.vy = 0;
+    // los ladrones, mirando a la entrada del museo que tienen más cerca
+    j.giro = j.rol === 'policia' ? Math.PI * 0.75 : Math.atan2((j.y < H / 2 ? 500 : 1300) - j.y, 520 - j.x);
+  }
+
+  anadirJugador(d) {
+    if (this.jugadores.has(d.id)) return;
+    this.datos.push(d); this.orden.push(d.id); this.dinero.set(d.id, this.dinero.get(d.id) || 0);
+    this.jugadores.set(d.id, this.crearJugador(d, 'ladron'));
+  }
+
+  quitarJugador(id) {
+    const j = this.jugadores.get(id);
+    if (j) this.soltarTodo(j);
+    this.jugadores.delete(id);
+    this.datos = this.datos.filter((d) => d.id !== id);
+    this.orden = this.orden.filter((x) => x !== id);
+  }
+
+  entrada(id, e) { const j = this.jugadores.get(id); if (j) j.entrada = e; }
+
+  // ============================================================
+  //  Ladrones
+  // ============================================================
+  soltarTodo(j) {
+    for (const id of j.lleva) {
+      const o = this.obras.find((q) => q.id === id);
+      if (o) { o.estado = 'suelo'; o.por = null; o.x = j.x + (Math.random() - 0.5) * 60; o.y = j.y + (Math.random() - 0.5) * 60; }
+    }
+    j.lleva = [];
+  }
+
+  obraCerca(j) {
+    let mejor = null, dm = 110;
+    for (const o of this.obras) {
+      if (o.estado !== 'sitio' && o.estado !== 'suelo') continue;
+      const d = Math.hypot(o.x - j.x, o.y - j.y);
+      if (d < dm) { dm = d; mejor = o; }
+    }
+    return mejor;
+  }
+
+  puertaCerca(j) {
+    let mejor = null, dm = 130;
+    for (const p of this.puertas) {
+      if (!p.cerrada) continue;
+      const d = Math.hypot(p.x - j.x, p.y - j.y);
+      if (d < dm) { dm = d; mejor = p; }
+    }
+    return mejor;
+  }
+
+  coger(j) {
+    const o = this.obraCerca(j);
+    if (!o || j.lleva.length >= MAX_OBRAS) return false;
+    o.estado = 'llevada'; o.por = j.id;
+    j.lleva.push(o.id);
+    this.eventos.push({ t: 'coge', id: j.id, obra: o.id, x: r1(o.x), y: r1(o.y) });
+    if (o.tipo === 'joya') {   // ¡la alarma de la vitrina!
+      j.revelado = 6;
+      this.eventos.push({ t: 'alarmaJoya', id: j.id, obra: o.id, x: r1(o.x), y: r1(o.y) });
+    }
+    return true;
+  }
+
+  vender(j) {
+    if (!j.lleva.length || Math.hypot(j.x - FURGO.x, j.y - FURGO.y) > 230) return;
+    let total = 0;
+    for (const id of j.lleva) {
+      const o = this.obras.find((q) => q.id === id);
+      if (!o) continue;
+      o.estado = 'vendida'; o.por = j.id; total += o.valor;
+      j.stats.obras++;
+    }
+    j.lleva = [];
+    j.stats.robado += total;
+    this.dinero.set(j.id, (this.dinero.get(j.id) || 0) + total);
+    this.eventos.push({ t: 'vende', id: j.id, total });
+  }
+
+  // ============================================================
+  //  Policías
+  // ============================================================
+  taser(j) {
+    j.cdTaser = 3;
+    const dx = Math.cos(j.giro), dy = Math.sin(j.giro);
+    const ALC = 750;
+    let fin = primeraPared(this.mapa.cajas, j.x, j.y, dx, dy, ALC);
+    for (const p of this.puertas) if (p.cerrada) { const t = rayoRectSimple(j.x, j.y, dx, dy, p); if (t < fin) fin = t; }
+    for (const h of this.humos) { const t = rayoCirculo(j.x, j.y, dx, dy, h.x, h.y, h.r); if (t < fin) fin = t; }
+    let mejor = null, tm = fin;
+    for (const o of this.jugadores.values()) {
+      if (o.rol !== 'ladron' || o.aturdido > 0) continue;
+      const t = rayoCirculo(j.x, j.y, dx, dy, o.x, o.y, R + 14);
+      if (t < tm) { tm = t; mejor = o; }
+    }
+    this.eventos.push({ t: 'taser', id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.giro), d: Math.round(mejor ? tm : fin), toca: mejor ? mejor.id : null });
+    if (!mejor) return;
+    j.stats.taseados++;
+    mejor.stats.caidas++;
+    mejor.aturdido = 1.3;
+    this.soltarTodo(mejor);
+    this.eventos.push({ t: 'taseado', id: mejor.id, de: j.id, x: r1(mejor.x), y: r1(mejor.y) });
+  }
+
+  // ============================================================
+  //  Un paso (1/60 s)
+  // ============================================================
+  actualizar(dt) {
+    this.tFase += dt;
+    if (this.fase === 'cuenta') { if (this.tFase > 4) { this.fase = 'juego'; this.tFase = 0; this.eventos.push({ t: 'ya' }); } }
+    if (this.fase === 'finRonda') {
+      if (this.tFase > 6) { if (this.ronda >= this.totalRondas) { this.fase = 'fin'; this.tFase = 0; } else this.nuevaRonda(); }
+      return;
+    }
+    if (this.fase === 'fin') return;
+    if (this.fase === 'juego') this.tiempo += dt;
+    for (const h of this.humos) h.vida -= dt;
+    this.humos = this.humos.filter((h) => h.vida > 0);
+    const cerradas = this.puertas.filter((p) => p.cerrada);
+
+    for (const j of this.jugadores.values()) {
+      for (const k of ['disfraz', 'cdDisfraz', 'cdTaser', 'cdAlarma', 'revelado']) j[k] = Math.max(0, j[k] - dt);
+      const e = this.fase === 'juego' ? j.entrada : { x: 0, y: 0, r: j.entrada.r, p: j.entrada.p };
+      j.giro = e.r || 0; j.incl = e.p || 0;
+      if (j.aturdido > 0) {
+        j.aturdido -= dt;
+        if (j.aturdido <= 0) { this.colocar(j); this.eventos.push({ t: 'aFurgo', id: j.id }); }
+        continue;
+      }
+      const pulsa = (b) => e[b] && !j.ant[b];
+      if (this.fase === 'juego') {
+        if (j.rol === 'ladron') {
+          // A: coger obra / forzar puerta (mantener)
+          const p = this.puertaCerca(j);
+          if (e.a && p && !this.obraCerca(j)) {
+            p.forzando += dt;
+            j.forzando = p;
+            if (p.forzando >= 2) { p.cerrada = false; p.forzando = 0; j.stats.puertas++; this.eventos.push({ t: 'puertaForzada', id: j.id, x: r1(p.x), y: r1(p.y) }); }
+          } else { if (j.forzando) j.forzando.forzando = 0; j.forzando = null; }
+          if (pulsa('a')) this.coger(j);
+          if (pulsa('b') && j.humos > 0) { j.humos--; j.stats.humos++; this.humos.push({ x: j.x, y: j.y, r: 170, vida: 8 }); this.eventos.push({ t: 'humo', id: j.id, x: r1(j.x), y: r1(j.y) }); }
+          if (pulsa('c') && j.cdDisfraz === 0) { j.disfraz = 8; j.cdDisfraz = 40; j.stats.disfraces++; this.eventos.push({ t: 'disfraz', id: j.id }); }
+          this.vender(j);
+        } else {
+          if (pulsa('a') && j.cdTaser === 0) this.taser(j);
+          if (pulsa('b') && j.cdAlarma === 0) {
+            j.cdAlarma = 35;
+            for (const o of this.jugadores.values()) if (o.rol === 'ladron') o.revelado = Math.max(o.revelado, 4);
+            this.eventos.push({ t: 'alarma', id: j.id });
+          }
+          if (pulsa('c')) j.camaras = !j.camaras;
+        }
+      }
+      for (const b of ['a', 'b', 'c']) j.ant[b] = !!e[b];
+      // movimiento (los policías tienen llave: no chocan con puertas cerradas)
+      const ent = girarEntrada({ x: e.x, y: e.y }, j.giro);
+      let mult = 1;
+      if (j.rol === 'ladron') for (const id of j.lleva) if (this.obras.find((o) => o.id === id)?.tipo === 'estatua') mult *= 0.8;
+      if (j.rol === 'policia' && j.camaras) mult = 0.35;   // mirando la tablet vas despacito
+      j.mult = mult;
+      pasoJugador(j, ent, this.mapa, dt, { saltar: null, empujar: null });
+      moverYChocar(j, this.mapa, 0, j.rol === 'ladron' ? cerradas : []);
+    }
+    // las obras que lleva alguien van con él
+    for (const o of this.obras) if (o.estado === 'llevada') { const j = this.jugadores.get(o.por); if (j) { o.x = j.x; o.y = j.y; } }
+    // cámaras: ¿qué ladrones se ven? (avisan a la policía al entrar en plano)
+    this.vistosCam = new Set();
+    for (const c of this.museo.camaras) {
+      for (const j of this.jugadores.values()) {
+        if (j.rol !== 'ladron' || j.aturdido > 0) continue;
+        const dx = j.x - c.x, dy = j.y - c.y, d = Math.hypot(dx, dy);
+        if (d > c.rango || Math.abs(envolver(Math.atan2(dy, dx) - c.a)) > c.abre) continue;
+        if (!hayVision(this.mapa.cajas, c.x, c.y, j.x, j.y)) continue;
+        if (this.humos.some((h) => rayoCirculo(c.x, c.y, dx / d, dy / d, h.x, h.y, h.r) < d)) continue;
+        this.vistosCam.add(j.id);
+        if (!j.enCamara) this.eventos.push({ t: 'camara', id: j.id, cam: c.sala });
+      }
+    }
+    for (const j of this.jugadores.values()) j.enCamara = this.vistosCam.has(j.id);
+    // ¿se acaba la ronda? (tiempo, o no queda nada por robar)
+    const quedan = this.obras.some((o) => o.estado !== 'vendida');
+    if (this.fase === 'juego' && (this.tiempo >= this.ajustes.duracion || !quedan)) {
+      for (const j of this.jugadores.values()) this.soltarTodo(j);
+      this.fase = 'finRonda'; this.tFase = 0;
+      this.eventos.push({ t: 'finRonda', n: this.ronda });
+    }
+  }
+
+  // ============================================================
+  //  Lo que se manda a los móviles
+  // ============================================================
+  datosMuseo() {
+    const m = this.museo;
+    return {
+      mapa: { ancho: W, alto: H, cajas: m.cajas, tema: { cielo: '#20263a', suelo: '#e9e2d0', suelo2: 'rgba(0,0,0,0.07)', nieblaCerca: 30, nieblaLejos: 95 } },
+      puertas: m.puertas.map(({ x, y, w, h }) => ({ x, y, w, h })),
+      obras: m.obras.map(({ id, nombre, tipo, valor, bx, by }) => ({ id, nombre, tipo, valor, x: bx, y: by })),
+      camaras: m.camaras, salas: m.salas, furgo: FURGO, seguridad: SEGURIDAD,
+    };
+  }
+
+  datosIniciales() {
+    return {
+      modo: 'atraco', ...this.datosMuseo(),
+      botones: info.botones, reglas: { saltar: null, empujar: null },
+      ronda: this.ronda, totalRondas: this.totalRondas, maxObras: MAX_OBRAS,
+    };
+  }
+
+  estado() {
+    const jug = [];
+    for (const j of this.jugadores.values()) {
+      jug.push({
+        id: j.id, x: r1(j.x), y: r1(j.y), z: 0, vx: r1(j.vx), vy: r1(j.vy), vz: 0, c: 'feliz',
+        m: j.aturdido > 0 ? 1 : 0, g: this.fase !== 'juego' ? 1 : 0,
+        r: r2(j.giro), p: r2(j.incl), rol: j.rol === 'policia' ? 'p' : 'l',
+        ll: j.lleva, hu: j.humos, di: j.disfraz > 0 ? 1 : 0, cd: r2(j.cdDisfraz / 40),
+        ct: r2(j.cdTaser / 3), ca: r2(j.cdAlarma / 35), rv: j.revelado > 0 ? 1 : 0, tb: j.camaras ? 1 : 0,
+        fz: j.forzando ? r2(j.forzando.forzando / 2) : 0, mul: r2(j.mult), en: j.enCamara ? 1 : 0,
+      });
+    }
+    return {
+      t: Date.now(), tj: r2(this.tiempo),
+      tiempo: this.fase === 'juego' ? Math.max(0, Math.ceil(this.ajustes.duracion - this.tiempo)) : null,
+      f: this.fase === 'juego' ? 'juego' : this.fase, tf: r1(this.tFase),
+      j: jug, rn: this.ronda,
+      pu: this.puertas.map((p) => (p.cerrada ? 1 : 0)),
+      ob: this.obras.map((o) => [o.estado === 'sitio' ? 0 : o.estado === 'llevada' ? 1 : o.estado === 'suelo' ? 2 : 3, r1(o.x), r1(o.y)]),
+      hm: this.humos.map((h) => [r1(h.x), r1(h.y), r1(h.vida)]),
+      vc: [...(this.vistosCam || [])],
+      din: Object.fromEntries(this.dinero),
+    };
+  }
+
+  sacarEventos() { const e = this.eventos; this.eventos = []; return e; }
+
+  terminado() { return this.fase === 'fin'; }
+
+  resultados() {
+    const lista = [...this.jugadores.values()];
+    const premios = [];
+    const premio = (titulo, desc, campo) => {
+      const mejor = lista.reduce((m, j) => (!m || j.stats[campo] > m.stats[campo] ? j : m), null);
+      if (mejor && mejor.stats[campo] > 0) premios.push({ titulo, desc: desc(mejor.stats[campo]), id: mejor.id, nombre: mejor.nombre });
+    };
+    const pl = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
+    premio('Lupin', (n) => `Ha robado ${n.toLocaleString('es-ES')} €`, 'robado');
+    premio('Coleccionista', (n) => pl(n, 'obra robada', 'obras robadas'), 'obras');
+    premio('Sheriff', (n) => `Ha cazado ${pl(n, 'ladrón', 'ladrones')} con el taser`, 'taseados');
+    premio('Cerrajero', (n) => `Ha forzado ${pl(n, 'puerta', 'puertas')}`, 'puertas');
+    premio('Maestro del disfraz', (n) => pl(n, 'disfraz', 'disfraces'), 'disfraces');
+    premio('Pararrayos', (n) => `Le han dado con el taser ${pl(n, 'vez', 'veces')}`, 'caidas');
+    const punt = (j) => this.dinero.get(j.id) || 0;
+    const niveles = [...new Set(lista.map(punt))].sort((a, b) => b - a);
+    const ranking = niveles.map((n) => lista.filter((j) => punt(j) === n).map((j) => j.id));
+    return { titulo: 'Atraco al museo', premios, ranking };
+  }
+
+  destruir() {}
+}
+
+function rayoRectSimple(ox, oy, dx, dy, r) { return fps.rayoRect(ox, oy, dx, dy, r); }
+
+module.exports = { info, Juego };

@@ -15,6 +15,7 @@ const sumo = require('./sumo');
 const infectado = require('./infectado');
 const carrera = require('./carrera');
 const bandera = require('./bandera');
+const atraco = require('./atraco');
 
 const MODOS = {
   pruebas,
@@ -25,6 +26,7 @@ const MODOS = {
   infectado,
   carrera,
   bandera,
+  atraco,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -45,6 +47,8 @@ const CATALOGO = [
     desc: 'Compra trampas y poderes, elige vehículo… ¡y a correr!' },
   { id: 'bandera', nombre: 'Captura la bandera (3D)', disponible: true,
     desc: 'En primera persona: roba la bandera rival y llévala a tu base.' },
+  { id: 'atraco', nombre: 'Atraco al museo (3D)', disponible: true,
+    desc: 'En primera persona: ladrones contra policías. ¡Roba las obras más valiosas!' },
 ];
 
 module.exports = { MODOS, CATALOGO };
