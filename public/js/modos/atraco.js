@@ -74,13 +74,77 @@ function construir(vista) {
 //  Obras de arte (parodias dibujadas con código)
 // ------------------------------------------------------------
 function lienzo(dibujar) {
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 160;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 320;
   const c = cv.getContext('2d');
-  dibujar(c, 128, 160);
+  c.save(); c.scale(2, 2); dibujar(c, 128, 160); c.restore();
+  // pinceladas: manchitas de luz y sombra por encima
+  const az = (k) => { const x = Math.sin(k * 91.7) * 43758.5; return x - Math.floor(x); };
+  for (let k = 0; k < 900; k++) {
+    c.fillStyle = `rgba(${az(k) > 0.5 ? '255,255,255' : '0,0,0'},${0.03 + az(k * 3) * 0.05})`;
+    c.save(); c.translate(az(k * 7) * 256, az(k * 11) * 320); c.rotate(az(k * 13) * 3);
+    c.fillRect(-5, -1.5, 10 + az(k * 17) * 8, 3); c.restore();
+  }
+  // barniz amarillento en los bordes (cuadro antiguo)
+  const g = c.createRadialGradient(128, 160, 60, 128, 160, 220);
+  g.addColorStop(0, 'rgba(255,220,150,0)'); g.addColorStop(1, 'rgba(90,60,20,0.35)');
+  c.fillStyle = g; c.fillRect(0, 0, 256, 320);
+  // craquelado
+  c.strokeStyle = 'rgba(40,25,10,0.12)'; c.lineWidth = 1;
+  for (let k = 0; k < 30; k++) { c.beginPath(); let x = az(k * 5) * 256, y = az(k * 9) * 320; c.moveTo(x, y); for (let n = 0; n < 5; n++) { x += (az(k + n) - 0.5) * 30; y += (az(k * n + 3) - 0.5) * 30; c.lineTo(x, y); } c.stroke(); }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Placa con el nombre y el precio (debajo de cada obra)
+function placa(o) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#c9a227'; c.fillRect(0, 0, 256, 96);
+  c.fillStyle = '#1b1b2f'; c.fillRect(6, 6, 244, 84);
+  c.fillStyle = '#f1e3c8'; c.textAlign = 'center';
+  c.font = 'bold 19px Georgia, serif';
+  const palabras = o.nombre.split(' '); let l1 = '', l2 = '';
+  for (const p of palabras) { if ((l1 + ' ' + p).length < 24 && !l2) l1 = (l1 + ' ' + p).trim(); else l2 = (l2 + ' ' + p).trim(); }
+  c.fillText(l1, 128, 32); c.fillText(l2, 128, 56);
+  c.fillStyle = '#ffd23f'; c.font = 'bold 18px Georgia, serif';
+  c.fillText(`${o.valor.toLocaleString('es-ES')} €`, 128, 82);
   return new THREE.CanvasTexture(cv);
 }
 
 const CUADROS = {
+  caballero: (c, w, h) => {
+    c.fillStyle = '#7a8b99'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(0,0,0,0.15)'; for (let y = 0; y < h; y += 16) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+    c.fillStyle = '#f1f1f1'; c.beginPath(); c.ellipse(w / 2, h * 0.82, 30, 14, 0, 0, 7); c.fill(); c.fillRect(w / 2 - 22, h * 0.82, 44, 22); // váter
+    c.fillStyle = '#e9ecef'; c.fillRect(w / 2 + 18, h * 0.55, 18, 34);
+    c.fillStyle = '#9aa3ad'; c.beginPath(); c.roundRect(w / 2 - 22, h * 0.42, 44, 52, 10); c.fill(); // armadura
+    c.beginPath(); c.arc(w / 2, h * 0.33, 18, 0, 7); c.fill(); // yelmo
+    c.fillStyle = '#222'; c.fillRect(w / 2 - 12, h * 0.32, 24, 4); c.fillRect(w / 2 - 1, h * 0.3, 2, 14);
+    c.fillStyle = '#d62828'; c.beginPath(); c.moveTo(w / 2, h * 0.21); c.quadraticCurveTo(w / 2 + 22, h * 0.15, w / 2 + 14, h * 0.28); c.fill(); // pluma
+    c.fillStyle = '#111'; c.fillRect(w / 2 - 6, h * 0.5, 12, 18); c.fillStyle = '#4cc9f0'; c.fillRect(w / 2 - 4, h * 0.51, 8, 14); // móvil
+  },
+  perla: (c, w, h) => {
+    c.fillStyle = '#14140f'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#e8c39e'; c.beginPath(); c.ellipse(w / 2 + 4, h * 0.48, 26, 33, 0.1, 0, 7); c.fill();
+    c.fillStyle = '#2a4d9b'; c.beginPath(); c.ellipse(w / 2 - 8, h * 0.3, 30, 20, -0.3, 0, 7); c.fill(); // turbante
+    c.fillStyle = '#e9c46a'; c.beginPath(); c.moveTo(w / 2 - 20, h * 0.3); c.lineTo(w / 2 - 36, h * 0.6); c.lineTo(w / 2 - 26, h * 0.6); c.fill();
+    c.fillStyle = '#222'; c.beginPath(); c.arc(w / 2 + 2, h * 0.45, 3, 0, 7); c.arc(w / 2 + 18, h * 0.45, 3, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.fillRect(w / 2 + 2, h * 0.57, 16, 5); c.strokeStyle = '#999'; c.lineWidth = 1; for (let k = 0; k < 4; k++) { c.strokeRect(w / 2 + 2 + k * 4, h * 0.57, 4, 5); } // brackets
+    c.fillStyle = '#f8f9fa'; c.beginPath(); c.arc(w / 2 - 18, h * 0.56, 5, 0, 7); c.fill(); // perla
+    c.fillStyle = '#7a5c3a'; c.fillRect(w / 2 - 28, h * 0.75, 60, 40);
+  },
+  napoleon: (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5c6b7a'); g.addColorStop(1, '#2f2a25'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ddd'; c.beginPath(); c.moveTo(0, h * 0.55); c.lineTo(30, h * 0.35); c.lineTo(60, h * 0.55); c.fill();
+    c.strokeStyle = '#111'; c.lineWidth = 4; c.beginPath(); c.moveTo(30, h * 0.9); c.lineTo(100, h * 0.9); c.moveTo(92, h * 0.9); c.lineTo(84, h * 0.55); c.stroke(); // patinete
+    c.fillStyle = '#111'; c.beginPath(); c.arc(32, h * 0.92, 6, 0, 7); c.arc(98, h * 0.92, 6, 0, 7); c.fill();
+    c.fillStyle = '#1d3557'; c.fillRect(52, h * 0.5, 22, 34); // abrigo
+    c.fillStyle = '#d62828'; c.beginPath(); c.moveTo(52, h * 0.52); c.quadraticCurveTo(20, h * 0.4, 10, h * 0.55); c.lineTo(52, h * 0.62); c.fill(); // capa al viento
+    c.fillStyle = '#e8c39e'; c.beginPath(); c.arc(63, h * 0.44, 9, 0, 7); c.fill();
+    c.fillStyle = '#111'; c.beginPath(); c.moveTo(48, h * 0.42); c.quadraticCurveTo(63, h * 0.3, 78, h * 0.42); c.fill(); // bicornio
+    c.strokeStyle = '#e8c39e'; c.lineWidth = 4; c.beginPath(); c.moveTo(70, h * 0.53); c.lineTo(86, h * 0.45); c.stroke(); // brazo señalando
+  },
   mona: (c, w, h) => {
     c.fillStyle = '#6b5b3e'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#4a6b4a'; c.fillRect(0, h * 0.55, w, h * 0.45);
@@ -134,13 +198,20 @@ export function modeloObra(o) {
   const marmol = L(0xf1f1f1);
   // peana o vitrina (ya hay una caja que choca; aquí solo el objeto encima)
   if (o.tipo === 'cuadro') {
-    const caballete = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 0.1), L(0x5a3a1d)); caballete.position.y = 0.47; g.add(caballete);
-    const marco = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.35, 1.1), L(0xc9a227)); marco.position.set(0, 1.55, 0); g.add(marco);
+    const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.95, 8), L(0x3a2a1a)); pie.position.y = 0.47; g.add(pie);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 0.06, 16), L(0x3a2a1a)); base.position.y = 0.03; g.add(base);
+    const oro = new THREE.MeshLambertMaterial({ color: 0xd4a017, emissive: 0x2a1c00 });
+    const marco = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.42, 1.18), oro); marco.position.set(0, 1.55, 0); g.add(marco);
+    const moldura = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 1.06), L(0x7a5a10)); moldura.position.set(0, 1.55, 0); g.add(moldura);
+    for (const [y, z] of [[0.71, 0.59], [0.71, -0.59], [-0.71, 0.59], [-0.71, -0.59]]) { const bola = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), oro); bola.position.set(0, 1.55 + y, z); g.add(bola); }
     const tex = lienzo(CUADROS[o.id] || CUADROS.gato);
     for (const s of [-1, 1]) {
-      const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.2), new THREE.MeshBasicMaterial({ map: tex }));
-      cuadro.position.set(s * 0.045, 1.55, 0); cuadro.rotation.y = s * Math.PI / 2; g.add(cuadro);
+      const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.18), new THREE.MeshBasicMaterial({ map: tex }));
+      cuadro.position.set(s * 0.063, 1.55, 0); cuadro.rotation.y = s * Math.PI / 2; g.add(cuadro);
     }
+    // foco que lo ilumina
+    const foco = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.4, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+    foco.position.set(0, 2.9, 0); g.add(foco);
   } else if (o.tipo === 'estatua') {
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.6), marmol); base.position.y = 0.45; g.add(base);
     const cuerpo = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 8), o.id === 'momia' ? L(0xe8dcc0) : marmol); cuerpo.position.y = 1.35; g.add(cuerpo);
@@ -161,6 +232,27 @@ export function modeloObra(o) {
     else joya = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshLambertMaterial({ color: 0xe0fbfc, transparent: true, opacity: 0.85 }));
     joya.position.y = 1.25; g.add(joya);
     g.userData.joya = joya;
+  }
+  // placa con el nombre y el precio
+  if (o.nombre) {
+    const tex = placa(o);
+    for (const s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.23), new THREE.MeshBasicMaterial({ map: tex }));
+      p.position.set(s * 0.32, 0.62, 0); p.rotation.y = s * Math.PI / 2; p.rotation.x = 0; g.add(p);
+    }
+  }
+  // cordón de terciopelo alrededor (postes dorados)
+  const poste = new THREE.CylinderGeometry(0.035, 0.05, 0.9, 8), dorado = new THREE.MeshLambertMaterial({ color: 0xd4a017 });
+  const puntos = [[0.85, 0.85], [0.85, -0.85], [-0.85, -0.85], [-0.85, 0.85]];
+  for (const [x, z] of puntos) { const ps = new THREE.Mesh(poste, dorado); ps.position.set(x, 0.45, z); g.add(ps); }
+  const terciopelo = new THREE.MeshLambertMaterial({ color: 0x9b2226 });
+  for (let k = 0; k < 4; k++) {
+    const [x1, z1] = puntos[k], [x2, z2] = puntos[(k + 1) % 4];
+    if (k === 1) continue;   // un lado abierto (por ahí se roba)
+    const cuerda = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.7, 6), terciopelo);
+    cuerda.position.set((x1 + x2) / 2, 0.75, (z1 + z2) / 2);
+    cuerda.rotation.set(x1 === x2 ? Math.PI / 2 : 0, 0, x1 === x2 ? 0 : Math.PI / 2);
+    g.add(cuerda);
   }
   return g;
 }

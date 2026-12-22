@@ -206,7 +206,7 @@ class Juego {
       j.cuerpo.plugin.jid = j.id;
       Composite.add(this.motor.world, j.cuerpo);
       Object.assign(j, {
-        ang: q.ang, idx: i, vuelta: -1, maxIdx: 0, acabado: null, puesto: 0, monedas: 0,
+        ang: q.ang, idx: i, vuelta: -1, cp: 0, efectivo: i - n, acabado: null, puesto: 0, monedas: 0,
         turbo: 0, escudo: 0, iman: 0, invertido: 0, trompo: 0, lento: 0, fantasma: 0, tinta: 0, caido: 0, antes: {},
         ultimoSeguro: i,
       });
@@ -219,7 +219,7 @@ class Juego {
     this.eventos.push({ t: 'carrera', pista: this.pista, monedas: this.monedas.map((m) => [r1(m.x), r1(m.y)]) });
   }
 
-  progreso(j) { return j.acabado !== null ? 1e9 - j.acabado : j.vuelta * this.L.length + j.idx; }
+  progreso(j) { return j.acabado !== null ? 1e9 - j.acabado : Math.max(0, j.vuelta) * this.L.length + (j.efectivo ?? j.idx - this.L.length); }
 
   alChocar(ev) {
     for (const par of ev.pairs) {
@@ -303,19 +303,31 @@ class Juego {
     // ¿dónde estoy en la pista?
     const { i, d } = masCercana(this.L, x, y, j.idx);
     const n = this.L.length;
-    // vueltas: al pasar del final al principio
-    if (j.idx > n * 0.8 && i < n * 0.2) {
-      if (j.vuelta < 0 || j.maxIdx > n * 0.5) {
-        j.vuelta++; j.maxIdx = 0;
+    // Vueltas con PUNTOS DE CONTROL (para que no se pueda hacer trampa):
+    // la pista se divide en 4 cuartos y hay que pasar por los tres
+    // puntos de control (25 %, 50 %, 75 %) en orden antes de cruzar
+    // la meta. Ir y volver sobre la meta, o atajar, no cuenta.
+    if (j.cp >= 1 && j.cp <= 3) {
+      const ini = Math.floor(n * 0.25 * j.cp);
+      if (i >= ini && i <= ini + Math.floor(n * 0.12)) j.cp++;
+    }
+    if (j.idx > n * 0.8 && i < n * 0.2) {   // cruza la meta hacia delante
+      if (j.vuelta < 0) { j.vuelta = 0; j.cp = 1; }
+      else if (j.cp >= 4) {
+        j.vuelta++; j.cp = 1;
         if (j.vuelta >= VUELTAS && j.acabado === null) this.llegar(j);
-        else if (j.vuelta > 0) this.eventos.push({ t: 'vuelta', id: j.id, v: j.vuelta + 1 });
+        else this.eventos.push({ t: 'vuelta', id: j.id, v: j.vuelta + 1 });
       }
-    } else if (j.idx < n * 0.2 && i > n * 0.8 && j.vuelta >= 0 && j.maxIdx < n * 0.5) {
-      j.vuelta--;   // ha ido marcha atrás por la meta
-      j.maxIdx = n;
     }
     j.idx = i;
-    if (j.vuelta >= 0 || i < n * 0.5) j.maxIdx = Math.max(j.maxIdx, i);
+    // posición "real" en la vuelta (si estás donde no toca, cuenta como si no hubieras avanzado)
+    if (j.vuelta < 0) j.efectivo = i > n * 0.5 ? i - n : 0;
+    else {
+      const lo = Math.floor(n * 0.25 * (j.cp - 1)) - Math.floor(n * 0.1), hi = Math.floor(n * 0.25 * j.cp) + Math.floor(n * 0.1);
+      let ef = i;
+      if (j.cp === 1 && i > n * 0.75) ef = i - n;   // marcha atrás por detrás de la meta
+      j.efectivo = Math.max(lo, Math.min(hi, ef));
+    }
     const enPista = d < ANCHO_PISTA / 2 + 10;
     if (enPista) j.ultimoSeguro = i;
 

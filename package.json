@@ -1,6 +1,6 @@
 {
   "name": "juego-fiesta",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Party game multijugador para jugar desde el móvil",
   "main": "server/index.js",
   "scripts": {

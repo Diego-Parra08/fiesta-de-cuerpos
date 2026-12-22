@@ -35,8 +35,6 @@ const { FIS, pasoJugador } = fisica;
 const { SUMO, pasoCarga, sobrePlataforma, losetas } = sumo;
 
 const R = FIS.RADIO_JUGADOR;
-const W = 1240, H = 900;
-const CX = W / 2, CY = H / 2 + 30;
 const REGLAS = { saltar: 'b', empujar: null };   // el empujón con carga lo lleva compartido/sumo.mjs
 
 const PLATAFORMAS = ['redonda', 'cuadrada', 'agujeros', 'donut', 'trozos'];
@@ -82,7 +80,13 @@ const entre = (a, b) => a + Math.random() * (b - a);
 class Juego {
   constructor(ajustes, jugadores) {
     this.ajustes = ajustes;
-    this.mapa = { nombre: 'Sumo', ancho: W, alto: H, paredes: [], zonas: [] };
+    // La plataforma (y el agua de alrededor) crece con el número de jugadores
+    const n = Math.max(1, jugadores.length);
+    this.RP = Math.max(300, Math.min(470, 250 + 24 * n));
+    this.W = Math.round(2 * this.RP + 480);
+    this.H = Math.round(2 * this.RP + 140);
+    this.CX = this.W / 2; this.CY = this.H / 2 + 30;
+    this.mapa = { nombre: 'Sumo', ancho: this.W, alto: this.H, paredes: [], zonas: [] };
     this.motor = Engine.create();
     this.motor.gravity.x = 0; this.motor.gravity.y = 0;
     this.mundo = new MundoMapa(this.motor, this.mapa);   // sin paredes: ¡el borde es el agua!
@@ -105,7 +109,7 @@ class Juego {
   // ============================================================
   anadirJugador(d) {
     if (this.jugadores.has(d.id)) return;
-    const cuerpo = Bodies.circle(CX, CY, R, {
+    const cuerpo = Bodies.circle(this.CX, this.CY, R, {
       label: 'jugador', restitution: 0.6, friction: 0, frictionAir: 0, density: 0.002,
       collisionFilter: { category: CAT.JUGADOR, mask: CAT.TODO },
     });
@@ -114,11 +118,11 @@ class Juego {
     this.jugadores.set(d.id, {
       id: d.id, nombre: d.nombre, cuerpo, enMundo: false,
       entrada: { x: 0, y: 0, a: false, b: false, c: false },
-      x: CX, y: CY, vx: 0, vy: 0, z: 0, vz: 0,
+      x: this.CX, y: this.CY, vx: 0, vy: 0, z: 0, vz: 0,
       empujon: 0, recarga: 0, mareo: 0, cdTrampolin: 0, antA: false, antB: false, dir: { x: 1, y: 0 },
       carga: 0, antCarga: false, recargaEmb: 0, fuerza: 0, mult: 1,
       antC: false, objeto: null, guante: 0, iman: 0, muelle: false, inmuneResbalon: 0,
-      fuera: true, cayendo: 0, nube: { x: CX, y: 120, recarga: 0 },
+      fuera: true, cayendo: 0, nube: { x: this.CX, y: 120, recarga: 0 },
       ultimoGolpe: null, cara: 'feliz',
       stats: { rondas: 0, tirados: 0, caidas: 0, solo: 0, resbalones: 0, platanosNube: 0, objetos: 0, embestidas: 0 },
     });
@@ -148,9 +152,9 @@ class Juego {
     const rad = Math.min(this.pl.r * 0.62, 90 + n * 22);
     lista.forEach((j, i) => {
       const a = (i / n) * Math.PI * 2 + 0.4;
-      let x = CX + Math.cos(a) * rad, y = CY + Math.sin(a) * rad * 0.9;
+      let x = this.CX + Math.cos(a) * rad, y = this.CY + Math.sin(a) * rad * 0.9;
       // en el donut, en el anillo
-      if (this.pl.tipo === 'donut') { x = CX + Math.cos(a) * this.pl.r * 0.67; y = CY + Math.sin(a) * this.pl.r * 0.67; }
+      if (this.pl.tipo === 'donut') { x = this.CX + Math.cos(a) * this.pl.r * 0.67; y = this.CY + Math.sin(a) * this.pl.r * 0.67; }
       Body.setPosition(j.cuerpo, { x, y });
       Body.setVelocity(j.cuerpo, { x: 0, y: 0 });
       Object.assign(j, {
@@ -168,9 +172,9 @@ class Juego {
   nuevaRonda() {
     this.ronda++;
     const tipo = FORZAR_PLAT || this.ordenPlataformas[(this.ronda - 1) % this.ordenPlataformas.length];
-    this.pl = { tipo, x: CX, y: CY, r: SUMO.R_PLATAFORMA, r0: SUMO.R_PLATAFORMA, ang: 0, ag: [], rotas: new Set(), tiemblan: new Map() };
-    if (tipo === 'cuadrada') this.pl.r = SUMO.R_PLATAFORMA * 1.02;
-    if (tipo === 'trozos') this.pl.r = this.pl.r0 = SUMO.R_PLATAFORMA * 1.05;
+    this.pl = { tipo, x: this.CX, y: this.CY, r: this.RP, r0: this.RP, ang: 0, ag: [], rotas: new Set(), tiemblan: new Map() };
+    if (tipo === 'cuadrada') this.pl.r = this.RP * 1.02;
+    if (tipo === 'trozos') this.pl.r = this.pl.r0 = this.RP * 1.05;
     this.actualizarPlataforma(0);
     this.fase = 'cuenta';
     this.tFase = 0;
@@ -190,13 +194,13 @@ class Juego {
     const pl = this.pl, t = this.tRonda || 0;
     // A partir de los 35 s se encoge hasta el 40 % en 35 s más
     const k = 1 - Math.min(1, Math.max(0, (t - 35) / 35)) * 0.6;
-    pl.r = (pl.tipo === 'trozos' ? pl.r0 : SUMO.R_PLATAFORMA * (pl.tipo === 'cuadrada' ? 1.02 : 1)) * k;
+    pl.r = (pl.tipo === 'trozos' ? pl.r0 : this.RP * (pl.tipo === 'cuadrada' ? 1.02 : 1)) * k;
     if (pl.tipo === 'cuadrada') pl.ang += dt * 0.25;
     if (pl.tipo === 'agujeros') {
       pl.ag = [0, 1, 2].map((i) => {
         const a = t * 0.3 + (i * Math.PI * 2) / 3;
         const d = pl.r * 0.52;
-        return [CX + Math.cos(a) * d, CY + Math.sin(a) * d, 62 + 8 * Math.sin(t * 0.8 + i)];
+        return [this.CX + Math.cos(a) * d, this.CY + Math.sin(a) * d, 62 + 8 * Math.sin(t * 0.8 + i)];
       });
     }
     if (pl.tipo === 'trozos' && this.fase === 'juego') {
@@ -208,8 +212,8 @@ class Juego {
         const vivas = lista.map((q, i) => i).filter((i) => !pl.rotas.has(i) && !pl.tiemblan.has(i));
         if (vivas.length > 3) {
           // preferimos las más alejadas del centro (pero con algo de azar)
-          vivas.sort((a, b) => (Math.hypot(lista[b].x - CX, lista[b].y - CY) + Math.random() * 160)
-            - (Math.hypot(lista[a].x - CX, lista[a].y - CY) + Math.random() * 160));
+          vivas.sort((a, b) => (Math.hypot(lista[b].x - this.CX, lista[b].y - this.CY) + Math.random() * 160)
+            - (Math.hypot(lista[a].x - this.CX, lista[a].y - this.CY) + Math.random() * 160));
           pl.tiemblan.set(vivas[0], 1.6);
         }
       }
@@ -322,7 +326,7 @@ class Juego {
   ponerCaja() {
     for (let intento = 0; intento < 20; intento++) {
       const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * this.pl.r * 0.8;
-      const x = CX + Math.cos(a) * d, y = CY + Math.sin(a) * d;
+      const x = this.CX + Math.cos(a) * d, y = this.CY + Math.sin(a) * d;
       if (sobrePlataforma(this.pl, x, y, -40)) {
         this.cajas.push({ x, y, tipo: azar(Object.keys(OBJETOS)) });
         return;
@@ -338,11 +342,11 @@ class Juego {
     const dur = { viento: 7, hielo: 8, balancin: 10, pelotas: 7, bolera: 6 }[tipo];
     const a = Math.random() * Math.PI * 2;
     this.ev = { tipo, t: 0, dur, dx: Math.cos(a), dy: Math.sin(a), sig: 0 };
-    if (tipo === 'hielo') this.mapa.zonas = [{ tipo: 'hielo', x: W / 2, y: H / 2, w: W * 3, h: H * 3 }];
+    if (tipo === 'hielo') this.mapa.zonas = [{ tipo: 'hielo', x: this.W / 2, y: this.H / 2, w: this.W * 3, h: this.H * 3 }];
     if (tipo === 'bolera') {
       // una bola gigante cruza la plataforma de lado a lado (apuntando cerca del centro)
-      const desde = { x: CX - Math.cos(a) * 760, y: CY - Math.sin(a) * 560 };
-      const hacia = { x: CX + entre(-120, 120), y: CY + entre(-90, 90) };
+      const desde = { x: this.CX - Math.cos(a) * 760, y: this.CY - Math.sin(a) * 560 };
+      const hacia = { x: this.CX + entre(-120, 120), y: this.CY + entre(-90, 90) };
       const d = Math.hypot(hacia.x - desde.x, hacia.y - desde.y);
       this.crearBola('gigante', desde.x, desde.y, ((hacia.x - desde.x) / d) * 11, ((hacia.y - desde.y) / d) * 11);
     }
@@ -369,7 +373,7 @@ class Juego {
       // se inclina hacia donde hay más gente (el centro de masas de los vivos)
       const v = this.vivos();
       let mx = 0, my = 0;
-      for (const j of v) { mx += j.cuerpo.position.x - CX; my += j.cuerpo.position.y - CY; }
+      for (const j of v) { mx += j.cuerpo.position.x - this.CX; my += j.cuerpo.position.y - this.CY; }
       if (v.length) { mx /= v.length * this.pl.r; my /= v.length * this.pl.r; }
       const objetivo = { x: Math.max(-1, Math.min(1, mx * 2.2)), y: Math.max(-1, Math.min(1, my * 2.2)) };
       this.inclinacion.x += (objetivo.x - this.inclinacion.x) * 0.03;
@@ -380,7 +384,7 @@ class Juego {
       if (ev.sig <= 0 && ev.t < ev.dur - 1.5) {
         ev.sig = 0.32;
         const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * this.pl.r;
-        this.crearBola('pelota', CX + Math.cos(a) * d, CY + Math.sin(a) * d, entre(-6, 6), entre(-6, 6));
+        this.crearBola('pelota', this.CX + Math.cos(a) * d, this.CY + Math.sin(a) * d, entre(-6, 6), entre(-6, 6));
       }
     }
     if (ev.tipo !== 'balancin') { this.inclinacion.x *= 0.95; this.inclinacion.y *= 0.95; }
@@ -418,8 +422,8 @@ class Juego {
       // ---------- los eliminados son NUBES ----------
       if (j.fuera) {
         const n = j.nube, e = j.entrada;
-        n.x = Math.max(40, Math.min(W - 40, n.x + e.x * 9));
-        n.y = Math.max(60, Math.min(H - 40, n.y + e.y * 9));
+        n.x = Math.max(40, Math.min(this.W - 40, n.x + e.x * 9));
+        n.y = Math.max(60, Math.min(this.H - 40, n.y + e.y * 9));
         n.recarga = Math.max(0, n.recarga - dt);
         if (e.c && !j.antC && n.recarga === 0 && this.ajustes.nubes && this.fase === 'juego') {
           n.recarga = 6;
@@ -513,7 +517,7 @@ class Juego {
     for (const b of this.bolas) b.vida -= dt;
     this.bolas = this.bolas.filter((b) => {
       const { x, y } = b.cuerpo.position;
-      const lejos = Math.abs(x - CX) > 1100 || Math.abs(y - CY) > 900;
+      const lejos = Math.abs(x - this.CX) > 1100 || Math.abs(y - this.CY) > 900;
       const sinSuelo = b.tipo === 'pelota' && !sobrePlataforma(this.pl, x, y, b.r);
       if (b.vida <= 0 || lejos || sinSuelo) { Composite.remove(this.motor.world, b.cuerpo); return false; }
       return true;
@@ -542,7 +546,7 @@ class Juego {
     j.fuera = true;
     j.cayendo = 0;
     this.meterEnMundo(j, false);
-    j.nube = { x: Math.max(60, Math.min(W - 60, j.x)), y: 110, recarga: 2 };
+    j.nube = { x: Math.max(60, Math.min(this.W - 60, j.x)), y: 110, recarga: 2 };
   }
 
   revisarRonda() {
@@ -580,7 +584,7 @@ class Juego {
       reglas: REGLAS,
       objetos: OBJETOS,
       objetivo: this.ajustes.rondas,
-      centro: { x: CX, y: CY },
+      centro: { x: this.CX, y: this.CY },
     };
   }
 

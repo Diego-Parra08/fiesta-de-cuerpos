@@ -99,10 +99,10 @@ const MUNICION = espejo([{ x: 560, y: 300 }, { x: 560, y: 1500 }, { x: 1250, y: 
 const POTENCIADORES = espejo([{ x: 900, y: 500 }, { x: 900, y: 1300 }, { x: 1350, y: 900 }]).concat([{ x: W / 2, y: 1150 }, { x: W / 2, y: 420 }]);
 
 const MAPAS = {
-  bosque: { nombre: 'Bosque', crear: bosque, tema: { cielo: '#9ad1f5', suelo: '#5a9e4b', suelo2: 'rgba(0,0,0,0.06)', copa: 0x2d6a4f, nieblaCerca: 22, nieblaLejos: 75 } },
-  laberinto: { nombre: 'Laberinto', crear: laberinto, tema: { cielo: '#c9b6ff', suelo: '#c4b49c', suelo2: 'rgba(0,0,0,0.07)', pared: 0x7f8fb3, nieblaCerca: 30, nieblaLejos: 95 } },
-  castillo: { nombre: 'Castillo', crear: castillo, tema: { cielo: '#ffcf99', suelo: '#8db36a', suelo2: 'rgba(0,0,0,0.06)', nieblaCerca: 40, nieblaLejos: 120 } },
-  ruinas: { nombre: 'Ciudad en ruinas', crear: ruinas, tema: { cielo: '#b8c0c8', suelo: '#7d7a76', suelo2: 'rgba(0,0,0,0.08)', nieblaCerca: 25, nieblaLejos: 85 } },
+  bosque: { nombre: 'Bosque', crear: bosque, tema: { cielo: '#bfe3f7', cieloArriba: '#3f86c9', montes: 0x557a5a, suelo: '#5a9e4b', suelo2: 'rgba(0,0,0,0.06)', copa: 0x2d6a4f, nieblaCerca: 22, nieblaLejos: 75 } },
+  laberinto: { nombre: 'Laberinto', crear: laberinto, tema: { cielo: '#e2d4ff', cieloArriba: '#6a4fc9', montes: 0x7a6a9a, suelo: '#c4b49c', suelo2: 'rgba(0,0,0,0.07)', pared: 0x7f8fb3, nieblaCerca: 30, nieblaLejos: 95 } },
+  castillo: { nombre: 'Castillo', crear: castillo, tema: { cielo: '#ffd9a8', cieloArriba: '#e07a5f', montes: 0x7d6b5d, suelo: '#8db36a', suelo2: 'rgba(0,0,0,0.06)', nieblaCerca: 40, nieblaLejos: 120 } },
+  ruinas: { nombre: 'Ciudad en ruinas', crear: ruinas, tema: { cielo: '#c8ccd2', cieloArriba: '#6c7686', montes: 0x5c5f66, suelo: '#7d7a76', suelo2: 'rgba(0,0,0,0.08)', nieblaCerca: 25, nieblaLejos: 85 } },
 };
 
 // Quita los puntos que hayan caído dentro de una pared

@@ -415,3 +415,10 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Captura la bandera (3D, primera persona):** Three.js. 7 armas equilibradas (probadas con duelos simulados), cuchillo, 11 potenciadores, 4 mapas simétricos, radar/minimapa ampliable.
 - **Atraco al museo (3D, primera persona):** ladrones contra policías con papeles que rotan, obras-parodia con distinto valor, ganzúa, humo, disfraz, taser, alarma y cámaras.
 - Código común de los modos 3D: `public/js/motor3d.js` (escena, personajes, armas, mirar con el dedo) y `public/js/compartido/fps.mjs` (rayos y movimiento relativo a la mirada). Three.js está en `public/js/lib` (licencia MIT).
+
+## Versión 2.1
+
+- **Captura la bandera:** se puede saltar; solo llevas el arma elegida + cuchillo (botón ⇄, y el cuchillo se ve en la mano); mira telescópica con zoom en el sniper y láser rojo visible para los rivales cuando apunta; mirilla más visible con anillo de carga; botón ✕ ESCONDER con el mapa ampliado; cambiar de arma en tu base; campo de batalla con más detalle (texturas, almenas, tejados, estandartes, arbustos, escombros, farolas, cielo, montañas y nubes).
+- **Sumo:** la plataforma es más grande cuantos más jugadores haya.
+- **Carrera:** puntos de control (25 %, 50 %, 75 %) para que no se pueda hacer trampa yendo y viniendo por la meta o atajando.
+- **Atraco:** cuadros con textura de óleo, marcos dorados, placas con nombre y precio, cordones de terciopelo y focos; tres cuadros nuevos.

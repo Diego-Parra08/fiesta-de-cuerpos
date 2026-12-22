@@ -43,6 +43,7 @@ const ARMAS = {
   ballesta: { nombre: 'Ballesta', dano: 75, cadencia: 0.9, cargador: 1, reserva: 15, recarga: 1.1, disp: 0.004, alcance: 2400, vel: 1.0, atraviesa: true, desc: 'Flechas que atraviesan a dos enemigos en fila.' },
 };
 const CUCHILLO = { dano: 70, espalda: 100, alcance: 85, cono: 0.75, recarga: 0.6 };
+const REGLAS = { saltar: 'b', empujar: null };   // B = saltar
 
 const POTENCIADORES = {
   marcar:    { nombre: 'Marcar', dur: 12, desc: 'Al que golpees lo ve todo tu equipo' },
@@ -62,7 +63,7 @@ const info = {
   id: 'bandera',
   nombre: 'Captura la bandera',
   minJugadores: 1,
-  botones: [{ id: 'a', texto: 'DISPARAR' }, { id: 'b', texto: 'CUCHILLO' }, { id: 'c', texto: 'CAMBIAR' }],
+  botones: [{ id: 'a', texto: 'DISPARAR' }, { id: 'b', texto: 'SALTAR' }, { id: 'c', texto: 'CUCHILLO' }],
   ajustes: [
     { clave: 'mapa', nombre: 'Mapa', tipo: 'opciones', defecto: 'azar',
       opciones: [{ v: 'azar', t: 'Al azar' }, ...Object.entries(MAPAS).map(([id, m]) => ({ v: id, t: m.nombre }))] },
@@ -148,14 +149,15 @@ class Juego {
     }
   }
 
+  // Llevas SOLO el arma que has elegido y el cuchillo (botón CAMBIAR)
   prepararArmas(j) {
-    const segunda = j.principal === 'pistolas' ? 'subfusil' : 'pistolas';
-    j.armas = [j.principal, segunda];
+    j.armas = [j.principal, 'cuchillo'];
     j.actual = 0;
-    j.mun = {};
-    for (const a of j.armas) j.mun[a] = { c: ARMAS[a].cargador, r: ARMAS[a].reserva };
+    j.mun = { [j.principal]: { c: ARMAS[j.principal].cargador, r: ARMAS[j.principal].reserva } };
     j.recargando = 0;
   }
+
+  conCuchillo(j) { return j.armas[j.actual] === 'cuchillo'; }
 
   reaparecer(j) {
     const b = BASE[j.equipo];
@@ -201,7 +203,7 @@ class Juego {
   //  Disparar
   // ============================================================
   disparar(j) {
-    const nombreArma = j.armas[j.actual], A = ARMAS[nombreArma], m = j.mun[nombreArma];
+    const nombreArma = j.principal, A = ARMAS[nombreArma], m = j.mun[nombreArma];
     if (m.c <= 0) { if (j.recargando === 0 && m.r > 0) j.recargando = A.recarga; return; }
     if (!(j.pot.infinita > 0)) m.c--;
     j.cdDisparo = 1 / (A.cadencia * (j.pot.rafaga > 0 ? 2 : 1));
@@ -341,7 +343,7 @@ class Juego {
       const j = [...this.jugadores.values()].find((q) => q.muerto === 0 && Math.hypot(q.x - p.x, q.y - p.y) < R + 30);
       if (!j) continue;
       p.activo = false; p.t = 15;
-      for (const a of j.armas) j.mun[a].r = ARMAS[a].reserva;
+      j.mun[j.principal].r = ARMAS[j.principal].reserva;
       this.eventos.push({ t: 'municion', id: j.id, x: r1(p.x), y: r1(p.y) });
     }
     // minas
@@ -386,9 +388,9 @@ class Juego {
       j.cdCuchillo = Math.max(0, j.cdCuchillo - dt);
       const e = j.entrada || quieto;
       j.giro = e.r || 0; j.incl = e.p || 0;
-      // recarga
-      const nombreArma = j.armas[j.actual], A = ARMAS[nombreArma];
-      if (j.recargando > 0) {
+      // recarga (del arma de fuego, aunque lleves el cuchillo en la mano)
+      const nombreArma = j.principal, A = ARMAS[nombreArma];
+      if (j.recargando > 0 && j.mun[nombreArma]) {
         j.recargando -= dt;
         if (j.recargando <= 0) {
           j.recargando = 0;
@@ -397,26 +399,28 @@ class Juego {
         }
       }
       // cambiar de arma
-      if (e.c && !j.antC) { j.actual = 1 - j.actual; j.recargando = 0; j.giroMinigun = 0; this.eventos.push({ t: 'cambia', id: j.id }); }
+      if (e.c && !j.antC) { j.actual = 1 - j.actual; j.giroMinigun = 0; this.eventos.push({ t: 'cambia', id: j.id, ar: j.armas[j.actual] }); }
       j.antC = !!e.c;
-      // disparar (manteniendo pulsado; la minigun tiene que "arrancar")
-      if (e.a) {
+      // botón A: disparar (manteniendo pulsado; la minigun y el sniper tienen que "arrancar")
+      // o, con el cuchillo en la mano, cuchillada
+      if (this.conCuchillo(j)) {
+        if (e.a && !j.antBc && j.cdCuchillo === 0) { if (j.proteccion > 0) j.proteccion = 0; this.cuchillada(j); }
+        j.antBc = !!e.a;
+        j.giroMinigun = 0;
+      } else if (e.a) {
         if (j.proteccion > 0) j.proteccion = 0;   // si disparas pierdes la protección de reaparecer
-        j.giroMinigun = Math.min(1, j.giroMinigun + dt / (ARMAS[j.armas[j.actual]].arranque || 0.001));
+        j.giroMinigun = Math.min(1, j.giroMinigun + dt / (ARMAS[j.principal].arranque || 0.001));
         if (j.cdDisparo === 0 && j.recargando === 0 && j.giroMinigun >= 1) this.disparar(j);
       } else j.giroMinigun = Math.max(0, j.giroMinigun - dt * 2);
-      // cuchillo
-      if (e.b && !j.antBc && j.cdCuchillo === 0) this.cuchillada(j);
-      j.antBc = !!e.b;
       // minas
       if (j.pot.minas > 0) {
         j.cdMina -= dt;
         if (j.cdMina <= 0) { j.cdMina = 2.5; this.minas.push({ id: ++this.idMina, x: j.x, y: j.y, eq: j.equipo, de: j.id, armada: 1 }); }
       }
       // movimiento: el joystick es relativo a donde miras
-      const ent = girarEntrada({ x: e.x, y: e.y, a: false, b: false, c: false }, j.giro);
+      const ent = girarEntrada({ x: e.x, y: e.y, b: !!e.b }, j.giro);   // B = saltar
       j.mult = this.multVel(j);
-      pasoJugador(j, ent, this.mapa, dt, { saltar: null, empujar: null });
+      pasoJugador(j, ent, this.mapa, dt, REGLAS);
       moverYChocar(j, this.mapa, 0);
     }
     // que los jugadores no se atraviesen
@@ -438,7 +442,7 @@ class Juego {
   }
 
   multVel(j) {
-    let k = ARMAS[j.armas[j.actual]].vel;
+    let k = this.conCuchillo(j) ? 1.12 : ARMAS[j.principal].vel;   // con el cuchillo corres más
     if (j.pot.veloz > 0) k *= 2;
     if (j.lento > 0) k *= 0.55;
     return k;
@@ -454,7 +458,7 @@ class Juego {
       mapa: { id: m.id, nombre: m.nombre, ancho: m.ancho, alto: m.alto, cajas: m.cajas, tema: m.tema, bases: m.bases },
       municion: m.municion, puntosPot: m.potenciadores,
       botones: info.botones,
-      reglas: { saltar: null, empujar: null },
+      reglas: REGLAS,
       armas: ARMAS, potenciadores: POTENCIADORES,
       capturas: this.ajustes.capturas, tReaparecer: T_REAPARECER,
     };
@@ -464,15 +468,15 @@ class Juego {
     const jug = [];
     for (const j of this.jugadores.values()) {
       const nombreArma = j.armas[j.actual];
-      const m = j.mun[nombreArma];
+      const m = j.mun[j.principal];
       jug.push({
-        id: j.id, x: r1(j.x), y: r1(j.y), z: 0, vx: r1(j.vx), vy: r1(j.vy), vz: 0, c: 'feliz',
+        id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z), vx: r1(j.vx), vy: r1(j.vy), vz: 0, c: 'feliz',
         m: j.muerto > 0 ? 1 : 0, r: r2(j.giro), p: r2(j.incl), eq: j.equipo,
         v: Math.max(0, Math.round(j.vida)), es: Math.round(j.escudo), ar: nombreArma, pr: j.principal,
-        mu: [m.c, m.r], rc: j.recargando > 0 ? r2(j.recargando / ARMAS[nombreArma].recarga) : 0,
+        mu: [m.c, m.r], rc: j.recargando > 0 ? r2(j.recargando / ARMAS[j.principal].recarga) : 0,
         pw: Object.keys(j.pot), mk: j.marcado > 0 ? 1 : 0, mt: j.muerto > 0 ? r1(j.muerto) : 0,
         pt: j.proteccion > 0 ? 1 : 0, mul: r2(j.mult), cc: j.cdCuchillo > 0 ? r2(j.cdCuchillo / CUCHILLO.recarga) : 0,
-        gm: ARMAS[nombreArma].arranque && j.entrada.a && j.giroMinigun < 1 ? r2(j.giroMinigun) : 0,
+        gm: nombreArma !== 'cuchillo' && ARMAS[nombreArma].arranque && j.entrada.a && j.giroMinigun < 1 ? r2(j.giroMinigun) : 0,
         k: j.stats.bajas, d: j.stats.muertes,
       });
     }

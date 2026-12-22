@@ -39,6 +39,9 @@ const OBRAS = [
   { id: 'noche', nombre: 'La noche estrellada con ovni', tipo: 'cuadro', valor: 800 },
   { id: 'gato', nombre: 'Retrato del gato del director', tipo: 'cuadro', valor: 400 },
   { id: 'girasoles', nombre: 'Los girasoles con gafas', tipo: 'cuadro', valor: 600 },
+  { id: 'caballero', nombre: 'Caballero en el váter mirando el móvil', tipo: 'cuadro', valor: 650 },
+  { id: 'perla', nombre: 'La joven de la perla con brackets', tipo: 'cuadro', valor: 750 },
+  { id: 'napoleon', nombre: 'Napoleón cruzando los Alpes en patinete', tipo: 'cuadro', valor: 850 },
   { id: 'pensador', nombre: 'El Pensador mirando el móvil', tipo: 'estatua', valor: 2200 },
   { id: 'dab', nombre: 'Estatua griega haciendo un dab', tipo: 'estatua', valor: 2000 },
   { id: 'momia', nombre: 'Momia en chándal', tipo: 'estatua', valor: 1800 },
@@ -106,7 +109,7 @@ function construirMuseo() {
   const huecos = [];
   for (const s of galerias) {
     const lejos = s.c;   // 0 cerca de la entrada, 2 al fondo
-    for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [0, 0.22]]) huecos.push({ x: s.x + dx * s.w, y: s.y + dy * s.h, lejos });
+    for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [-0.22, 0.22], [0.22, 0.22]]) huecos.push({ x: s.x + dx * s.w, y: s.y + dy * s.h, lejos });
   }
   huecos.sort((a, b) => a.lejos - b.lejos || Math.random() - 0.5);
   orden.forEach((o, i) => {
