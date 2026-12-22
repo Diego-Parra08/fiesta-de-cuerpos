@@ -17,7 +17,8 @@
 //    B = ALARMA: durante 4 s todos los ladrones salen en el mapa.
 //    C = CÁMARAS: ver en la tablet lo que ven las cámaras.
 //    Los policías tienen llave: atraviesan las puertas cerradas.
-//  Obras: cuadros (poco valor), estatuas (mucho, pero te frenan) y
+//  Obras: fotos del grupo enmarcadas (poco valor), estatuas hechas con
+//  fotos (mucho, pero te frenan) y
 //  joyas (muchísimo, pero hacen saltar la alarma al cogerlas).
 // ============================================================
 
@@ -26,32 +27,21 @@ const { FIS, pasoJugador, moverYChocar } = fisica;
 const { girarEntrada, rayoCirculo, primeraPared, hayVision, envolver } = fps;
 
 const R = FIS.RADIO_JUGADOR;
-const W = 3200, H = 1800;
+const H = 1800;
 const T_RONDA_DEF = 240;
 const FURGO = { x: 230, y: H / 2 };
-const SEGURIDAD = { x: 2700, y: 450 };
 const MAX_OBRAS = 3;
 
-// Obras (parodias de obras famosas)
-const OBRAS = [
-  { id: 'mona', nombre: 'La Mona Lisa con gafas de sol', tipo: 'cuadro', valor: 900 },
-  { id: 'grito', nombre: 'El Grito con auriculares', tipo: 'cuadro', valor: 700 },
-  { id: 'noche', nombre: 'La noche estrellada con ovni', tipo: 'cuadro', valor: 800 },
-  { id: 'gato', nombre: 'Retrato del gato del director', tipo: 'cuadro', valor: 400 },
-  { id: 'girasoles', nombre: 'Los girasoles con gafas', tipo: 'cuadro', valor: 600 },
-  { id: 'caballero', nombre: 'Caballero en el váter mirando el móvil', tipo: 'cuadro', valor: 650 },
-  { id: 'perla', nombre: 'La joven de la perla con brackets', tipo: 'cuadro', valor: 750 },
-  { id: 'napoleon', nombre: 'Napoleón cruzando los Alpes en patinete', tipo: 'cuadro', valor: 850 },
-  { id: 'pensador', nombre: 'El Pensador mirando el móvil', tipo: 'estatua', valor: 2200 },
-  { id: 'dab', nombre: 'Estatua griega haciendo un dab', tipo: 'estatua', valor: 2000 },
-  { id: 'momia', nombre: 'Momia en chándal', tipo: 'estatua', valor: 1800 },
-  { id: 'venus', nombre: 'Venus con riñonera', tipo: 'estatua', valor: 1600 },
-  { id: 'busto', nombre: 'Busto de emperador con gorra', tipo: 'estatua', valor: 1400 },
+// Obras: las fotos del grupo (public/museo/catalogo.json, lo genera
+// tools/preparar_museo.py) más unas cuantas joyas dibujadas con código.
+const CATALOGO = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../public/museo/catalogo.json'), 'utf8'));
+const JOYAS = [
   { id: 'diamante', nombre: 'El diamante «Pepito»', tipo: 'joya', valor: 5000 },
   { id: 'corona', nombre: 'Corona del rey del karaoke', tipo: 'joya', valor: 4000 },
   { id: 'huevo', nombre: 'Huevo de dinosaurio de oro', tipo: 'joya', valor: 3500 },
   { id: 'calavera', nombre: 'Calavera de cristal con piercing', tipo: 'joya', valor: 3000 },
 ];
+const mezclar = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [b[i], b[k]] = [b[k], b[i]]; } return b; };
 
 const info = {
   id: 'atraco',
@@ -71,9 +61,15 @@ const r2 = (v) => Math.round(v * 100) / 100;
 // ------------------------------------------------------------
 //  El museo: salas en cuadrícula con puertas entre ellas
 // ------------------------------------------------------------
-function construirMuseo() {
+// Columnas de salas según los jugadores (2 filas; la sala de arriba a
+// la derecha es la de seguridad): 6 jugadores → 5 galerías, 10 → 7.
+function columnasPara(n) { return n <= 4 ? 2 : n <= 6 ? 3 : n <= 10 ? 4 : 5; }
+
+function construirMuseo(nJug) {
   const cajas = [], puertas = [];
-  const X = [520, 1340, 2160, 3120], Y = [100, 900, 1700], T = 40, HUECO = 190;
+  const cols = columnasPara(nJug);
+  const X = Array.from({ length: cols + 1 }, (_, i) => 520 + 820 * i), Y = [100, 900, 1700], T = 40, HUECO = 190;
+  const W = X[cols] + 80;
   const pared = (x, y, w, h) => cajas.push({ x, y, w, h, t: 'museo' });
   // pared vertical en x de y0 a y1 con hueco centrado (o sin hueco)
   const vertical = (x, y0, y1, conHueco, puerta) => {
@@ -92,27 +88,33 @@ function construirMuseo() {
   };
   // contorno: pared izquierda con dos entradas, resto cerrado
   vertical(X[0], Y[0], Y[1], true, null); vertical(X[0], Y[1], Y[2], true, null);
-  horizontal(Y[0], X[0], X[3], false); horizontal(Y[2], X[0], X[3], false);
-  vertical(X[3], Y[0], Y[2], false);
-  // tabiques interiores
-  vertical(X[1], Y[0], Y[1], true, 'abierta'); vertical(X[1], Y[1], Y[2], true, 'cerrada');
-  vertical(X[2], Y[0], Y[1], true, 'cerrada'); vertical(X[2], Y[1], Y[2], true, 'abierta');
-  horizontal(Y[1], X[0], X[1], true, null); horizontal(Y[1], X[1], X[2], true, 'cerrada'); horizontal(Y[1], X[2], X[3], true, 'abierta');
-  // salas: centro de cada una
-  const salas = [];
-  for (let c = 0; c < 3; c++) for (let f = 0; f < 2; f++) salas.push({ c, f, x: (X[c] + X[c + 1]) / 2, y: (Y[f] + Y[f + 1]) / 2, w: X[c + 1] - X[c], h: Y[f + 1] - Y[f] });
-  // la de arriba a la derecha es la sala de seguridad (sin obras)
-  const galerias = salas.filter((s) => !(s.c === 2 && s.f === 0));
-  // obras: las más valiosas, al fondo
-  const obras = [];
-  const orden = [...OBRAS].sort((a, b) => a.valor - b.valor);
-  const huecos = [];
-  for (const s of galerias) {
-    const lejos = s.c;   // 0 cerca de la entrada, 2 al fondo
-    for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [-0.22, 0.22], [0.22, 0.22]]) huecos.push({ x: s.x + dx * s.w, y: s.y + dy * s.h, lejos });
+  horizontal(Y[0], X[0], X[cols], false); horizontal(Y[2], X[0], X[cols], false);
+  vertical(X[cols], Y[0], Y[2], false);
+  // tabiques interiores: puertas abiertas y cerradas alternadas
+  for (let i = 1; i < cols; i++) {
+    vertical(X[i], Y[0], Y[1], true, i % 2 ? 'abierta' : 'cerrada');
+    vertical(X[i], Y[1], Y[2], true, i % 2 ? 'cerrada' : 'abierta');
   }
+  for (let c = 0; c < cols; c++) horizontal(Y[1], X[c], X[c + 1], true, c === 0 ? null : c === cols - 1 ? 'abierta' : c % 2 ? 'cerrada' : 'abierta');
+  // salas
+  const salas = [];
+  for (let c = 0; c < cols; c++) for (let f = 0; f < 2; f++) salas.push({ c, f, x: (X[c] + X[c + 1]) / 2, y: (Y[f] + Y[f + 1]) / 2, w: X[c + 1] - X[c], h: Y[f + 1] - Y[f] });
+  const galerias = salas.filter((s) => !(s.c === cols - 1 && s.f === 0));
+  const seg = salas.find((s) => s.c === cols - 1 && s.f === 0);
+  // huecos: 4 por galería
+  const huecos = [];
+  for (const s of galerias) for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [-0.22, 0.22], [0.22, 0.22]]) huecos.push({ x: s.x + dx * s.w, y: s.y + dy * s.h, lejos: s.c });
   huecos.sort((a, b) => a.lejos - b.lejos || Math.random() - 0.5);
-  orden.forEach((o, i) => {
+  // qué se expone hoy: unas joyas, unas estatuas y cuadros al azar
+  const nJoyas = cols <= 3 ? 2 : 3, nEst = Math.min(galerias.length, 5);
+  const est = mezclar(CATALOGO.filter((o) => o.tipo === 'estatua')).slice(0, nEst);
+  const resto = huecos.length - nJoyas - est.length;
+  const mona = CATALOGO.find((o) => o.id === 'mona');
+  const cuadros = [mona, ...mezclar(CATALOGO.filter((o) => o.tipo === 'cuadro' && o !== mona))].filter(Boolean).slice(0, resto);
+  const elegidas = [...mezclar(JOYAS).slice(0, nJoyas), ...est, ...cuadros];
+  // las más valiosas, al fondo
+  const obras = [];
+  elegidas.sort((a, b) => a.valor - b.valor).forEach((o, i) => {
     const h = huecos[Math.min(huecos.length - 1, i)];
     obras.push({ ...o, x: Math.round(h.x), y: Math.round(h.y), bx: Math.round(h.x), by: Math.round(h.y) });
     cajas.push({ x: Math.round(h.x), y: Math.round(h.y), w: 60, h: 60, t: o.tipo === 'joya' ? 'vitrina' : 'peana', obra: o.id });
@@ -120,13 +122,13 @@ function construirMuseo() {
   // la furgoneta de los ladrones (fuera)
   cajas.push({ x: FURGO.x - 90, y: FURGO.y, w: 90, h: 200, t: 'coche', alto: 2.2 });
   // muebles en la sala de seguridad
-  cajas.push({ x: 2900, y: 250, w: 200, h: 60, t: 'caja' });
+  cajas.push({ x: X[cols] - 220, y: 250, w: 200, h: 60, t: 'caja' });
   // cámaras: una por galería, en una esquina, mirando al centro
   const camaras = galerias.map((s, i) => {
     const cx = s.x - s.w / 2 + 60, cy = s.y + (i % 2 ? s.h / 2 - 60 : -s.h / 2 + 60);
     return { x: cx, y: cy, a: Math.atan2(s.y - cy, s.x - cx), rango: 950, abre: 0.75, sala: i };
   });
-  return { ancho: W, alto: H, cajas, puertas, obras, camaras, salas: galerias.map(({ x, y, w, h }) => ({ x, y, w, h })) };
+  return { ancho: W, alto: H, cajas, puertas, obras, camaras, seguridad: { x: seg.x + 60, y: 450 }, salas: galerias.map(({ x, y, w, h }) => ({ x, y, w, h })) };
 }
 
 class Juego {
@@ -150,8 +152,8 @@ class Juego {
   // ============================================================
   nuevaRonda() {
     this.ronda++;
-    this.museo = construirMuseo();
-    this.mapa = { ancho: W, alto: H, cajas: this.museo.cajas };
+    this.museo = construirMuseo(this.datos.length);
+    this.mapa = { ancho: this.museo.ancho, alto: H, cajas: this.museo.cajas };
     this.puertas = this.museo.puertas.map((p) => ({ ...p, forzando: 0 }));
     this.obras = this.museo.obras.map((o) => ({ ...o, estado: 'sitio', por: null }));   // sitio | llevada | suelo | vendida
     this.humos = [];
@@ -185,7 +187,7 @@ class Juego {
   }
 
   colocar(j) {
-    const b = j.rol === 'policia' ? SEGURIDAD : FURGO;
+    const b = j.rol === 'policia' ? this.museo.seguridad : FURGO;
     j.x = b.x + (Math.random() - 0.5) * 120; j.y = b.y + (Math.random() - 0.5) * 300;
     if (j.rol === 'ladron') j.x = FURGO.x + 30 + Math.random() * 100;
     j.vx = j.vy = 0;
@@ -383,10 +385,10 @@ class Juego {
   datosMuseo() {
     const m = this.museo;
     return {
-      mapa: { ancho: W, alto: H, cajas: m.cajas, tema: { cielo: '#20263a', suelo: '#e9e2d0', suelo2: 'rgba(0,0,0,0.07)', nieblaCerca: 30, nieblaLejos: 95 } },
+      mapa: { ancho: m.ancho, alto: H, cajas: m.cajas, tema: { cielo: '#20263a', suelo: '#e9e2d0', suelo2: 'rgba(0,0,0,0.07)', nieblaCerca: 30, nieblaLejos: 95 } },
       puertas: m.puertas.map(({ x, y, w, h }) => ({ x, y, w, h })),
-      obras: m.obras.map(({ id, nombre, tipo, valor, bx, by }) => ({ id, nombre, tipo, valor, x: bx, y: by })),
-      camaras: m.camaras, salas: m.salas, furgo: FURGO, seguridad: SEGURIDAD,
+      obras: m.obras.map(({ id, nombre, tipo, valor, bx, by, img, ar, mat }) => ({ id, nombre, tipo, valor, x: bx, y: by, img, ar, mat })),
+      camaras: m.camaras, salas: m.salas, furgo: FURGO, seguridad: m.seguridad,
     };
   }
 

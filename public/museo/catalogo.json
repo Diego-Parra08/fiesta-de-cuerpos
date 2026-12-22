@@ -1,0 +1,303 @@
+[
+ {
+  "id": "mona",
+  "nombre": "La Gioconda Malota",
+  "tipo": "cuadro",
+  "valor": 1500,
+  "img": "mona.jpg",
+  "ar": 0.641
+ },
+ {
+  "id": "musa",
+  "nombre": "La Musa del Selfie",
+  "tipo": "cuadro",
+  "valor": 700,
+  "img": "musa.jpg",
+  "ar": 0.502
+ },
+ {
+  "id": "caidos",
+  "nombre": "Pol y los caídos",
+  "tipo": "cuadro",
+  "valor": 900,
+  "img": "caidos.jpg",
+  "ar": 1.333
+ },
+ {
+  "id": "tobogan",
+  "nombre": "Pol desciende a los infiernos",
+  "tipo": "cuadro",
+  "valor": 750,
+  "img": "tobogan.jpg",
+  "ar": 0.562
+ },
+ {
+  "id": "bosqui",
+  "nombre": "Bosquillo no está impresionado",
+  "tipo": "cuadro",
+  "valor": 700,
+  "img": "bosqui.jpg",
+  "ar": 0.564
+ },
+ {
+  "id": "edubosqui",
+  "nombre": "Eduardinho y la sombra de Bosquillo",
+  "tipo": "cuadro",
+  "valor": 650,
+  "img": "edubosqui.jpg",
+  "ar": 1.333
+ },
+ {
+  "id": "ministro",
+  "nombre": "Bosquillo, ministro de Economía",
+  "tipo": "cuadro",
+  "valor": 850,
+  "img": "ministro.jpg",
+  "ar": 0.872
+ },
+ {
+  "id": "pensador",
+  "nombre": "Millergo, el pensador",
+  "tipo": "cuadro",
+  "valor": 700,
+  "img": "pensador.jpg",
+  "ar": 0.562
+ },
+ {
+  "id": "tren",
+  "nombre": "El Durmiente del Tren",
+  "tipo": "cuadro",
+  "valor": 1100,
+  "img": "tren.jpg",
+  "ar": 0.75
+ },
+ {
+  "id": "balaustrada",
+  "nombre": "Los cinco de la balaustrada",
+  "tipo": "cuadro",
+  "valor": 1200,
+  "img": "balaustrada.jpg",
+  "ar": 1.778
+ },
+ {
+  "id": "acecho",
+  "nombre": "Millergo acecha a Pol",
+  "tipo": "cuadro",
+  "valor": 750,
+  "img": "acecho.jpg",
+  "ar": 0.75
+ },
+ {
+  "id": "macarrones",
+  "nombre": "Millergo tras los macarrones",
+  "tipo": "cuadro",
+  "valor": 650,
+  "img": "macarrones.jpg",
+  "ar": 0.75
+ },
+ {
+  "id": "pozino",
+  "nombre": "Pozino saluda a su manera",
+  "tipo": "cuadro",
+  "valor": 600,
+  "img": "pozino.jpg",
+  "ar": 0.748
+ },
+ {
+  "id": "cartas",
+  "nombre": "Eduardinho no tiene buena mano",
+  "tipo": "cuadro",
+  "valor": 750,
+  "img": "cartas.jpg",
+  "ar": 0.62
+ },
+ {
+  "id": "suelo",
+  "nombre": "Eduardinho visto desde el suelo",
+  "tipo": "cuadro",
+  "valor": 550,
+  "img": "suelo.jpg",
+  "ar": 0.75
+ },
+ {
+  "id": "acero",
+  "nombre": "Eduardinho, sonrisa de acero",
+  "tipo": "cuadro",
+  "valor": 650,
+  "img": "acero.jpg",
+  "ar": 0.661
+ },
+ {
+  "id": "online",
+  "nombre": "Eduardinho en clase online",
+  "tipo": "cuadro",
+  "valor": 600,
+  "img": "online.jpg",
+  "ar": 0.692
+ },
+ {
+  "id": "catador",
+  "nombre": "El catador del comedor",
+  "tipo": "cuadro",
+  "valor": 650,
+  "img": "catador.jpg",
+  "ar": 0.606
+ },
+ {
+  "id": "noche",
+  "nombre": "Yayo y DieGoat de madrugada",
+  "tipo": "cuadro",
+  "valor": 700,
+  "img": "noche.jpg",
+  "ar": 0.634
+ },
+ {
+  "id": "rizos",
+  "nombre": "Yayo, el de los rizos",
+  "tipo": "cuadro",
+  "valor": 700,
+  "img": "rizos.jpg",
+  "ar": 0.612
+ },
+ {
+  "id": "pizarra",
+  "nombre": "La pandilla de la pizarra",
+  "tipo": "cuadro",
+  "valor": 750,
+  "img": "pizarra.jpg",
+  "ar": 0.739
+ },
+ {
+  "id": "movido",
+  "nombre": "Retrato movido",
+  "tipo": "cuadro",
+  "valor": 500,
+  "img": "movido.jpg",
+  "ar": 0.562
+ },
+ {
+  "id": "ojo",
+  "nombre": "El ojo que todo lo ve",
+  "tipo": "cuadro",
+  "valor": 550,
+  "img": "ojo.jpg",
+  "ar": 1.07
+ },
+ {
+  "id": "bereal",
+  "nombre": "Pol y Nako en el BeReal",
+  "tipo": "cuadro",
+  "valor": 700,
+  "img": "bereal.jpg",
+  "ar": 0.752
+ },
+ {
+  "id": "avion",
+  "nombre": "Rumbo a ninguna parte",
+  "tipo": "cuadro",
+  "valor": 600,
+  "img": "avion.jpg",
+  "ar": 0.467
+ },
+ {
+  "id": "paris",
+  "nombre": "Los Pesoles conquistan París",
+  "tipo": "cuadro",
+  "valor": 1500,
+  "img": "paris.jpg",
+  "ar": 1.333
+ },
+ {
+  "id": "rosa",
+  "nombre": "DieGoat y el sediento",
+  "tipo": "cuadro",
+  "valor": 700,
+  "img": "rosa.jpg",
+  "ar": 0.752
+ },
+ {
+  "id": "galan",
+  "nombre": "Nako, galán de época",
+  "tipo": "cuadro",
+  "valor": 850,
+  "img": "galan.jpg",
+  "ar": 0.75
+ },
+ {
+  "id": "verde",
+  "nombre": "La noche verde",
+  "tipo": "cuadro",
+  "valor": 900,
+  "img": "verde.jpg",
+  "ar": 1.333
+ },
+ {
+  "id": "europa",
+  "nombre": "Pesoles por Europa",
+  "tipo": "cuadro",
+  "valor": 800,
+  "img": "europa.jpg",
+  "ar": 0.562
+ },
+ {
+  "id": "naufrago",
+  "nombre": "Eduardinho, náufrago de la bañera",
+  "tipo": "cuadro",
+  "valor": 950,
+  "img": "naufrago.jpg",
+  "ar": 0.75
+ },
+ {
+  "id": "banera",
+  "nombre": "Yago sigue en la bañera",
+  "tipo": "cuadro",
+  "valor": 1000,
+  "img": "banera.jpg",
+  "ar": 0.562
+ },
+ {
+  "id": "muro",
+  "nombre": "San Pol, patrón de los porteros",
+  "tipo": "estatua",
+  "valor": 2200,
+  "img": "muro.png",
+  "ar": 0.578,
+  "mat": "bronce"
+ },
+ {
+  "id": "rave",
+  "nombre": "Bosquillo en modo rave",
+  "tipo": "estatua",
+  "valor": 2000,
+  "img": "rave.png",
+  "ar": 0.652,
+  "mat": "marmol"
+ },
+ {
+  "id": "gnomo",
+  "nombre": "Millergo y el gorro infinito",
+  "tipo": "estatua",
+  "valor": 2400,
+  "img": "gnomo.png",
+  "ar": 0.715,
+  "mat": "marmol"
+ },
+ {
+  "id": "pasarela",
+  "nombre": "Pozino, modelo de pasarela",
+  "tipo": "estatua",
+  "valor": 1800,
+  "img": "pasarela.png",
+  "ar": 0.393,
+  "mat": "bronce"
+ },
+ {
+  "id": "enano",
+  "nombre": "El Enano te saluda",
+  "tipo": "estatua",
+  "valor": 1600,
+  "img": "enano.png",
+  "ar": 0.813,
+  "mat": "marmol"
+ }
+]

@@ -114,7 +114,7 @@ export const INFO_MODOS = {
       'Ladrones: HUMO (tapa la vista y para el taser) y DISFRAZ (los policías te ven como policía 8 s).',
       'Policías: TASER (el ladrón suelta todo y vuelve a la furgoneta), ALARMA (ves a todos 4 s) y CÁMARAS (tablet).',
       'Los policías tienen llave: atraviesan las puertas cerradas.',
-      'Obras: la Mona Lisa con gafas de sol, el Pensador mirando el móvil, una momia en chándal… Gana quien robe más.',
+      'Obras: vuestras fotos enmarcadas, estatuas de mármol y bronce de la pandilla y joyas con alarma. El museo crece con los jugadores. Gana quien robe más.',
     ],
   },
 };

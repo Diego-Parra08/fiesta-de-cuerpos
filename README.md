@@ -422,3 +422,9 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Sumo:** la plataforma es más grande cuantos más jugadores haya.
 - **Carrera:** puntos de control (25 %, 50 %, 75 %) para que no se pueda hacer trampa yendo y viniendo por la meta o atajando.
 - **Atraco:** cuadros con textura de óleo, marcos dorados, placas con nombre y precio, cordones de terciopelo y focos; tres cuadros nuevos.
+
+## Versión 2.2
+
+- **Atraco al museo con fotos del grupo:** los cuadros dibujados se han cambiado por 32 fotos de la pandilla enmarcadas (cada marco se ajusta a la forma de la foto) y 5 estatuas de mármol o bronce hechas recortando a la persona de una foto (siempre miran hacia ti). Se mantienen las joyas con alarma.
+- **El museo crece con los jugadores:** 2 a 4 jugadores, 3 galerías; 5 a 6, 5 galerías; 7 a 10, 7 galerías; 11 o más, 9. En cada partida se elige una selección al azar de obras (la Gioconda Malota siempre está).
+- Las fotos están en `public/museo/` y el catálogo (título, valor, forma) en `public/museo/catalogo.json`; lo genera `tools/preparar_museo.py`, y `tools/estatuas_marmol.py` da el acabado de las estatuas.

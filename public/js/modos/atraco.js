@@ -2,7 +2,7 @@
 //  modos/atraco.js — ATRACO AL MUSEO en primera persona (3D)
 // ------------------------------------------------------------
 //  Lo propio del modo (el 3D lo pone motor3d.js):
-//    · el museo, las obras (parodias dibujadas con código), puertas,
+//    · el museo, las obras (fotos del grupo enmarcadas y estatuas), puertas,
 //      cámaras, nubes de humo
 //    · ladrones (antifaz) y policías (gorra), con disfraz incluido
 //    · HUD: dinero, lo que llevas, "pulsa COGER", tablet de cámaras
@@ -71,29 +71,17 @@ function construir(vista) {
 }
 
 // ------------------------------------------------------------
-//  Obras de arte (parodias dibujadas con código)
+//  Obras de arte: fotos del grupo (public/museo/)
 // ------------------------------------------------------------
-function lienzo(dibujar) {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 320;
-  const c = cv.getContext('2d');
-  c.save(); c.scale(2, 2); dibujar(c, 128, 160); c.restore();
-  // pinceladas: manchitas de luz y sombra por encima
-  const az = (k) => { const x = Math.sin(k * 91.7) * 43758.5; return x - Math.floor(x); };
-  for (let k = 0; k < 900; k++) {
-    c.fillStyle = `rgba(${az(k) > 0.5 ? '255,255,255' : '0,0,0'},${0.03 + az(k * 3) * 0.05})`;
-    c.save(); c.translate(az(k * 7) * 256, az(k * 11) * 320); c.rotate(az(k * 13) * 3);
-    c.fillRect(-5, -1.5, 10 + az(k * 17) * 8, 3); c.restore();
+const cargador = new THREE.TextureLoader();
+const texturas = new Map();
+function foto(img) {
+  if (!texturas.has(img)) {
+    const t = cargador.load(`museo/${img}`);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    texturas.set(img, t);
   }
-  // barniz amarillento en los bordes (cuadro antiguo)
-  const g = c.createRadialGradient(128, 160, 60, 128, 160, 220);
-  g.addColorStop(0, 'rgba(255,220,150,0)'); g.addColorStop(1, 'rgba(90,60,20,0.35)');
-  c.fillStyle = g; c.fillRect(0, 0, 256, 320);
-  // craquelado
-  c.strokeStyle = 'rgba(40,25,10,0.12)'; c.lineWidth = 1;
-  for (let k = 0; k < 30; k++) { c.beginPath(); let x = az(k * 5) * 256, y = az(k * 9) * 320; c.moveTo(x, y); for (let n = 0; n < 5; n++) { x += (az(k + n) - 0.5) * 30; y += (az(k * n + 3) - 0.5) * 30; c.lineTo(x, y); } c.stroke(); }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.anisotropy = 4;
-  return tex;
+  return texturas.get(img);
 }
 
 // Placa con el nombre y el precio (debajo de cada obra)
@@ -112,115 +100,38 @@ function placa(o) {
   return new THREE.CanvasTexture(cv);
 }
 
-const CUADROS = {
-  caballero: (c, w, h) => {
-    c.fillStyle = '#7a8b99'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = 'rgba(0,0,0,0.15)'; for (let y = 0; y < h; y += 16) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
-    c.fillStyle = '#f1f1f1'; c.beginPath(); c.ellipse(w / 2, h * 0.82, 30, 14, 0, 0, 7); c.fill(); c.fillRect(w / 2 - 22, h * 0.82, 44, 22); // váter
-    c.fillStyle = '#e9ecef'; c.fillRect(w / 2 + 18, h * 0.55, 18, 34);
-    c.fillStyle = '#9aa3ad'; c.beginPath(); c.roundRect(w / 2 - 22, h * 0.42, 44, 52, 10); c.fill(); // armadura
-    c.beginPath(); c.arc(w / 2, h * 0.33, 18, 0, 7); c.fill(); // yelmo
-    c.fillStyle = '#222'; c.fillRect(w / 2 - 12, h * 0.32, 24, 4); c.fillRect(w / 2 - 1, h * 0.3, 2, 14);
-    c.fillStyle = '#d62828'; c.beginPath(); c.moveTo(w / 2, h * 0.21); c.quadraticCurveTo(w / 2 + 22, h * 0.15, w / 2 + 14, h * 0.28); c.fill(); // pluma
-    c.fillStyle = '#111'; c.fillRect(w / 2 - 6, h * 0.5, 12, 18); c.fillStyle = '#4cc9f0'; c.fillRect(w / 2 - 4, h * 0.51, 8, 14); // móvil
-  },
-  perla: (c, w, h) => {
-    c.fillStyle = '#14140f'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#e8c39e'; c.beginPath(); c.ellipse(w / 2 + 4, h * 0.48, 26, 33, 0.1, 0, 7); c.fill();
-    c.fillStyle = '#2a4d9b'; c.beginPath(); c.ellipse(w / 2 - 8, h * 0.3, 30, 20, -0.3, 0, 7); c.fill(); // turbante
-    c.fillStyle = '#e9c46a'; c.beginPath(); c.moveTo(w / 2 - 20, h * 0.3); c.lineTo(w / 2 - 36, h * 0.6); c.lineTo(w / 2 - 26, h * 0.6); c.fill();
-    c.fillStyle = '#222'; c.beginPath(); c.arc(w / 2 + 2, h * 0.45, 3, 0, 7); c.arc(w / 2 + 18, h * 0.45, 3, 0, 7); c.fill();
-    c.fillStyle = '#fff'; c.fillRect(w / 2 + 2, h * 0.57, 16, 5); c.strokeStyle = '#999'; c.lineWidth = 1; for (let k = 0; k < 4; k++) { c.strokeRect(w / 2 + 2 + k * 4, h * 0.57, 4, 5); } // brackets
-    c.fillStyle = '#f8f9fa'; c.beginPath(); c.arc(w / 2 - 18, h * 0.56, 5, 0, 7); c.fill(); // perla
-    c.fillStyle = '#7a5c3a'; c.fillRect(w / 2 - 28, h * 0.75, 60, 40);
-  },
-  napoleon: (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5c6b7a'); g.addColorStop(1, '#2f2a25'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#ddd'; c.beginPath(); c.moveTo(0, h * 0.55); c.lineTo(30, h * 0.35); c.lineTo(60, h * 0.55); c.fill();
-    c.strokeStyle = '#111'; c.lineWidth = 4; c.beginPath(); c.moveTo(30, h * 0.9); c.lineTo(100, h * 0.9); c.moveTo(92, h * 0.9); c.lineTo(84, h * 0.55); c.stroke(); // patinete
-    c.fillStyle = '#111'; c.beginPath(); c.arc(32, h * 0.92, 6, 0, 7); c.arc(98, h * 0.92, 6, 0, 7); c.fill();
-    c.fillStyle = '#1d3557'; c.fillRect(52, h * 0.5, 22, 34); // abrigo
-    c.fillStyle = '#d62828'; c.beginPath(); c.moveTo(52, h * 0.52); c.quadraticCurveTo(20, h * 0.4, 10, h * 0.55); c.lineTo(52, h * 0.62); c.fill(); // capa al viento
-    c.fillStyle = '#e8c39e'; c.beginPath(); c.arc(63, h * 0.44, 9, 0, 7); c.fill();
-    c.fillStyle = '#111'; c.beginPath(); c.moveTo(48, h * 0.42); c.quadraticCurveTo(63, h * 0.3, 78, h * 0.42); c.fill(); // bicornio
-    c.strokeStyle = '#e8c39e'; c.lineWidth = 4; c.beginPath(); c.moveTo(70, h * 0.53); c.lineTo(86, h * 0.45); c.stroke(); // brazo señalando
-  },
-  mona: (c, w, h) => {
-    c.fillStyle = '#6b5b3e'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#4a6b4a'; c.fillRect(0, h * 0.55, w, h * 0.45);
-    c.fillStyle = '#2b1d14'; c.beginPath(); c.ellipse(w / 2, h * 0.42, 34, 46, 0, 0, 7); c.fill();
-    c.fillStyle = '#e0b48a'; c.beginPath(); c.ellipse(w / 2, h * 0.38, 22, 28, 0, 0, 7); c.fill();
-    c.fillStyle = '#111'; c.fillRect(w / 2 - 22, h * 0.34, 44, 9); // gafas de sol
-    c.strokeStyle = '#8b5a2b'; c.lineWidth = 2; c.beginPath(); c.arc(w / 2, h * 0.43, 7, 0.2, Math.PI - 0.2); c.stroke();
-    c.fillStyle = '#fff'; c.fillRect(w / 2 + 5, h * 0.445, 18, 3); c.fillStyle = '#ff6a00'; c.fillRect(w / 2 + 22, h * 0.445, 3, 3);
-    c.fillStyle = 'rgba(220,220,220,0.7)'; c.beginPath(); c.arc(w / 2 + 30, h * 0.4, 5, 0, 7); c.arc(w / 2 + 36, h * 0.35, 6, 0, 7); c.fill();
-    c.fillStyle = '#2b1d14'; c.fillRect(w / 2 - 30, h * 0.6, 60, h * 0.4);
-  },
-  grito: (c, w, h) => {
-    for (let i = 0; i < 10; i++) { c.strokeStyle = i % 2 ? '#e76f51' : '#f4a261'; c.lineWidth = 8; c.beginPath(); c.moveTo(0, i * 9); c.bezierCurveTo(40, i * 9 + 15, 80, i * 9 - 15, w, i * 9 + 5); c.stroke(); }
-    c.fillStyle = '#264653'; c.fillRect(0, h * 0.55, w, h * 0.45);
-    c.fillStyle = '#e9e5cf'; c.beginPath(); c.ellipse(w / 2, h * 0.55, 16, 24, 0, 0, 7); c.fill();
-    c.fillStyle = '#222'; c.beginPath(); c.ellipse(w / 2 - 6, h * 0.52, 3, 5, 0, 0, 7); c.ellipse(w / 2 + 6, h * 0.52, 3, 5, 0, 0, 7); c.ellipse(w / 2, h * 0.6, 4, 7, 0, 0, 7); c.fill();
-    c.strokeStyle = '#ff3b3b'; c.lineWidth = 4; c.beginPath(); c.arc(w / 2, h * 0.52, 20, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); // auriculares
-    c.fillStyle = '#ff3b3b'; c.fillRect(w / 2 - 22, h * 0.5, 6, 10); c.fillRect(w / 2 + 16, h * 0.5, 6, 10);
-  },
-  noche: (c, w, h) => {
-    c.fillStyle = '#1d3557'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#457b9d'; c.lineWidth = 5; for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(30 + i * 22, 40 + (i % 2) * 20, 14, 0, 5); c.stroke(); }
-    c.fillStyle = '#ffd23f'; for (const [x, y] of [[20, 20], [100, 30], [70, 70], [110, 80]]) { c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
-    c.fillStyle = '#ffe66d'; c.beginPath(); c.arc(105, 18, 10, 0, 7); c.fill();
-    c.fillStyle = '#aaa'; c.beginPath(); c.ellipse(50, 95, 26, 8, 0, 0, 7); c.fill(); c.fillStyle = '#80ed99'; c.beginPath(); c.arc(50, 90, 9, Math.PI, 0); c.fill(); // ovni
-    c.fillStyle = '#0b2027'; c.beginPath(); c.moveTo(10, h); c.lineTo(22, h * 0.6); c.lineTo(32, h); c.fill();
-  },
-  gato: (c, w, h) => {
-    c.fillStyle = '#5e3a29'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#f4a261'; c.beginPath(); c.arc(w / 2, h * 0.5, 34, 0, 7); c.fill();
-    c.beginPath(); c.moveTo(w / 2 - 30, h * 0.36); c.lineTo(w / 2 - 22, h * 0.2); c.lineTo(w / 2 - 10, h * 0.32); c.fill();
-    c.beginPath(); c.moveTo(w / 2 + 30, h * 0.36); c.lineTo(w / 2 + 22, h * 0.2); c.lineTo(w / 2 + 10, h * 0.32); c.fill();
-    c.fillStyle = '#222'; c.beginPath(); c.arc(w / 2 - 12, h * 0.47, 4, 0, 7); c.arc(w / 2 + 12, h * 0.47, 4, 0, 7); c.fill();
-    c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.arc(w / 2 + 12, h * 0.47, 9, 0, 7); c.stroke(); // monóculo
-    c.fillStyle = '#e63946'; c.beginPath(); c.moveTo(w / 2 - 12, h * 0.68); c.lineTo(w / 2, h * 0.64); c.lineTo(w / 2 + 12, h * 0.68); c.lineTo(w / 2, h * 0.72); c.fill(); // pajarita
-  },
-  girasoles: (c, w, h) => {
-    c.fillStyle = '#e9c46a'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#2a9d8f'; c.fillRect(w / 2 - 20, h * 0.65, 40, h * 0.3);
-    for (const [x, y] of [[40, 50], [70, 40], [95, 65], [55, 80]]) {
-      c.fillStyle = '#f4a100'; for (let k = 0; k < 10; k++) { c.beginPath(); c.ellipse(x + Math.cos(k * 0.63) * 12, y + Math.sin(k * 0.63) * 12, 6, 3, k * 0.63, 0, 7); c.fill(); }
-      c.fillStyle = '#6b3e1f'; c.beginPath(); c.arc(x, y, 8, 0, 7); c.fill();
-      c.fillStyle = '#111'; c.fillRect(x - 9, y - 3, 18, 4);
-    }
-  },
-};
-
 export function modeloObra(o) {
   const g = new THREE.Group();
   const L = (c) => new THREE.MeshLambertMaterial({ color: c });
   const marmol = L(0xf1f1f1);
   // peana o vitrina (ya hay una caja que choca; aquí solo el objeto encima)
   if (o.tipo === 'cuadro') {
-    const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.95, 8), L(0x3a2a1a)); pie.position.y = 0.47; g.add(pie);
+    // tamaño del lienzo según la forma de la foto
+    const ar = o.ar || 0.8;
+    const ch = ar < 0.92 ? 1.25 : 1.15 / ar, cw = ch * ar, yc = 1.55;
+    const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, yc - ch / 2, 8), L(0x3a2a1a)); pie.position.y = (yc - ch / 2) / 2; g.add(pie);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 0.06, 16), L(0x3a2a1a)); base.position.y = 0.03; g.add(base);
     const oro = new THREE.MeshLambertMaterial({ color: 0xd4a017, emissive: 0x2a1c00 });
-    const marco = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.42, 1.18), oro); marco.position.set(0, 1.55, 0); g.add(marco);
-    const moldura = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 1.06), L(0x7a5a10)); moldura.position.set(0, 1.55, 0); g.add(moldura);
-    for (const [y, z] of [[0.71, 0.59], [0.71, -0.59], [-0.71, 0.59], [-0.71, -0.59]]) { const bola = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), oro); bola.position.set(0, 1.55 + y, z); g.add(bola); }
-    const tex = lienzo(CUADROS[o.id] || CUADROS.gato);
+    const marco = new THREE.Mesh(new THREE.BoxGeometry(0.1, ch + 0.24, cw + 0.24), oro); marco.position.set(0, yc, 0); g.add(marco);
+    const moldura = new THREE.Mesh(new THREE.BoxGeometry(0.12, ch + 0.08, cw + 0.08), L(0x7a5a10)); moldura.position.set(0, yc, 0); g.add(moldura);
+    for (const [y, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const bola = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), oro); bola.position.set(0, yc + y * (ch / 2 + 0.12), z * (cw / 2 + 0.12)); g.add(bola); }
+    const mat = o.img ? new THREE.MeshBasicMaterial({ map: foto(o.img) }) : new THREE.MeshBasicMaterial({ color: 0x6b5b3e });
     for (const s of [-1, 1]) {
-      const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.18), new THREE.MeshBasicMaterial({ map: tex }));
-      cuadro.position.set(s * 0.063, 1.55, 0); cuadro.rotation.y = s * Math.PI / 2; g.add(cuadro);
+      const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), mat);
+      cuadro.position.set(s * 0.063, yc, 0); cuadro.rotation.y = s * Math.PI / 2; g.add(cuadro);
     }
     // foco que lo ilumina
     const foco = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.4, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
     foco.position.set(0, 2.9, 0); g.add(foco);
   } else if (o.tipo === 'estatua') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.6), marmol); base.position.y = 0.45; g.add(base);
-    const cuerpo = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 8), o.id === 'momia' ? L(0xe8dcc0) : marmol); cuerpo.position.y = 1.35; g.add(cuerpo);
-    const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), o.id === 'momia' ? L(0xe8dcc0) : marmol); cabeza.position.y = 1.85; g.add(cabeza);
-    if (o.id === 'pensador') { const movil = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.09), L(0x111111)); movil.position.set(0.2, 1.65, 0); g.add(movil); cabeza.position.x = 0.08; }
-    if (o.id === 'dab') { const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.45, 3, 6), marmol); b.position.set(0.1, 1.85, 0.25); b.rotation.x = -1.1; g.add(b); const b2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.4, 3, 6), marmol); b2.position.set(0.15, 1.78, -0.25); b2.rotation.x = 0.6; g.add(b2); }
-    if (o.id === 'momia') { const chandal = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.3, 10), L(0x3a86ff)); chandal.position.y = 1.2; g.add(chandal); }
-    if (o.id === 'venus') { const rin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.3), L(0xff006e)); rin.position.set(0.2, 1.2, 0); g.add(rin); }
-    if (o.id === 'busto') { cuerpo.scale.set(1.3, 0.6, 1.3); const gorra = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.1, 10), L(0xe63946)); gorra.position.y = 1.98; g.add(gorra); const visera = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.16), L(0xe63946)); visera.position.set(0.17, 1.94, 0); g.add(visera); }
+    // pedestal de mármol + la figura recortada de la foto (siempre de cara a quien mira)
+    const bronce = o.mat === 'bronce';
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 0.75), marmol); base.position.y = 0.4; g.add(base);
+    const moldura = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.85), bronce ? L(0x6b4a1f) : L(0xd8d8d8)); moldura.position.y = 0.82; g.add(moldura);
+    const ar = o.ar || 0.6, alto = Math.min(1.75, 1.1 / ar), ancho = alto * ar;
+    const cara = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map: o.img ? foto(o.img) : null, color: 0xffffff, transparent: true, alphaTest: 0.45, side: THREE.DoubleSide }));
+    cara.position.y = 0.86 + alto / 2; g.add(cara);
+    g.userData.cara = cara;
   } else {
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.6), L(0x333344)); base.position.y = 0.5; g.add(base);
     const vidrio = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), new THREE.MeshLambertMaterial({ color: 0xaaddff, transparent: true, opacity: 0.3 })); vidrio.position.y = 1.3; g.add(vidrio);
@@ -351,6 +262,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     if (est === 2) { g.position.set(M.m(x), 0, M.m(y)); g.scale.setScalar(0.6); g.rotation.z = 0; }
     else { g.position.set(M.m(I.obras[i].x), 0, M.m(I.obras[i].y)); g.scale.setScalar(1); }
     if (g.userData.joya) g.userData.joya.rotation.y = t * 1.5;
+    if (g.userData.cara) g.userData.cara.rotation.y = Math.atan2(E.camera.position.x - g.position.x, E.camera.position.z - g.position.z);
   });
   // ---------- puertas ----------
   A.puertas.forEach((g, i) => { g.visible = !!f.pu[i]; if (g.visible && soyPoli) g.children[0].material.opacity = 0.6; });
