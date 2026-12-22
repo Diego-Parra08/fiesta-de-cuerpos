@@ -57,6 +57,18 @@ export const INFO_MODOS = {
       '3 circuitos: el patio, la cocina y el castillo. Opción de cambiar de extremidad cada 30 o 60 s.',
     ],
   },
+  sumo: {
+    resumen: 'Todos contra todos en una plataforma sobre el agua. Empuja a los demás fuera: ¡el último en pie gana la ronda!',
+    puntos: [
+      'Mantén pulsado EMPUJAR para cargar y suéltalo para embestir: cuanto más cargas, más lejos los mandas.',
+      'SALTAR para esquivar embestidas, plátanos y bolas.',
+      'Cada ronda, una plataforma distinta: redonda, cuadrada que gira, donut, con agujeros que se mueven o que se rompe a trozos.',
+      'Cajas «?»: plátano, muelle (supersalto con onda al caer), imán, guante gigante y bola de bolos.',
+      'Cosas raras: viento, suelo de hielo, balancín (se inclina hacia donde hay más gente), lluvia de pelotas de playa y bola gigante.',
+      'Si caes al agua te conviertes en nube y puedes tirar plátanos desde el cielo.',
+      'A los 35 s la plataforma empieza a encogerse. Gana quien antes gane 3 rondas (o 2, o 4).',
+    ],
+  },
 };
 
 // ------------------------------------------------------------
@@ -71,7 +83,7 @@ function personajes(clave, n) {
 export function dibujarIlustracion(modo, ctx, w, h, t, dt) {
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0, 0, w, h, 14); ctx.clip();
-  const f = { pruebas, futbol, nave, marioneta }[modo];
+  const f = { pruebas, futbol, nave, marioneta, sumo }[modo];
   if (f) f(ctx, w, h, t, dt);
   ctx.restore();
 }
@@ -287,4 +299,29 @@ function marioneta(ctx, w, h, t) {
   ctx.restore();
   ctx.font = `bold ${12 * s}px "Trebuchet MS", sans-serif`; ctx.fillStyle = '#ffd23f'; ctx.textAlign = 'center';
   ctx.fillText('¡MISIÓN!', bx, by + 40 * s);
+}
+
+// --- Sumo: uno embiste y el otro sale volando al agua ---
+function sumo(ctx, w, h, t, dt) {
+  const s = h / 230;
+  ctx.fillStyle = '#0b3d66'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
+  for (let k = 0; k < 6; k++) { ctx.beginPath(); for (let x = 0; x <= w; x += 12) { const y = 20 + k * 40 + Math.sin(x / 25 + t * 2 + k) * 4; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
+  const cx = w * 0.45, cy = h * 0.72, rx = w * 0.34, ry = h * 0.2;
+  ctx.fillStyle = '#8a5a34'; ctx.beginPath(); ctx.ellipse(cx, cy + 12 * s, rx, ry, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ecd9a8'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#b08a4e'; ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.82, ry * 0.82, 0, 0, 7); ctx.stroke();
+  const [a, b] = personajes('sumo', 2);
+  const ciclo = t % 3;
+  const carga = ciclo < 1;
+  const golpe = ciclo >= 1 && ciclo < 1.25;
+  const vuela = Math.max(0, ciclo - 1.2);
+  const ax = cx - rx * 0.45 + (golpe ? (ciclo - 1) * 4 * rx * 0.35 : ciclo >= 1.25 ? rx * 0.35 : 0);
+  a.actualizar(dt, { expr: carga ? 'esfuerzo' : 'feliz', mirar: { x: 1, y: 0 } });
+  if (carga) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(ax, cy, 20 * s, 8 * s, 0, -Math.PI / 2, -Math.PI / 2 + ciclo * Math.PI * 2); ctx.stroke(); }
+  ctx.save(); ctx.translate(ax, cy); dibujarPersonaje(ctx, { color: '#ff5a5f', sombrero: 'corona', anim: a, expr: carga ? 'esfuerzo' : 'feliz', escala: s * 0.7 }); ctx.restore();
+  const bx = cx + rx * 0.35 + vuela * w * 0.35, bz = vuela > 0 ? Math.sin(Math.min(1, vuela / 1.2) * Math.PI) * 60 * s - Math.max(0, vuela - 1.2) * 120 * s : 0;
+  b.actualizar(dt, { expr: vuela > 0 ? 'susto' : 'feliz', mirar: { x: -1, y: 0 } });
+  if (vuela < 1.7) { ctx.save(); ctx.translate(bx, cy); dibujarPersonaje(ctx, { color: '#3ec1ff', anim: b, z: bz / (s * 0.7), expr: vuela > 0 ? 'susto' : 'feliz', escala: s * 0.7 * (vuela > 1.2 ? Math.max(0.2, 1 - (vuela - 1.2) * 1.5) : 1) }); ctx.restore(); }
+  if (vuela > 1.6 && vuela < 2) { ctx.strokeStyle = 'rgba(220,240,255,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(bx, cy + 20 * s, 10 * s + (vuela - 1.6) * 80 * s, 4 * s + (vuela - 1.6) * 30 * s, 0, 0, 7); ctx.stroke(); }
 }

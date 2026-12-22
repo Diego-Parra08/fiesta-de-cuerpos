@@ -397,3 +397,13 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - En el fútbol, los últimos 30 s del partido suena música de cuenta atrás (si hay gol de oro, vuelve la samba).
 - Los trozos están en `public/musica/` y se generan con `tools/preparar_musica.py` (busca el tramo con más energía de cada canción e iguala el volumen). Créditos en `public/musica/CREDITOS.txt`.
 - Si no hay canciones para algo (por ejemplo, la pantalla de resultados), suena la música generada de antes.
+
+## Novedades de la versión 1.3
+
+- **iPhone:** el juego se puede instalar como app (Compartir → «Añadir a pantalla de inicio») y así se abre a pantalla completa, sin la barra de Safari. En iPhone sale un aviso que lo explica.
+- **Nuevo modo: Sumo con cosas raras.** Todos contra todos sobre una plataforma en el agua; el último en pie gana la ronda.
+  - EMPUJAR con carga (mantén y suelta), SALTAR y OBJETO.
+  - Una plataforma distinta cada ronda: redonda, cuadrada que gira, donut, con agujeros que se mueven y que se rompe a trozos. A los 35 s empieza a encogerse.
+  - Objetos: plátano, muelle (onda al caer), imán, guante gigante y bola de bolos.
+  - Cosas raras: viento, suelo de hielo, balancín, lluvia de pelotas de playa y bola gigante.
+  - Los eliminados son nubes que tiran plátanos.

@@ -10,11 +10,12 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const compartido = { fisica: null };
+const compartido = { fisica: null, sumo: null };
 
 compartido.cargar = async function () {
-  const ruta = path.join(__dirname, '..', 'public', 'js', 'compartido', 'fisica.mjs');
-  compartido.fisica = await import(pathToFileURL(ruta).href);
+  const dir = path.join(__dirname, '..', 'public', 'js', 'compartido');
+  compartido.fisica = await import(pathToFileURL(path.join(dir, 'fisica.mjs')).href);
+  compartido.sumo = await import(pathToFileURL(path.join(dir, 'sumo.mjs')).href);
 };
 
 module.exports = compartido;

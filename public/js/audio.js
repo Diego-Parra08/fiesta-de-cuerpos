@@ -378,7 +378,8 @@ const VOL_CANCION = 0.55;      // volumen de las canciones respecto a los efecto
 let listaCanciones = null;     // { futbol: ['futbol/01.mp3', ...], ... }
 const cargaLista = fetch('/musica/lista.json').then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({})).then((l) => { listaCanciones = l || {}; if (temaPedido) musica.reintentar(); });
-const ALIAS_LISTA = { pruebas: 'vestibulo' };   // la zona de pruebas usa la música de la sala
+// la zona de pruebas usa la música de la sala; el sumo, la de circo de la marioneta
+const ALIAS_LISTA = { pruebas: 'vestibulo', sumo: 'marioneta' };
 const cacheBuffers = new Map();                  // ruta -> Promise<AudioBuffer> (solo unos pocos)
 
 function listaDe(nombre) {

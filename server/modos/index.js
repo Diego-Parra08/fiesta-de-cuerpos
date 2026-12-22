@@ -11,12 +11,14 @@ const pruebas = require('./pruebas');
 const futbol = require('./futbol');
 const nave = require('./nave');
 const marioneta = require('./marioneta');
+const sumo = require('./sumo');
 
 const MODOS = {
   pruebas,
   futbol,
   nave,
   marioneta,
+  sumo,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -29,6 +31,8 @@ const CATALOGO = [
     desc: 'Todos manejáis una nave y cada uno ve una pantalla distinta.' },
   { id: 'marioneta', nombre: 'La Marioneta', disponible: true,
     desc: 'Cada equipo mueve una marioneta de trapo: uno lleva cada brazo y cada pierna.' },
+  { id: 'sumo', nombre: 'Sumo con cosas raras', disponible: true,
+    desc: 'Todos contra todos en una plataforma sobre el agua. ¡El último en pie gana!' },
 ];
 
 module.exports = { MODOS, CATALOGO };
