@@ -106,9 +106,11 @@ class Juego {
     this.fase = 'cuenta';
     this.tFase = 0;
     this.muertos = [];
-    this.escalon = 0;
+    this.faseDif = 0; this.aviso42 = false; this.bolas = []; this.tBola = 0;
     // cada uno empieza encima de un mueble distinto (de los que no son muy altos)
-    const sitios = this.mapa.plats.filter((p) => p.z >= 40 && p.z <= 120).sort(() => Math.random() - 0.5);
+    const enViento = (p) => this.mapa.vientos.some((w) => Math.abs(p.x - w.x) < w.w / 2 + 40 && Math.abs(p.y - w.y) < w.h / 2 + 40);
+    let sitios = this.mapa.plats.filter((p) => p.z >= 40 && p.z <= 120 && p.tipo !== 'mesaGrande' && !enViento(p)).sort(() => Math.random() - 0.5);
+    if (sitios.length < 2) sitios = this.mapa.plats.filter((p) => p.tipo !== 'mesaGrande');
     const viejos = this.jugadores;
     this.jugadores = new Map();
     this.datos.forEach((d, i) => {
@@ -171,8 +173,12 @@ class Juego {
     if (this.fase === 'fin') return;
     const jugando = this.fase === 'juego';
     if (jugando) this.t += dt;
-    const escalon = Math.floor(Math.max(0, this.t - 6) / 25);
-    if (jugando && escalon > (this.escalon || 0)) { this.escalon = escalon; this.eventos.push({ t: 'subeLava', n: escalon }); }
+    // dificultad progresiva: avisos al cambiar de fase y cuando sube la lava
+    const fz = compLava.fase(this.t);
+    if (jugando && fz > (this.faseDif || 0)) { this.faseDif = fz; this.eventos.push({ t: 'dificultad', n: fz }); }
+    if (jugando && this.t >= 42 && !this.aviso42) { this.aviso42 = true; this.eventos.push({ t: 'subeLava' }); }
+    // fase MUY DIFÍCIL: caen bolas de fuego (avisan con un círculo rojo antes de caer)
+    if (jugando && fz === 2) this.bolasDeFuego(dt);
 
     for (const j of this.jugadores.values()) {
       const e = jugando ? j.entrada : { x: 0, y: 0, a: false, b: false, r: j.entrada.r };
@@ -225,6 +231,34 @@ class Juego {
     }
   }
 
+  bolasDeFuego(dt) {
+    const B = compLava.BOLA;
+    this.tBola -= dt;
+    if (this.tBola <= 0) {
+      const vivos = this.vivos();
+      this.tBola = Math.max(0.45, 1.3 - vivos.length * 0.08);
+      // la mayoría van a por alguien (un poco desviadas); otras, a cualquier sitio
+      let x, y;
+      if (vivos.length && Math.random() < 0.75) { const o = vivos[Math.floor(Math.random() * vivos.length)]; x = o.x + (Math.random() - 0.5) * 120 + o.vx * 0.6; y = o.y + (Math.random() - 0.5) * 120 + o.vy * 0.6; }
+      else { x = Math.random() * this.mapa.ancho; y = Math.random() * this.mapa.alto; }
+      x = Math.max(40, Math.min(this.mapa.ancho - 40, x)); y = Math.max(40, Math.min(this.mapa.alto - 40, y));
+      this.bolas.push({ x, y, cae: this.t + B.AVISO });
+    }
+    this.bolas = this.bolas.filter((b) => {
+      if (this.t < b.cae) return true;
+      for (const j of this.jugadores.values()) {
+        if (j.fantasma) continue;
+        const d = Math.hypot(j.x - b.x, j.y - b.y);
+        if (d > B.R + compLava.LAVA.R) continue;
+        const nx = (j.x - b.x) / (d || 1), ny = (j.y - b.y) / (d || 1);
+        j.vx = nx * 640; j.vy = ny * 640; j.vz = 480; j.suelo = null; j.saltos = 1; j.aturdido = 0.5;
+        j.sopladoPor = null;
+      }
+      this.eventos.push({ t: 'impacto', x: r1(b.x), y: r1(b.y) });
+      return false;
+    });
+  }
+
   // El fantasma sopla: empuja a los vivos que tiene delante
   soplar(j) {
     j.cdSoplido = CD_SOPLIDO;
@@ -267,6 +301,7 @@ class Juego {
       t: Date.now(), tj: r2(this.t), f: this.fase, tf: r1(this.tFase), rn: this.ronda,
       tiempo: this.fase === 'juego' ? Math.max(0, Math.ceil(T_MAX - this.t)) : null,
       j: jug, pts: Object.fromEntries(this.puntos),
+      bo: (this.bolas || []).map((b) => [r1(b.x), r1(b.y), r2(b.cae - this.t)]),
     };
   }
 

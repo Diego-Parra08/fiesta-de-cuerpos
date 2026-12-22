@@ -11,7 +11,7 @@
 // ============================================================
 
 import * as M from '../motor3d.js';
-import { COCHE, pasoCoche } from '../compartido/choques.mjs';
+import { COCHE, pasoCoche, angMolino, posBarrera } from '../compartido/choques.mjs';
 import { sonido, vibrar } from '../audio.js';
 
 const { THREE } = M;
@@ -76,6 +76,50 @@ function construir(vista) {
   // manchas de aceite
   for (const a of mapa.aceite) { const o = new THREE.Mesh(new THREE.CircleGeometry(m(a.r), 24), new THREE.MeshLambertMaterial({ color: 0x0d0d12, emissive: 0x05060a })); o.rotation.x = -Math.PI / 2; o.position.set(m(a.x), 0.015, m(a.y)); o.scale.set(1, 0.8, 1); deco.add(o); }
   E.mundo.add(M.fusionar(deco));
+  // setas de pinball (se encienden al rebotar)
+  C.setas = (mapa.setas || []).map((st) => {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(m(st.r), m(st.r) * 1.1, 0.5, 24), new THREE.MeshLambertMaterial({ color: 0x7209b7 })); base.position.y = 0.25; g.add(base);
+    const goma = new THREE.Mesh(new THREE.TorusGeometry(m(st.r), 0.14, 8, 24), new THREE.MeshLambertMaterial({ color: 0xf72585 })); goma.rotation.x = Math.PI / 2; goma.position.y = 0.45; g.add(goma);
+    const tapa = new THREE.Mesh(new THREE.SphereGeometry(m(st.r) * 0.9, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd6ff })); tapa.position.y = 0.5; tapa.scale.y = 0.6; g.add(tapa);
+    g.position.set(m(st.x), 0, m(st.y)); E.mundo.add(g);
+    return { g, tapa, luz: 0 };
+  });
+  // molino del centro: torre y dos brazos de rayas
+  C.molinos = (mapa.molinos || []).map((mo) => {
+    const torre = new THREE.Group();
+    const t1 = new THREE.Mesh(new THREE.CylinderGeometry(m(mo.r), m(mo.r) * 1.15, ALTO_TECHO, 20), new THREE.MeshLambertMaterial({ color: 0xffd23f })); t1.position.y = ALTO_TECHO / 2; torre.add(t1);
+    for (let k = 0; k < 5; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(m(mo.r) + 0.03, 0.06, 6, 20), new THREE.MeshLambertMaterial({ color: 0xe63946 })); r.rotation.x = Math.PI / 2; r.position.y = 0.6 + k * 0.9; torre.add(r); }
+    torre.position.set(m(mo.x), 0, m(mo.y)); E.mundo.add(torre);
+    const brazos = new THREE.Group();
+    const cvb = document.createElement('canvas'); cvb.width = 64; cvb.height = 16; const cb = cvb.getContext('2d');
+    cb.fillStyle = '#ff6b00'; cb.fillRect(0, 0, 64, 16); cb.fillStyle = '#111111'; for (let x = -16; x < 64; x += 16) { cb.beginPath(); cb.moveTo(x, 16); cb.lineTo(x + 8, 0); cb.lineTo(x + 16, 0); cb.lineTo(x + 8, 16); cb.fill(); }
+    const tb = new THREE.CanvasTexture(cvb); tb.wrapS = THREE.RepeatWrapping; tb.repeat.set(10, 1); tb.colorSpace = THREE.SRGBColorSpace;
+    const brazo = new THREE.Mesh(new THREE.BoxGeometry(m(mo.largo) * 2, 0.45, 0.4), new THREE.MeshLambertMaterial({ map: tb })); brazo.position.y = 0.6; brazos.add(brazo);
+    for (const k of [-1, 1]) { const rueda = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.25, 12), new THREE.MeshLambertMaterial({ color: 0x111111 })); rueda.rotation.x = Math.PI / 2; rueda.position.set(k * m(mo.largo), 0.3, 0); brazos.add(rueda); }
+    brazos.position.set(m(mo.x), 0, m(mo.y)); E.mundo.add(brazos);
+    return brazos;
+  });
+  // barreras que se deslizan
+  C.barreras = (mapa.barreras || []).map((b) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(m(b.w), 1.0, m(b.h)), new THREE.MeshLambertMaterial({ color: 0xff9f1c }));
+    const franja = new THREE.Mesh(new THREE.BoxGeometry(m(b.w) + 0.02, 0.2, m(b.h) + 0.02), new THREE.MeshLambertMaterial({ color: 0x111111 })); franja.position.y = 0.2; o.add(franja);
+    o.position.y = 0.5; E.mundo.add(o); return o;
+  });
+  // rampas (cuña con flechas)
+  for (const r of mapa.rampas || []) {
+    const forma = new THREE.Shape(); forma.moveTo(-m(r.w) / 2, 0); forma.lineTo(m(r.w) / 2, 0); forma.lineTo(m(r.w) / 2, 0.55); forma.lineTo(-m(r.w) / 2, 0);
+    const geo = new THREE.ExtrudeGeometry(forma, { depth: m(r.h) * 0.9, bevelEnabled: false }); geo.translate(0, 0, -m(r.h) * 0.45);
+    const cuña = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x3a86ff }));
+    cuña.position.set(m(r.x) + Math.cos(r.ang) * 0.2, 0, m(r.y)); cuña.rotation.y = -r.ang; cuña.scale.set(0.5, 1, 1); E.mundo.add(cuña);
+  }
+  // cajas sorpresa
+  const cvq = document.createElement('canvas'); cvq.width = cvq.height = 64; const cq = cvq.getContext('2d');
+  cq.fillStyle = '#ffd23f'; cq.fillRect(0, 0, 64, 64); cq.strokeStyle = '#b8860b'; cq.lineWidth = 6; cq.strokeRect(3, 3, 58, 58);
+  cq.fillStyle = '#ffffff'; cq.font = 'bold 44px sans-serif'; cq.textAlign = 'center'; cq.textBaseline = 'middle'; cq.lineWidth = 5; cq.strokeStyle = '#7a4b00'; cq.strokeText('?', 32, 35); cq.fillText('?', 32, 35);
+  const tq = new THREE.CanvasTexture(cvq); tq.colorSpace = THREE.SRGBColorSpace;
+  C.cajas = (mapa.cajas || []).map((c) => { const o = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshLambertMaterial({ map: tq, emissive: 0x332200 })); o.position.set(m(c.x), 0.9, m(c.y)); E.mundo.add(o); return o; });
+  C.aceiteDin = [];
   // flechas de turbo
   C.flechas = mapa.flechas.map((f) => {
     const cvf = document.createElement('canvas'); cvf.width = 128; cvf.height = 64; const cf = cvf.getContext('2d');
@@ -139,11 +183,15 @@ export function crearPrediccion(vista, yo) {
 }
 
 export function pasoPropio(vista, p, entrada, dt) {
-  const ev = pasoCoche(p, entrada, vista.init.mapa, dt);
+  const yo = vista.cho.foto?.j.find((q) => q.id === vista.miId);
+  p.lento = yo && yo.le ? 0.2 : 0;
+  const ev = pasoCoche(p, entrada, vista.init.mapa, dt, vista.tiempoJuegoAhora());
   for (const s of ev) {
     if (s === 'turbo') { sonido.fiu?.(1); vibrar(60); }
     if (s === 'salto') sonido.boing?.(0.7);
     if (s === 'pared') sonido.toc?.(0.5);
+    if (s === 'seta') sonido.boing?.(1);
+    if (s === 'rampa') { sonido.fiu?.(1); vibrar(80); }
   }
 }
 
@@ -162,7 +210,10 @@ export function reconciliar(vista, p, yo, h) {
 
 export function ocultarMandos(vista) { const f = vista.cho.foto; return !f || f.f !== 'juego'; }
 
-export function alEstado(vista, foto) { vista.cho.foto = foto; }
+export function alEstado(vista, foto) {
+  vista.cho.foto = foto;
+  vista.init.mapa.aceiteDin = (foto.ad || []).map(([x, y, r]) => ({ x, y, r }));
+}
 
 // ============================================================
 //  Dibujo
@@ -209,6 +260,15 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   }
   for (const [id, g] of C.modelos) if (!vistos.has(id)) { E.mundo.remove(g); C.modelos.delete(id); }
   C.flechas.forEach((o, i) => { o.material.opacity = 0.6 + Math.sin(t * 6 + i) * 0.35; });
+  const tj = vista.tiempoJuegoAhora();
+  (I.mapa.molinos || []).forEach((mo, i) => { C.molinos[i].rotation.y = -angMolino(mo, f.f === 'juego' ? tj : f.tj); });
+  (I.mapa.barreras || []).forEach((b, i) => { const q = posBarrera(b, f.f === 'juego' ? tj : f.tj); C.barreras[i].position.x = m(q.x); C.barreras[i].position.z = m(q.y); });
+  C.cajas.forEach((o, i) => { o.visible = !f.cj || !!f.cj[i]; o.rotation.y = t * 1.5 + i; o.position.y = 0.9 + Math.sin(t * 3 + i) * 0.12; });
+  C.setas.forEach((st) => { st.luz = Math.max(0, st.luz - dt * 3); st.tapa.material.color.setHex(st.luz > 0 ? 0xffffff : 0xffd6ff); st.g.scale.setScalar(1 + st.luz * 0.12); });
+  // aceite que sueltan los ladrones
+  const ad = f.ad || [];
+  while (C.aceiteDin.length < ad.length) { const o = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshLambertMaterial({ color: 0x0b0b10, emissive: 0x050508 })); o.rotation.x = -Math.PI / 2; E.mundo.add(o); C.aceiteDin.push(o); }
+  C.aceiteDin.forEach((o, i) => { const q = ad[i]; o.visible = !!q; if (q) { o.position.set(m(q[0]), 0.018, m(q[1])); o.scale.setScalar(m(q[2])); } });
   // cámara detrás de mi coche (gira con él, con un poco de retraso)
   if (yoPos) {
     if (C.camAng === null) C.camAng = yoAng;
@@ -232,6 +292,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, ang, W, H, dt, t) {
     M.rotulo(ctx, `⭐ ${f.pts[vista.miId] || 0} puntos`, W - 12, 90, 13, '#80ed99', 1, 'right');
     if (yoD.gi) M.rotulo(ctx, '💫 ¡Te han pillado! Dando vueltas…', W / 2, H * 0.3, base * 0.055, '#ff8080');
     else if (yoD.es && !poli) M.rotulo(ctx, '🛡️ Escudo: ¡escapa!', W / 2, H * 0.3, base * 0.045, '#80ed99', 0.7 + Math.sin(t * 10) * 0.3);
+    if (yoD.le) M.rotulo(ctx, '📡 ¡Vas lento!', W / 2, H * 0.36, base * 0.04, '#ff8080');
   }
   radar(ctx, vista, f, yo, ang, W, H, t);
   if (f.f === 'cuenta') {
@@ -258,6 +319,12 @@ function radar(ctx, vista, f, yo, ang, W, H, t) {
   ctx.beginPath(); ctx.roundRect(x0 - 4, y0 - 4, ancho + 8, alto + 8, 8); ctx.fill(); ctx.stroke();
   ctx.translate(x0, y0); ctx.scale(k, k);
   ctx.fillStyle = '#5c6070'; for (const c of map.columnas) { ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#f72585'; for (const c of map.setas || []) { ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill(); }
+  const tj = vista.tiempoJuegoAhora();
+  ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 40; for (const mo of map.molinos || []) { const a = angMolino(mo, tj); ctx.beginPath(); ctx.moveTo(mo.x - Math.cos(a) * mo.largo, mo.y - Math.sin(a) * mo.largo); ctx.lineTo(mo.x + Math.cos(a) * mo.largo, mo.y + Math.sin(a) * mo.largo); ctx.stroke(); }
+  ctx.fillStyle = '#ff9f1c'; for (const b of map.barreras || []) { const q = posBarrera(b, tj); ctx.fillRect(q.x - b.w / 2, q.y - b.h / 2, b.w, b.h); }
+  ctx.fillStyle = '#ffd23f'; (map.cajas || []).forEach((c, i) => { if (!f.cj || f.cj[i]) ctx.fillRect(c.x - 40, c.y - 40, 80, 80); });
+  ctx.fillStyle = '#3a86ff'; for (const r of map.rampas || []) ctx.fillRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h);
   ctx.fillStyle = '#0b0b10'; for (const a of map.aceite) { ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, 7); ctx.fill(); }
   ctx.fillStyle = '#ffd23f'; for (const fl of map.flechas) ctx.fillRect(fl.x - fl.w / 2, fl.y - fl.h / 2, fl.w, fl.h);
   for (const q of f.j) {
@@ -295,6 +362,22 @@ export function efecto(vista, e) {
       return true;
     case 'choque': M.chispas(E, e.x, e.y, 0xffffff, Math.round(3 + e.f * 8), 0.6); sonido.pum?.(0.4 + e.f * 0.6); return true;
     case 'turbo': return true;
+    case 'seta': {
+      const mapa = vista.init.mapa;
+      let mejor = null, dm = 1e9; (mapa.setas || []).forEach((st, i) => { const d = Math.hypot(st.x - e.x, st.y - e.y); if (d < dm) { dm = d; mejor = i; } });
+      if (mejor !== null) C.setas[mejor].luz = 1;
+      M.chispas(E, e.x, e.y, 0xf72585, 8, 0.8); if (!soyYo) sonido.boing?.(0.5);
+      return true;
+    }
+    case 'molino': M.chispas(E, e.x, e.y, 0xff6b00, 10, 0.8); sonido.pum?.(0.8); if (soyYo) { vibrar(150); aviso(vista, '🌀 ¡Te ha barrido el molino!', '#ff9f1c', 1.5); } return true;
+    case 'rampa': return true;
+    case 'caja': {
+      sonido.poder?.('caja', 1);
+      const TXT = { escudo: '🛡️ ¡Escudo de 4 s!', aceite: '🛢️ ¡Has soltado aceite detrás!', turbo: '🔥 ¡Turbo!', superturbo: '🚀 ¡SÚPER TURBO!', pulso: '📡 ¡Pulso! Los ladrones de cerca van lentos' };
+      if (soyYo) aviso(vista, TXT[e.premio] || '¡Caja sorpresa!', '#ffd23f', 2);
+      else if (e.premio === 'pulso' && vista.cho.foto?.j.find((q) => q.id === vista.miId)?.rol === 'l') aviso(vista, `📡 ¡${nombre(e.id)} ha lanzado un pulso! Vas más lento`, '#ff8080', 2);
+      return true;
+    }
     case 'finRonda': sonido.gol?.(); return true;
     default: return false;
   }

@@ -11,7 +11,7 @@
 
 import * as M from '../motor3d.js';
 import { girarEntrada } from '../compartido/fps.mjs';
-import { LAVA, pasoLava, nivelLava, posSaco, angBarra, faltaSubida } from '../compartido/lava.mjs';
+import { LAVA, pasoLava, nivelLava, posSaco, angBarra, faltaSubida, fase, tObs, BOLA, sueloEn } from '../compartido/lava.mjs';
 import { sonido, vibrar } from '../audio.js';
 
 const { THREE } = M;
@@ -105,6 +105,32 @@ function construir(vista) {
     g.rotation.y = w.dx > 0 ? 0 : Math.PI;
     E.mundo.add(g);
   }
+}
+
+// Bolas de fuego: círculo rojo donde va a caer y la bola bajando del techo
+function bolasDeFuego(vista, lista, nivel) {
+  const L = vista.lav, E = L.E;
+  if (!L.bolas) L.bolas = [];
+  while (L.bolas.length < lista.length) {
+    const aro = new THREE.Mesh(new THREE.RingGeometry(m(BOLA.R) * 0.8, m(BOLA.R), 28), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+    aro.rotation.x = -Math.PI / 2;
+    const bola = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffa62b }));
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff4500, transparent: true, opacity: 0.35, depthWrite: false }));
+    bola.add(halo);
+    E.mundo.add(aro, bola); L.bolas.push({ aro, bola });
+  }
+  L.bolas.forEach((b, i) => {
+    const q = lista[i];
+    b.aro.visible = b.bola.visible = !!q;
+    if (!q) return;
+    const [x, y, falta] = q;
+    const suelo = Math.max(nivel, sueloEn(vista.init.mapa, x, y, 9999));
+    b.aro.position.set(m(x), m(suelo) + 0.03, m(y));
+    b.aro.material.opacity = 0.4 + 0.4 * Math.abs(Math.sin(falta * 12));
+    b.aro.scale.setScalar(0.6 + 0.4 * (1 - Math.max(0, falta) / BOLA.AVISO));
+    const k = Math.max(0, falta) / BOLA.AVISO;
+    b.bola.position.set(m(x), m(suelo) + 0.4 + k * k * 9, m(y));
+  });
 }
 
 // ------------------------------------------------------------
@@ -301,7 +327,8 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   L.lava.position.y = m(nivel) + 0.01;
   L.texLava.offset.set((t * 0.03) % 1, (t * 0.02) % 1);
   // obstáculos
-  I.mapa.sacos.forEach((s, i) => { const q = posSaco(s, tj); L.sacos[i].position.set(m(q.x), 0, m(q.y)); L.sacos[i].rotation.z = Math.sin(tj * s.w + s.fase) * 0.08; });
+  I.mapa.sacos.forEach((s, i) => { const q = posSaco(s, tj); L.sacos[i].position.set(m(q.x), 0, m(q.y)); L.sacos[i].rotation.z = Math.sin(tObs(tj) * s.w + s.fase) * 0.08; });
+  bolasDeFuego(vista, f.bo || [], nivel);
   I.mapa.barras.forEach((b, i) => { L.barras[i].rotation.y = -angBarra(b, tj); });
   for (const a of L.aspas) a.rotation.x = t * 9;
   // personajes
@@ -365,8 +392,12 @@ function hudPantalla(ctx, vista, f, yoD, W, H, dt, t, nivel, tj) {
   ctx.fillStyle = '#ff6b00'; ctx.fillRect(12, H * 0.3 + H * 0.4 * (1 - alt), 14, H * 0.4 * alt);
   M.rotulo(ctx, '🌋', 19, H * 0.27, 16);
   if (f.f === 'juego') {
+    const fz = fase(tj);
+    const NOMBRES = [['FÁCIL', '#80ed99'], ['NORMAL', '#ffd23f'], ['🔥 MUY DIFÍCIL', '#ff4d4d']];
+    M.rotulo(ctx, `Dificultad: ${NOMBRES[fz][0]}`, W - 12, 110, 13, NOMBRES[fz][1], 1, 'right');
     const falta = faltaSubida(tj);
-    if (tj > 6 && falta < 5) M.rotulo(ctx, `🌋 La lava sube en ${Math.ceil(falta)}…`, W / 2, H * 0.2, base * 0.05, '#ff8c42', 0.7 + Math.sin(t * 10) * 0.3);
+    if (falta === null) M.rotulo(ctx, '🌋 ¡La lava no para de subir!', W / 2, H * 0.2, base * 0.04, '#ff6b00', 0.6 + Math.sin(t * 6) * 0.3);
+    else if (falta < 5) M.rotulo(ctx, fz === 1 && tj >= 42 ? `🔥 MUY DIFÍCIL en ${Math.ceil(falta)}…` : `🌋 La lava sube en ${Math.ceil(falta)}…`, W / 2, H * 0.2, base * 0.05, '#ff8c42', 0.7 + Math.sin(t * 10) * 0.3);
   }
   if (yoD) {
     if (yoD.fa) M.rotulo(ctx, '👻 Eres un fantasma: SOPLA (A) para tirar a los vivos', W / 2, H - 24, 14, '#cfe9ff');
@@ -414,7 +445,12 @@ export function efecto(vista, e) {
       for (let k = 0; k < 6; k++) M.chispas(E, e.x + Math.cos(e.a) * (60 + k * 40), e.y + Math.sin(e.a) * (60 + k * 40), 0xcfe9ff, 2, e.z / 40 + 1);
       sonido.fiu?.(0.6); return true;
     }
-    case 'subeLava': aviso(vista, '🌋 ¡La lava sube! Busca un mueble más alto', '#ff6b00', 3); sonido.alarma?.(); vibrar(200); return true;
+    case 'subeLava': aviso(vista, '🌋 ¡La lava sube otra vez! Busca un mueble más alto', '#ff6b00', 3); sonido.alarma?.(); vibrar(200); return true;
+    case 'dificultad':
+      if (e.n === 1) { aviso(vista, '⚠️ NIVEL NORMAL: la lava empieza a subir y todo va más rápido', '#ffd23f', 3.5); sonido.alarma?.(); }
+      else { aviso(vista, '🔥 ¡MUY DIFÍCIL! La lava no para de subir y caen bolas de fuego', '#ff4d4d', 4); sonido.alarma?.(); setTimeout(() => sonido.alarma?.(), 400); vibrar(300); }
+      return true;
+    case 'impacto': M.chispas(E, e.x, e.y, 0xff6b00, 14, 1); sonido.boom?.(0.6); return true;
     case 'finRonda': {
       const g = (e.ganadores || []).map(nombre).join(', ');
       aviso(vista, g ? `🏆 ¡${g} gana la ronda!` : '¡Nadie ha sobrevivido!', '#ffd23f', 4); sonido.gol?.();

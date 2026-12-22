@@ -25,25 +25,44 @@ export const LAVA = {
 
 // ---------- la lava sube por escalones ----------
 // (cada 25 s sube un poco, en 3 s, y tapa los muebles bajos)
-const PASOS_LAVA = [0, 28, 62, 98, 136, 176];
-export function nivelLava(t) {
-  const tt = Math.max(0, t - 6);                 // 6 s de margen al empezar
-  const i = Math.floor(tt / 25);
-  if (i <= 0) return 0;
-  const desde = PASOS_LAVA[Math.min(PASOS_LAVA.length - 1, i - 1)], hasta = PASOS_LAVA[Math.min(PASOS_LAVA.length - 1, i)];
-  return desde + (hasta - desde) * Math.min(1, (tt - i * 25) / 3);   // sube en 3 s
+// ---------- DIFICULTAD PROGRESIVA ----------
+//   0–30 s  FÁCIL:     la lava no sube, obstáculos lentos
+//   30–50 s NORMAL:    la lava sube dos escalones, obstáculos a velocidad normal
+//   50 s →  MUY DIFÍCIL: la lava sube sin parar, todo va rapidísimo y caen bolas de fuego
+export const T_NORMAL = 30, T_DIFICIL = 50;
+export function fase(t) { return t < T_NORMAL ? 0 : t < T_DIFICIL ? 1 : 2; }
+const VEL_FASE = [0.55, 1, 1.75];
+// "tiempo de obstáculos": la integral de la velocidad (así no pegan saltos al cambiar de fase)
+export function tObs(t) {
+  if (t < T_NORMAL) return t * VEL_FASE[0];
+  if (t < T_DIFICIL) return T_NORMAL * VEL_FASE[0] + (t - T_NORMAL) * VEL_FASE[1];
+  return T_NORMAL * VEL_FASE[0] + (T_DIFICIL - T_NORMAL) * VEL_FASE[1] + (t - T_DIFICIL) * VEL_FASE[2];
 }
-// segundos que faltan para la siguiente subida (para avisar)
-export function faltaSubida(t) { const tt = Math.max(0, t - 6); return 25 - (tt % 25); }
+export function velObs(t) { return VEL_FASE[fase(t)]; }
+
+// nivel de la lava (px)
+export function nivelLava(t) {
+  const escalon = (t0, desde, hasta) => (t < t0 ? desde : desde + (hasta - desde) * Math.min(1, (t - t0) / 3));
+  if (t < T_NORMAL) return 0;
+  if (t < 42) return escalon(T_NORMAL, 0, 30);
+  if (t < T_DIFICIL) return escalon(42, 30, 62);
+  return Math.min(215, 62 + (t - T_DIFICIL) * 3.4);    // muy difícil: sube sin parar
+}
+// segundos que faltan para la siguiente subida (null si ya sube sin parar)
+export function faltaSubida(t) { return t < T_NORMAL ? T_NORMAL - t : t < 42 ? 42 - t : t < T_DIFICIL ? T_DIFICIL - t : null; }
+
+// bolas de fuego (fase muy difícil): las decide el servidor; aquí solo su tamaño
+export const BOLA = { R: 70, AVISO: 1.3 };
 
 // ---------- obstáculos que se mueven ----------
 // saco de boxeo colgado: péndulo
 export function posSaco(s, t) {
-  const a = Math.sin(t * s.w + s.fase) * s.amp;
-  return { x: s.x + Math.cos(s.dir) * a, y: s.y + Math.sin(s.dir) * a, vx: Math.cos(s.dir) * Math.cos(t * s.w + s.fase) * s.amp * s.w, vy: Math.sin(s.dir) * Math.cos(t * s.w + s.fase) * s.amp * s.w };
+  const to = tObs(t), amp = s.amp * (0.75 + 0.25 * fase(t));
+  const a = Math.sin(to * s.w + s.fase) * amp, v = Math.cos(to * s.w + s.fase) * amp * s.w * velObs(t);
+  return { x: s.x + Math.cos(s.dir) * a, y: s.y + Math.sin(s.dir) * a, vx: Math.cos(s.dir) * v, vy: Math.sin(s.dir) * v };
 }
 // barra giratoria (como la aguja de un reloj): ángulo
-export function angBarra(b, t) { return b.fase + b.vel * t; }
+export function angBarra(b, t) { return b.fase + b.vel * tObs(t); }
 
 // distancia de un punto a un segmento
 function distSeg(px, py, ax, ay, bx, by) {
@@ -103,7 +122,7 @@ export function pasoLava(p, e, mapa, t, dt) {
   p.vy += (ty - p.vy) * Math.min(1, control * dt);
   // viento de los ventiladores
   for (const w of mapa.vientos || []) {
-    if (Math.abs(p.x - w.x) < w.w / 2 && Math.abs(p.y - w.y) < w.h / 2) { p.vx += w.dx * w.f * dt; p.vy += w.dy * w.f * dt; }
+    if (Math.abs(p.x - w.x) < w.w / 2 && Math.abs(p.y - w.y) < w.h / 2) { p.vx += w.dx * w.f * velObs(t) * dt; p.vy += w.dy * w.f * velObs(t) * dt; }
   }
   // empujón (B): un pequeño acelerón hacia delante
   if (pulsaB && p.cdEmpujon === 0 && p.aturdido === 0) { p.empujando = 0.18; p.cdEmpujon = 1.4; ev.push('empujon'); }

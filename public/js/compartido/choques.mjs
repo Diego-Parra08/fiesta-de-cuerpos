@@ -17,12 +17,23 @@ export const COCHE = {
   SALTO: 430, G: 1500, CD_SALTO: 2.5,
 };
 
+// ---------- obstáculos que se mueven (dependen solo del tiempo t) ----------
+// molino: dos brazos que giran alrededor de una torre
+export function angMolino(mo, t) { return mo.fase + mo.vel * t; }
+// barrera que se desliza de un lado a otro
+export function posBarrera(b, t) { const k = Math.sin(t * Math.PI * 2 / b.per + b.fase); return { x: b.x + b.dx * k, y: b.y + b.dy * k }; }
+function distSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+  const k = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+  return { d: Math.hypot(px - (ax + dx * k), py - (ay + dy * k)), k };
+}
+
 // ¿Estoy encima de una mancha de aceite / una flecha de turbo?
 function enCirculo(p, c) { return Math.hypot(p.x - c.x, p.y - c.y) < c.r; }
 function enRect(p, r) { return Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2; }
 
 // Un paso del coche. p: { x, y, ang, vel, vx, vy, z, vz, turbo, cdTurbo, cdSalto, antA, antB, girando, vmax }
-export function pasoCoche(p, e, mapa, dt) {
+export function pasoCoche(p, e, mapa, dt, t = 0) {
   const C = COCHE, ev = [];
   const pulsaA = !!e.a && !p.antA; p.antA = !!e.a;
   const pulsaB = !!e.b && !p.antB; p.antB = !!e.b;
@@ -31,7 +42,9 @@ export function pasoCoche(p, e, mapa, dt) {
   p.cdSalto = Math.max(0, (p.cdSalto || 0) - dt);
   p.girando = Math.max(0, (p.girando || 0) - dt);
   const enAire = p.z > 0.5;
-  const aceite = !enAire && (mapa.aceite || []).some((a) => enCirculo(p, a));
+  const aceite = !enAire && ((mapa.aceite || []).some((a) => enCirculo(p, a)) || (mapa.aceiteDin || []).some((a) => enCirculo(p, a)));
+  // rampas: si pasas rápido por encima, ¡a volar!
+  if (!enAire) for (const r of mapa.rampas || []) if (enRect(p, r) && p.vx * Math.cos(r.ang) + p.vy * Math.sin(r.ang) > 220 && p.vz <= 0) { p.vz = 560; ev.push('rampa'); }
   if (!enAire) for (const f of mapa.flechas || []) if (enRect(p, f)) { if (p.turbo < 0.5) ev.push('flecha'); p.turbo = Math.max(p.turbo, 0.6); }
 
   if (p.girando > 0) {
@@ -43,7 +56,7 @@ export function pasoCoche(p, e, mapa, dt) {
     const vol = Math.max(-1, Math.min(1, e.x || 0));
     if (pulsaA && p.cdTurbo === 0) { p.turbo = C.T_TURBO; p.cdTurbo = C.CD_TURBO; ev.push('turbo'); }
     if (pulsaB && p.cdSalto === 0 && !enAire) { p.vz = C.SALTO; p.cdSalto = C.CD_SALTO; ev.push('salto'); }
-    const vmax = p.vmax || C.VMAX;
+    const vmax = (p.vmax || C.VMAX) * (p.lento > 0 ? 0.5 : 1);
     const objetivo = p.turbo > 0 ? C.TURBO : gas * (gas < 0 ? vmax * 0.55 : vmax);
     const dv = objetivo - p.vel;
     p.vel += Math.sign(dv) * Math.min(Math.abs(dv), (Math.abs(objetivo) < Math.abs(p.vel) ? 1.6 : 1) * C.ACEL * dt);
@@ -65,6 +78,48 @@ export function pasoCoche(p, e, mapa, dt) {
   if (p.x > mapa.ancho - R) { p.x = mapa.ancho - R; if (p.vx > 0) rebote('x'); }
   if (p.y < R) { p.y = R; if (p.vy < 0) rebote('y'); }
   if (p.y > mapa.alto - R) { p.y = mapa.alto - R; if (p.vy > 0) rebote('y'); }
+  if (p.z < 40) {
+    // setas de pinball: rebote fortísimo
+    for (const c of mapa.setas || []) {
+      const ox = p.x - c.x, oy = p.y - c.y, d = Math.hypot(ox, oy);
+      if (d < c.r + R && d > 0) {
+        const nx = ox / d, ny = oy / d;
+        p.x = c.x + nx * (c.r + R + 1); p.y = c.y + ny * (c.r + R + 1);
+        const vn = p.vx * nx + p.vy * ny;
+        p.vx += (-vn * 1.6 + 420) * nx; p.vy += (-vn * 1.6 + 420) * ny; p.vel *= 0.3;
+        ev.push('seta');
+      }
+    }
+    // molinos: los brazos te barren
+    for (const mo of mapa.molinos || []) {
+      const ox = p.x - mo.x, oy = p.y - mo.y, d = Math.hypot(ox, oy);
+      if (d < mo.r + R) { const nx = ox / (d || 1), ny = oy / (d || 1); p.x = mo.x + nx * (mo.r + R); p.y = mo.y + ny * (mo.r + R); const vn = p.vx * nx + p.vy * ny; if (vn < 0) { p.vx -= 1.6 * vn * nx; p.vy -= 1.6 * vn * ny; p.vel *= 0.4; } }
+      const a = angMolino(mo, t);
+      for (const k of [1, -1]) {
+        const bx = mo.x + Math.cos(a) * mo.largo * k, by = mo.y + Math.sin(a) * mo.largo * k;
+        const { d: dd, k: kk } = distSeg(p.x, p.y, mo.x, mo.y, bx, by);
+        if (dd < R + 14 && kk > 0) {
+          const tx = -Math.sin(a) * k * Math.sign(mo.vel), ty = Math.cos(a) * k * Math.sign(mo.vel);
+          const vBrazo = Math.abs(mo.vel) * mo.largo * kk;
+          p.vx = tx * (vBrazo * 1.6 + 350) + Math.cos(a) * k * 120; p.vy = ty * (vBrazo * 1.6 + 350) + Math.sin(a) * k * 120;
+          p.vel *= 0.3; p.x += tx * 6; p.y += ty * 6;
+          ev.push('molino');
+          break;
+        }
+      }
+    }
+    // barreras que se deslizan
+    for (const b of mapa.barreras || []) {
+      const q = posBarrera(b, t);
+      const dx = p.x - q.x, dy = p.y - q.y;
+      const ox = b.w / 2 + R - Math.abs(dx), oy = b.h / 2 + R - Math.abs(dy);
+      if (ox > 0 && oy > 0) {
+        if (ox < oy) { p.x += Math.sign(dx || 1) * ox; p.vx = Math.sign(dx || 1) * Math.max(Math.abs(p.vx) * 0.6, 200); }
+        else { p.y += Math.sign(dy || 1) * oy; p.vy = Math.sign(dy || 1) * Math.max(Math.abs(p.vy) * 0.6, 200); }
+        p.vel *= 0.4; ev.push('pared');
+      }
+    }
+  }
   // columnas (círculos): rebote
   for (const c of mapa.columnas || []) {
     const ox = p.x - c.x, oy = p.y - c.y, d = Math.hypot(ox, oy);

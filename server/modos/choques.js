@@ -11,6 +11,8 @@
 //  tiene unos segundos de escudo para escapar.
 //  En cada ronda cambian los papeles: todos sois policía una vez.
 //  Botones: A = TURBO, B = SALTITO (para pasar por encima del aceite).
+//  Pista muy movida: molino central que barre, setas de pinball, barreras
+//  que se deslizan, rampas para volar, flechas de turbo, aceite y cajas sorpresa.
 // ============================================================
 
 const { choques } = require('../compartido');
@@ -40,21 +42,39 @@ function tamPista(n) { return n <= 4 ? [2000, 1400] : n <= 6 ? [2400, 1600] : n 
 
 function construirPista(n) {
   const [W, H] = tamPista(n);
-  // columnas en una rejilla (con un hueco grande en el centro)
-  const columnas = [];
-  for (const fx of [0.25, 0.5, 0.75]) for (const fy of [0.3, 0.7]) {
-    if (fx === 0.5) continue;
-    columnas.push({ x: Math.round(W * fx), y: Math.round(H * fy), r: 55 });
-  }
-  columnas.push({ x: Math.round(W * 0.5), y: Math.round(H * 0.5), r: 85 });   // la del centro, más gorda
+  const R = (v) => Math.round(v);
+  const brazo = Math.min(W, H) * 0.22;
+  // el molino del centro: una torre con dos brazos que barren
+  const molinos = [{ x: R(W / 2), y: R(H / 2), r: 80, largo: R(brazo), vel: 0.85, fase: 0 }];
+  // setas de pinball en las cuatro esquinas del centro
+  const setas = [[0.22, 0.27], [0.78, 0.27], [0.22, 0.73], [0.78, 0.73]].map(([fx, fy]) => ({ x: R(W * fx), y: R(H * fy), r: 58 }));
+  // barreras acolchadas que se deslizan arriba y abajo por los lados
+  const barreras = [
+    { x: R(W * 0.08), y: R(H / 2), w: 50, h: 260, dx: 0, dy: R(H * 0.26), per: 6, fase: 0 },
+    { x: R(W * 0.92), y: R(H / 2), w: 50, h: 260, dx: 0, dy: R(H * 0.26), per: 6, fase: Math.PI },
+  ];
+  // carriles rápidos arriba y abajo: flecha de turbo → rampa → flecha
   const flechas = [
-    { x: W * 0.5, y: H * 0.14, w: 220, h: 90, ang: 0 }, { x: W * 0.5, y: H * 0.86, w: 220, h: 90, ang: Math.PI },
-    { x: W * 0.1, y: H * 0.5, w: 90, h: 220, ang: Math.PI / 2 }, { x: W * 0.9, y: H * 0.5, w: 90, h: 220, ang: -Math.PI / 2 },
-  ].map((f) => ({ ...f, x: Math.round(f.x), y: Math.round(f.y) }));
-  const aceite = [
-    { x: W * 0.33, y: H * 0.5, r: 100 }, { x: W * 0.67, y: H * 0.5, r: 100 }, { x: W * 0.5, y: H * 0.32, r: 85 },
-  ].map((a) => ({ ...a, x: Math.round(a.x), y: Math.round(a.y) }));
-  return { ancho: W, alto: H, columnas, flechas, aceite };
+    { x: W * 0.3, y: H * 0.1, w: 220, h: 90, ang: 0 }, { x: W * 0.7, y: H * 0.1, w: 220, h: 90, ang: 0 },
+    { x: W * 0.7, y: H * 0.9, w: 220, h: 90, ang: Math.PI }, { x: W * 0.3, y: H * 0.9, w: 220, h: 90, ang: Math.PI },
+  ].map((f) => ({ ...f, x: R(f.x), y: R(f.y) }));
+  const rampas = [
+    { x: R(W * 0.5), y: R(H * 0.1), w: 150, h: 120, ang: 0 }, { x: R(W * 0.5), y: R(H * 0.9), w: 150, h: 120, ang: Math.PI },
+    { x: R(W * 0.5), y: R(H * 0.1), w: 150, h: 120, ang: Math.PI }, { x: R(W * 0.5), y: R(H * 0.9), w: 150, h: 120, ang: 0 },
+  ];
+  const aceite = [{ x: R(W * 0.36), y: R(H * 0.5), r: 95 }, { x: R(W * 0.64), y: R(H * 0.5), r: 95 }];
+  // cajas sorpresa (vuelven a salir a los 8 s)
+  const cajas = [[0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]].map(([fx, fy]) => ({ x: R(W * fx), y: R(H * fy) }));
+  return { ancho: W, alto: H, columnas: [], setas, molinos, barreras, flechas, rampas, aceite, cajas };
+}
+
+// ¿Este sitio está lejos de todos los obstáculos? (para colocar coches)
+function sitioLibre(mapa, x, y) {
+  if (x < 120 || y < 120 || x > mapa.ancho - 120 || y > mapa.alto - 120) return false;
+  for (const s of mapa.setas) if (Math.hypot(x - s.x, y - s.y) < s.r + 130) return false;
+  for (const mo of mapa.molinos) if (Math.hypot(x - mo.x, y - mo.y) < mo.largo + 90) return false;
+  for (const b of mapa.barreras) if (Math.abs(x - b.x) < 160) return false;
+  return true;
 }
 
 class Juego {
@@ -71,6 +91,8 @@ class Juego {
     this.totalRondas = Math.min(6, Math.max(2, Math.ceil(n / this.policiasPorRonda)));
     this.ronda = 0;
     this.jugadores = new Map();
+    this.cajas = this.mapa.cajas.map(() => 0);   // 0 = está; >0 = segundos para volver
+    this.mapa.aceiteDin = [];
     this.nuevaRonda();
   }
 
@@ -87,15 +109,16 @@ class Juego {
     for (const d of this.datos) {
       const poli = polis.has(d.id);
       let x, y, ang;
-      if (poli) { x = W / 2 + (iP - (p - 1) / 2) * 130; y = H / 2 + 240; ang = Math.PI / 2; iP++; }
-      else {   // los ladrones, repartidos alrededor de la pista mirando hacia fuera
-        const a = (iL / Math.max(1, ladrones.length)) * Math.PI * 2; iL++;
-        x = W / 2 + Math.cos(a) * W * 0.36; y = H / 2 + Math.sin(a) * H * 0.34; ang = a;
+      if (poli) { x = W * 0.2; y = H / 2 + (iP - (p - 1) / 2) * 140; ang = 0; iP++; }
+      else {   // los ladrones, repartidos por la pista (lejos de los obstáculos)
+        let intento = 0;
+        do { const a = ((iL + intento * 0.13) / Math.max(1, ladrones.length)) * Math.PI * 2; x = W / 2 + Math.cos(a) * W * 0.36; y = H / 2 + Math.sin(a) * H * 0.38; ang = a; intento++; } while (!sitioLibre(this.mapa, x, y) && intento < 40);
+        iL++;
       }
       this.jugadores.set(d.id, {
         id: d.id, nombre: d.nombre, rol: poli ? 'policia' : 'ladron',
         x, y, z: 0, vx: 0, vy: 0, vz: 0, ang, vel: 0, turbo: 0, cdTurbo: 0, cdSalto: 0, antA: false, antB: false,
-        girando: 0, escudo: poli ? 0 : 1.5, vmax: poli ? COCHE.VMAX * 1.06 : COCHE.VMAX, huida: 0,
+        girando: 0, lento: 0, escudo: poli ? 0 : 1.5, vmax: poli ? COCHE.VMAX * 1.06 : COCHE.VMAX, huida: 0,
         entrada: { x: 0, y: 0, a: false, b: false }, stats: this.stats.get(d.id),
       });
     }
@@ -131,8 +154,13 @@ class Juego {
     if (jugando) this.t += dt;
     for (const j of this.jugadores.values()) {
       j.escudo = Math.max(0, j.escudo - dt);
+      j.lento = Math.max(0, (j.lento || 0) - dt);
       const e = jugando ? j.entrada : { x: 0, y: 0, a: false, b: false };
-      const ev = pasoCoche(j, e, this.mapa, dt);
+      const ev = pasoCoche(j, e, this.mapa, dt, this.t);
+      if (ev.includes('seta')) this.eventos.push({ t: 'seta', id: j.id, x: r1(j.x), y: r1(j.y) });
+      if (ev.includes('molino')) this.eventos.push({ t: 'molino', id: j.id, x: r1(j.x), y: r1(j.y) });
+      if (ev.includes('rampa')) this.eventos.push({ t: 'rampa', id: j.id });
+      if (jugando) this.cogerCaja(j);
       for (const s of ev) {
         if (s === 'turbo') { j.stats.turbos++; this.eventos.push({ t: 'turbo', id: j.id }); }
         if (s === 'salto') j.stats.saltos++;
@@ -144,10 +172,30 @@ class Juego {
       }
     }
     this.choques();
+    // cajas que vuelven a salir y aceite que se seca
+    this.cajas = this.cajas.map((c) => Math.max(0, c - dt));
+    this.mapa.aceiteDin = this.mapa.aceiteDin.filter((a) => (a.vida -= dt) > 0);
     if (jugando && this.t >= this.ajustes.duracion) {
       this.fase = 'finRonda'; this.tFase = 0;
       this.eventos.push({ t: 'finRonda', n: this.ronda });
     }
+  }
+
+  // Caja sorpresa: el ladrón puede sacar escudo, mancha de aceite o turbo; la policía, super turbo o un "pulso" que frena a los ladrones cercanos
+  cogerCaja(j) {
+    this.mapa.cajas.forEach((c, i) => {
+      if (this.cajas[i] > 0 || j.girando > 0 || j.z > 60) return;
+      if (Math.hypot(j.x - c.x, j.y - c.y) > COCHE.R + 34) return;
+      this.cajas[i] = 8;
+      const premios = j.rol === 'policia' ? ['superturbo', 'pulso'] : ['escudo', 'aceite', 'turbo'];
+      const p = premios[Math.floor(Math.random() * premios.length)];
+      if (p === 'escudo') j.escudo = Math.max(j.escudo, 4);
+      if (p === 'turbo') { j.turbo = COCHE.T_TURBO; j.cdTurbo = 0; }
+      if (p === 'superturbo') { j.turbo = 2.2; j.cdTurbo = 0; }
+      if (p === 'aceite') this.mapa.aceiteDin.push({ x: r1(j.x - Math.cos(j.ang) * 110), y: r1(j.y - Math.sin(j.ang) * 110), r: 90, vida: 10 });
+      if (p === 'pulso') for (const o of this.jugadores.values()) if (o.rol === 'ladron' && Math.hypot(o.x - j.x, o.y - j.y) < 450) o.lento = 2.5;
+      this.eventos.push({ t: 'caja', id: j.id, premio: p, x: r1(c.x), y: r1(c.y) });
+    });
   }
 
   // Choques entre coches (rebote) y ¡pillado! si un policía toca a un ladrón
@@ -196,7 +244,7 @@ class Juego {
         id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z), vx: r2(j.vx / 60), vy: r2(j.vy / 60), vz: r1(j.vz), c: j.girando > 0 ? 'mareo' : j.turbo > 0 ? 'celebra' : 'feliz',
         m: j.girando > 0 ? 1 : 0, g: this.fase !== 'juego' ? 1 : 0,
         an: r2(j.ang), ve: r1(j.vel), rol: j.rol === 'policia' ? 'p' : 'l',
-        gi: j.girando > 0 ? 1 : 0, es: j.escudo > 0 ? 1 : 0, tu: j.turbo > 0 ? 1 : 0,
+        gi: j.girando > 0 ? 1 : 0, es: j.escudo > 0 ? 1 : 0, tu: j.turbo > 0 ? 1 : 0, le: j.lento > 0 ? 1 : 0,
         ct: r2(j.cdTurbo / COCHE.CD_TURBO), cs: r2(j.cdSalto / COCHE.CD_SALTO),
       });
     }
@@ -204,6 +252,7 @@ class Juego {
       t: Date.now(), tj: r2(this.t), f: this.fase, tf: r1(this.tFase), rn: this.ronda,
       tiempo: this.fase === 'juego' ? Math.max(0, Math.ceil(this.ajustes.duracion - this.t)) : null,
       j: jug, pts: Object.fromEntries([...this.puntos].map(([k, v]) => [k, Math.floor(v)])),
+      cj: this.cajas.map((c) => (c > 0 ? 0 : 1)), ad: this.mapa.aceiteDin.map((a) => [a.x, a.y, a.r]),
     };
   }
 
