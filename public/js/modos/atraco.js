@@ -99,6 +99,16 @@ function foto(img) {
   return texturas.get(img);
 }
 
+// "$" pintado en el saco del botín
+let texDolar = null;
+function texturaDolar() {
+  if (texDolar) return texDolar;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d'); c.font = 'bold 52px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineWidth = 6; c.strokeStyle = '#3e2723'; c.strokeText('$', 32, 34); c.fillStyle = '#fff3c4'; c.fillText('$', 32, 34);
+  texDolar = new THREE.CanvasTexture(cv); return texDolar;
+}
+
 // Suelo de parqué (tablas de madera) que se repite
 let texParquet = null;
 function texturaParquet(ancho, largo) {
@@ -359,7 +369,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
       const info = vista.jugadoresSala.get(p.id) || { color: '#ccc', nombre: '?' };
       const disfrazado = pareceP && d.rol !== 'p';
       g = M.crearPersonaje(pareceP ? AZUL_POLI : info.color, disfrazado ? 'Policía' : info.nombre, pareceP ? '#8fb8ff' : '#ffffff', disfrazado ? null : info.quien);
-      disfrazar(g, pareceP, !disfrazado && !!info.quien);
+      M.vestir(g, pareceP ? 'policia' : 'ladron', { acento: info.color });
       g.userData.clave = clave;
       E.mundo.add(g); A.modelos.set(p.id, g);
     }
@@ -374,7 +384,12 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     const u = g.userData;
     if (u.botin !== d.ll.length) {
       u.extra.clear(); u.botin = d.ll.length;
-      if (d.ll.length) { const saco = new THREE.Mesh(new THREE.SphereGeometry(0.25 + d.ll.length * 0.06, 10, 8), new THREE.MeshLambertMaterial({ color: 0x8d6e63 })); saco.position.set(-0.45, 1.1, 0); u.extra.add(saco); }
+      if (d.ll.length) {
+        const r = 0.25 + d.ll.length * 0.06;
+        const saco = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), new THREE.MeshLambertMaterial({ color: 0x8d6e63 })); saco.position.set(-0.5, 1.1, 0); u.extra.add(saco);
+        const nudo = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 8), new THREE.MeshLambertMaterial({ color: 0x6d4c41 })); nudo.position.set(-0.5, 1.1 + r + 0.05, 0); u.extra.add(nudo);
+        const dolar = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaDolar(), depthWrite: false })); dolar.scale.setScalar(r * 1.1); dolar.position.set(-0.5 - r * 0.95, 1.1, 0); u.extra.add(dolar);
+      }
     }
     // revelado por la alarma: los policías lo ven a través de las paredes
     const atraves = soyPoli && d.rol === 'l' && (d.rv || (yoD.tb && d.en));
@@ -413,27 +428,6 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   ctx.clearRect(0, 0, W, H);
   hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t);
   return true;
-}
-
-function disfrazar(g, poli, conFoto = false) {
-  const u = g.userData;
-  if (poli) {
-    const gorra = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.36, 0.2, 12), new THREE.MeshLambertMaterial({ color: 0x14213d }));
-    gorra.position.y = 1.55; g.add(gorra);
-    const visera = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.4), new THREE.MeshLambertMaterial({ color: 0x0b0f1f }));
-    visera.position.set(0.3, 1.47, 0); g.add(visera);
-    const placa = new THREE.Mesh(new THREE.CircleGeometry(0.07, 6), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
-    placa.position.set(0.43, 0.95, 0.12); placa.rotation.y = Math.PI / 2; g.add(placa);
-  } else if (conFoto) {
-    // con la foto en la cara: gorro negro de ladrón en vez de antifaz
-    const gorro = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x111111 }));
-    gorro.position.y = 1.5; g.add(gorro);
-    u.cuerpo.material = u.cuerpo.material.clone();
-  } else {
-    const antifaz = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.07, 6, 20), new THREE.MeshLambertMaterial({ color: 0x111111 }));
-    antifaz.rotation.x = Math.PI / 2; antifaz.position.y = 1.28; g.add(antifaz);
-    u.cuerpo.material = u.cuerpo.material.clone();
-  }
 }
 
 // ------------------------------------------------------------

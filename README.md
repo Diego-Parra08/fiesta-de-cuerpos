@@ -439,3 +439,10 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
   - Las piezas fijas se fusionan en pocas mallas (`fusionar` en `motor3d.js`) para que vaya fluido en el móvil.
 - **Mapas según los jugadores:** laberinto del infectado (11×7 con 4 o menos, hasta 17×10 con 9 o más), mapas de Captura la bandera (del 80 % al 112 %), pista de la carrera más ancha con 6 o más coches. (Ya lo hacían el fútbol, el sumo y el atraco.)
 - **Detalles 3D:** personajes con zapatillas y cinturón, fogonazo en la boca del cañón al disparar.
+
+## Versión 2.4
+
+- **Caras:** fotos nuevas de Millergo, Pol y DieGoat; Martínez y Choi añadidos a la pandilla (12 en total).
+- **Trajes 3D** (`vestir()` y `TRAJES` en `motor3d.js`):
+  - **Captura la bandera:** cada jugador lleva un traje distinto según su puesto en la sala: samurái, rey, superhéroe, monje galáctico, vikingo, pirata, astronauta, ninja, mago, gladiador y vaquero. La capa, el fajín, la cinta o el escudo van del color de su equipo.
+  - **Atraco:** los vigilantes van de policía (uniforme azul marino, gorra de plato con placa, corbata, placa en el pecho, cinturón con funda, radio y hombreras). Los ladrones van de negro (gorro, cinturón con bolsillos, antifaz si no tienen foto y brazalete del color del jugador). El saco del botín lleva un «$».
