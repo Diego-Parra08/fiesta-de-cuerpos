@@ -69,6 +69,18 @@ export const INFO_MODOS = {
       'A los 35 s la plataforma empieza a encogerse. Gana quien antes gane 3 rondas (o 2, o 4).',
     ],
   },
+  infectado: {
+    resumen: 'Un laberinto a oscuras. Uno empieza INFECTADO: si te toca, te contagia y pasas a su bando.',
+    puntos: [
+      'Humanos: solo veis un poco a vuestro alrededor y el minimapa solo muestra lo explorado.',
+      'El infectado ve todo el laberinto, pero a los humanos solo de cerca… o cuando hacen RUIDO.',
+      'Correr hace ruido. Si mueves el joystick solo un poco, andas despacio y en silencio.',
+      'Botón PUERTA: los humanos abren y cierran puertas. El infectado las rompe a golpes (botón GOLPE).',
+      'El infectado va un poco más rápido, y aún más cuando quedan pocos humanos.',
+      'Caos: apagones, paredes que se mueven, trampillas (toboganes) y teletransportes.',
+      'Si queda algún humano al acabar el tiempo, ganan los humanos. Laberinto nuevo en cada ronda.',
+    ],
+  },
 };
 
 // ------------------------------------------------------------
@@ -83,7 +95,7 @@ function personajes(clave, n) {
 export function dibujarIlustracion(modo, ctx, w, h, t, dt) {
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0, 0, w, h, 14); ctx.clip();
-  const f = { pruebas, futbol, nave, marioneta, sumo }[modo];
+  const f = { pruebas, futbol, nave, marioneta, sumo, infectado }[modo];
   if (f) f(ctx, w, h, t, dt);
   ctx.restore();
 }
@@ -324,4 +336,26 @@ function sumo(ctx, w, h, t, dt) {
   b.actualizar(dt, { expr: vuela > 0 ? 'susto' : 'feliz', mirar: { x: -1, y: 0 } });
   if (vuela < 1.7) { ctx.save(); ctx.translate(bx, cy); dibujarPersonaje(ctx, { color: '#3ec1ff', anim: b, z: bz / (s * 0.7), expr: vuela > 0 ? 'susto' : 'feliz', escala: s * 0.7 * (vuela > 1.2 ? Math.max(0.2, 1 - (vuela - 1.2) * 1.5) : 1) }); ctx.restore(); }
   if (vuela > 1.6 && vuela < 2) { ctx.strokeStyle = 'rgba(220,240,255,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(bx, cy + 20 * s, 10 * s + (vuela - 1.6) * 80 * s, 4 * s + (vuela - 1.6) * 30 * s, 0, 0, 7); ctx.stroke(); }
+}
+
+// --- El infectado: un humano huye por el pasillo y el zombi le sigue ---
+function infectado(ctx, w, h, t, dt) {
+  const s = h / 230;
+  ctx.fillStyle = '#353a49'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#565c70';
+  ctx.fillRect(0, h * 0.2, w, 16 * s); ctx.fillRect(0, h * 0.95, w, 16 * s);
+  ctx.fillRect(w * 0.12, 0, 16 * s, h * 0.2);
+  const [hum, zom] = personajes('infectado', 2);
+  const ciclo = (t % 4) / 4;
+  const hx = w * (0.15 + ciclo * 0.95), zx = hx - w * 0.33 + Math.sin(t * 3) * 6;
+  hum.actualizar(dt, { vx: 300, expr: 'susto', mirar: { x: 1, y: 0 } });
+  zom.actualizar(dt, { vx: 300, expr: 'esfuerzo', mirar: { x: 1, y: 0 } });
+  ctx.save(); ctx.translate(zx, h * 0.86); dibujarPersonaje(ctx, { color: '#7cc576', anim: zom, expr: 'esfuerzo', escala: s * 0.7 });
+  ctx.strokeStyle = '#4f8f45'; ctx.lineWidth = 7 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(10 * s, -45 * s); ctx.lineTo(38 * s, -55 * s); ctx.moveTo(10 * s, -38 * s); ctx.lineTo(40 * s, -42 * s); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.translate(hx, h * 0.86); dibujarPersonaje(ctx, { color: '#ffd23f', anim: hum, expr: 'susto', escala: s * 0.7 }); ctx.restore();
+  // oscuridad alrededor del humano
+  const g = ctx.createRadialGradient(hx, h * 0.7, 20 * s, hx, h * 0.7, 110 * s);
+  g.addColorStop(0, 'rgba(4,4,10,0)'); g.addColorStop(1, 'rgba(4,4,10,0.92)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
 }
