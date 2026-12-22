@@ -12,6 +12,9 @@
 import * as M from '../motor3d.js';
 import { girarEntrada, rayoCirculo, primeraPared } from '../compartido/fps.mjs';
 import { sonido, vibrar } from '../audio.js';
+import { fotoCara } from '../personaje.js';
+
+const ICONO_ARMA = { cuchillo: '🔪', mina: '💣', sniper: '🎯', escopeta: '💥', ballesta: '🏹', minigun: '🔫', rifle: '🔫', subfusil: '🔫', pistolas: '🔫' };
 
 const { THREE } = M;
 const COLOR = { rojo: '#ff4d6d', azul: '#4cc9f0' };
@@ -187,7 +190,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
       g = M.crearPersonaje(info.color, info.nombre, COLOR[d.eq], info.quien);
       // cada uno con un traje distinto (según su puesto en la sala), con detalles del color de su equipo
       const puesto = Math.max(0, [...vista.jugadoresSala.keys()].indexOf(p.id));
-      M.vestir(g, M.TRAJES[puesto % M.TRAJES.length], { acento: COLOR[d.eq] });
+      M.vestir(g, M.TRAJES.includes(info.traje) ? info.traje : M.TRAJES[puesto % M.TRAJES.length], { acento: COLOR[d.eq] });
       E.mundo.add(g); B.modelos.set(p.id, g);
     }
     g.visible = !d.m;
@@ -370,8 +373,8 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
   }
   minimapa(ctx, vista, f, yoD, yo, W, H, t);
   // lista de bajas (arriba a la derecha)
-  B.muertes = B.muertes.filter((q) => (q.t += dt) < 5);
-  B.muertes.slice(-4).forEach((q, i) => M.rotulo(ctx, q.txt, W - 10, 70 + i * 18, 13, q.color, Math.min(1, (5 - q.t) * 2), 'right'));
+  B.muertes = B.muertes.filter((q) => (q.t += dt) < 6);
+  B.muertes.slice(-4).forEach((q, i) => filaBaja(ctx, vista, q, W - 10, 64 + i * 26));
   // avisos grandes
   B.avisos = B.avisos.filter((q) => (q.t += dt) < q.dur);
   B.avisos.slice(-2).forEach((q, i) => M.rotulo(ctx, q.txt, W / 2, H * 0.3 + i * base * 0.07, base * 0.045, q.color, Math.min(1, (q.dur - q.t) * 2)));
@@ -461,6 +464,34 @@ function mira(ctx, W, H) {
 // ============================================================
 //  Efectos
 // ============================================================
+// Una fila de la lista de bajas: [cara] Asesino  🔫  [cara] Víctima  (con el color de cada equipo)
+function filaBaja(ctx, vista, q, xDer, y) {
+  const info = (id) => vista.jugadoresSala.get(id) || { nombre: '?' };
+  const col = (id) => COLOR[info(id).equipo] || '#ffffff';
+  const partes = [];
+  if (q.de && q.de !== q.id) partes.push({ id: q.de }, { txt: ICONO_ARMA[q.como] || '🔫' });
+  else partes.push({ txt: '💀' });
+  partes.push({ id: q.id });
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (6 - q.t) * 2);
+  ctx.font = 'bold 13px "Trebuchet MS", sans-serif'; ctx.textBaseline = 'middle';
+  const ancho = (p) => (p.id ? 20 + ctx.measureText(info(p.id).nombre).width + 6 : ctx.measureText(p.txt).width + 8);
+  const total = partes.reduce((a, p) => a + ancho(p), 0) + 10;
+  ctx.fillStyle = q.mia ? 'rgba(255,210,63,0.35)' : 'rgba(15,15,35,0.6)';
+  ctx.beginPath(); ctx.roundRect(xDer - total, y - 11, total, 22, 11); ctx.fill();
+  let x = xDer - total + 6;
+  for (const p of partes) {
+    if (p.id) {
+      const foto = fotoCara(info(p.id).quien);
+      ctx.fillStyle = col(p.id); ctx.beginPath(); ctx.arc(x + 8, y, 9, 0, 7); ctx.fill();
+      if (foto) { ctx.save(); ctx.beginPath(); ctx.arc(x + 8, y, 8, 0, 7); ctx.clip(); ctx.drawImage(foto, x, y - 8, 16, 16); ctx.restore(); }
+      ctx.fillStyle = col(p.id); ctx.fillText(info(p.id).nombre, x + 20, y + 1);
+    } else { ctx.fillStyle = '#ffffff'; ctx.fillText(p.txt, x + 2, y + 1); }
+    x += ancho(p);
+  }
+  ctx.restore();
+}
+
 function aviso(vista, txt, color = '#ffffff', dur = 3) { vista.ban.avisos.push({ txt, color, t: 0, dur }); }
 
 export function efecto(vista, e) {
@@ -491,9 +522,13 @@ export function efecto(vista, e) {
       if (e.de === vista.miId) { B.marca = 0.25; sonido.clic?.(); }
       return true;
     case 'baja': {
-      const txt = e.de && e.de !== e.id ? `${nombre(e.de)} ${e.como === 'cuchillo' ? '🔪' : e.como === 'mina' ? '💣' : '🔫'} ${nombre(e.id)}` : `💀 ${nombre(e.id)}`;
-      const col = vista.jugadoresSala.get(e.de)?.equipo === miEq ? '#80ed99' : '#ff8080';
-      B.muertes.push({ txt, color: col, t: 0 });
+      B.muertes.push({ de: e.de, id: e.id, como: e.como, t: 0, mia: e.de === vista.miId || soyYo });
+      // rachas y otros momentos
+      if (e.primera) aviso(vista, `🩸 ¡Primera baja de la partida: ${nombre(e.de)}!`, '#ff8080', 2.5);
+      if (e.corta >= 3 && e.de && e.de !== e.id) aviso(vista, `✂️ ${nombre(e.de)} ha cortado la racha de ${nombre(e.id)} (${e.corta})`, '#ffd23f', 3);
+      if (e.racha === 3) { aviso(vista, `🔥 ¡${nombre(e.de)} está en racha! 3 seguidas`, '#ff9f1c', 3); sonido.pitido?.(); }
+      else if (e.racha === 5) { aviso(vista, `⚡ ¡${nombre(e.de)} es IMPARABLE! 5 seguidas`, '#ffd23f', 3.5); sonido.pitido?.(); }
+      else if (e.racha >= 7 && e.racha % 2 === 1) { aviso(vista, `👑 ¡${nombre(e.de)} es una LEYENDA! ${e.racha} seguidas`, '#ffd23f', 4); sonido.pitido?.(); }
       if (soyYo) { aviso(vista, e.de ? `☠️ Te ha eliminado ${nombre(e.de)}` : '☠️ Has muerto', '#ff8080', 2.5); vibrar(300); B.panelFirma = ''; }
       if (e.de === vista.miId) { aviso(vista, `💥 Has eliminado a ${nombre(e.id)}`, '#80ed99', 1.6); sonido.plof(0.8); }
       M.chispas(E, e.x, e.y, 0xffffff, 12, 1);

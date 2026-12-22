@@ -35,10 +35,12 @@ function construir(vista) {
   A.modelos.clear(); A.giros.clear(); A.humos.clear();
   vista.mapa = I.mapa;
   M.construirMapa(E, I.mapa, I.mapa.tema);
-  // techo oscuro con lámparas (da sensación de interior)
-  const techo = new THREE.Mesh(new THREE.PlaneGeometry(M.m(I.mapa.ancho), M.m(I.mapa.alto)), new THREE.MeshBasicMaterial({ color: 0x1c2233, side: THREE.DoubleSide }));
-  techo.rotation.x = Math.PI / 2; techo.position.set(M.m(I.mapa.ancho) / 2, 3.8, M.m(I.mapa.alto) / 2);
+  const Lm = I.limites || { x0: 520, x1: I.mapa.ancho - 80, y0: 100, y1: I.mapa.alto - 100 };
+  // techo oscuro con lámparas (solo encima del museo: fuera se ve el cielo de noche)
+  const techo = new THREE.Mesh(new THREE.PlaneGeometry(M.m(Lm.x1 - Lm.x0 + 40), M.m(Lm.y1 - Lm.y0 + 40)), new THREE.MeshBasicMaterial({ color: 0x1c2233, side: THREE.DoubleSide }));
+  techo.rotation.x = Math.PI / 2; techo.position.set(M.m((Lm.x0 + Lm.x1) / 2), 3.8, M.m((Lm.y0 + Lm.y1) / 2));
   E.mundo.add(techo);
+  construirJardin(E, I, Lm);
   for (const s of I.salas) {
     const l = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.08, 16), new THREE.MeshBasicMaterial({ color: 0xfff4d6 }));
     l.position.set(M.m(s.x), 3.75, M.m(s.y)); E.mundo.add(l);
@@ -49,10 +51,8 @@ function construir(vista) {
   const zona = new THREE.Mesh(new THREE.CircleGeometry(M.m(220), 32), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.25 }));
   zona.rotation.x = -Math.PI / 2; zona.position.set(M.m(I.furgo.x), 0.03, M.m(I.furgo.y)); E.mundo.add(zona);
   // suelo de parqué dentro del museo y zócalo oscuro
-  const xs = I.salas.map((q) => q.x - q.w / 2), xe = I.salas.map((q) => q.x + q.w / 2);
-  const x0 = Math.min(...xs), x1 = Math.max(...xe, I.seguridad.x + 400);
-  const parq = new THREE.Mesh(new THREE.PlaneGeometry(M.m(x1 - x0), M.m(1600)), new THREE.MeshLambertMaterial({ map: texturaParquet(M.m(x1 - x0), M.m(1600)) }));
-  parq.rotation.x = -Math.PI / 2; parq.position.set(M.m((x0 + x1) / 2), 0.012, M.m(900)); E.mundo.add(parq);
+  const parq = new THREE.Mesh(new THREE.PlaneGeometry(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)), new THREE.MeshLambertMaterial({ map: texturaParquet(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)) }));
+  parq.rotation.x = -Math.PI / 2; parq.position.set(M.m((Lm.x0 + Lm.x1) / 2), 0.012, M.m((Lm.y0 + Lm.y1) / 2)); E.mundo.add(parq);
   // plantas en las esquinas de cada galería
   for (const q of I.salas) for (const sy of [-1, 1]) {
     const pl = modeloPlanta(); pl.position.set(M.m(q.x + q.w / 2 - 55), 0, M.m(q.y + sy * (q.h / 2 - 55))); E.mundo.add(pl);
@@ -72,17 +72,67 @@ function construir(vista) {
     hoja.position.y = 1.5; g.add(hoja);
     const luz = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
     luz.position.set(0, 2.2, 0); g.add(luz);
-    g.position.set(M.m(p.x), 0, M.m(p.y)); E.mundo.add(g); return g;
+    g.position.set(M.m(p.x), 0, M.m(p.y)); E.mundo.add(g);
+    // puertas que dan a la calle: cartel verde de SALIDA (se ve aunque esté abierta)
+    const fuera = Math.abs(p.y - Lm.y0) < 5 || Math.abs(p.y - Lm.y1) < 5 || Math.abs(p.x - Lm.x1) < 5;
+    if (fuera) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaCartel('SALIDA', '#1f9d55') })); sp.scale.set(1.1, 0.38, 1); sp.position.set(M.m(p.x), 3.25, M.m(p.y)); E.mundo.add(sp); }
+    return g;
   });
-  // cámaras de vigilancia
-  for (const c of I.camaras) {
+  // cámaras de vigilancia (las de fuera, en un poste)
+  A.camaras = I.camaras.map((c) => {
     const g = new THREE.Group();
     const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.25), new THREE.MeshLambertMaterial({ color: 0xeeeeee }));
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
     led.position.set(0.26, 0.05, 0); g.add(cuerpo, led);
-    g.position.set(M.m(c.x), 3.3, M.m(c.y)); g.rotation.y = -c.a; g.rotation.z = -0.4;
+    const alto = c.fuera ? 3.0 : 3.3;
+    g.position.set(M.m(c.x), alto, M.m(c.y)); g.rotation.y = -c.a; g.rotation.z = -0.4;
     E.mundo.add(g);
-  }
+    if (c.fuera) { const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3, 8), new THREE.MeshLambertMaterial({ color: 0x444a55 })); poste.position.set(M.m(c.x), 1.5, M.m(c.y)); E.mundo.add(poste); }
+    return { g, led, rota: false };
+  });
+}
+
+// Cartel con texto (SALIDA…)
+const carteles = new Map();
+function texturaCartel(txt, fondo) {
+  const k = txt + fondo;
+  if (carteles.has(k)) return carteles.get(k);
+  const cv = document.createElement('canvas'); cv.width = 192; cv.height = 64;
+  const c = cv.getContext('2d');
+  c.fillStyle = fondo; c.fillRect(0, 0, 192, 64); c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(4, 4, 184, 56);
+  c.fillStyle = '#ffffff'; c.font = 'bold 30px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`🏃 ${txt}`, 96, 34);
+  const t = new THREE.CanvasTexture(cv); carteles.set(k, t); return t;
+}
+
+// El jardín de fuera: camino de piedra alrededor, farolas, árboles y la furgoneta aparcada
+function construirJardin(E, I, Lm) {
+  const g = new THREE.Group();
+  const piedra = new THREE.MeshLambertMaterial({ color: 0x7d838d });
+  const banda = (x, y, w, h) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(M.m(w), M.m(h)), piedra); b.rotation.x = -Math.PI / 2; b.position.set(M.m(x), 0.011, M.m(y)); g.add(b); };
+  const A0 = Lm.x0 - 330, A1 = Lm.x1 + 200;
+  banda((A0 + A1) / 2, Lm.y0 - 150, A1 - A0, 170);           // calle de arriba
+  banda((A0 + A1) / 2, Lm.y1 + 150, A1 - A0, 170);           // calle de abajo
+  banda(Lm.x1 + 160, (Lm.y0 + Lm.y1) / 2, 170, Lm.y1 - Lm.y0 + 470);   // calle de atrás
+  banda(Lm.x0 - 175, (Lm.y0 + Lm.y1) / 2, 170, Lm.y1 - Lm.y0 + 470);   // delante
+  const poste = new THREE.MeshLambertMaterial({ color: 0x2b2f38 }), bombilla = new THREE.MeshBasicMaterial({ color: 0xfff1b8 });
+  const farola = (x, y) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.2, 8), poste); p.position.set(M.m(x), 1.6, M.m(y)); g.add(p);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), bombilla); b.position.set(M.m(x), 3.3, M.m(y)); g.add(b);
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(1.4, 20), new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.12, depthWrite: false }));
+    halo.rotation.x = -Math.PI / 2; halo.position.set(M.m(x), 0.02, M.m(y)); g.add(halo);
+  };
+  for (let x = Lm.x0 + 200; x < Lm.x1; x += 620) { farola(x, Lm.y0 - 260); farola(x, Lm.y1 + 260); }
+  for (let y = Lm.y0 + 250; y < Lm.y1; y += 620) farola(Lm.x1 + 270, y);
+  const tronco = new THREE.MeshLambertMaterial({ color: 0x5a3d25 }), copa = new THREE.MeshLambertMaterial({ color: 0x1f4d2b });
+  const az = (k) => { const v = Math.sin(k * 91.7) * 43758.5; return v - Math.floor(v); };
+  const arbol = (x, y, k) => {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.6, 6), tronco); t.position.set(M.m(x), 0.8, M.m(y)); g.add(t);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(1.0 + az(k) * 0.4, 2.6, 7), copa); c.position.set(M.m(x), 2.6, M.m(y)); g.add(c);
+  };
+  let k = 0;
+  for (let x = Lm.x0 - 250; x < Lm.x1 + 250; x += 260) { arbol(x + az(k) * 60, 40 + az(k + 1) * 40, k++); arbol(x + az(k) * 60, I.mapa.alto - 40 - az(k + 1) * 40, k++); }
+  for (let y = 120; y < I.mapa.alto - 120; y += 260) arbol(I.mapa.ancho - 45 - az(k) * 30, y, k++);
+  E.mundo.add(M.fusionar(g));
 }
 
 // ------------------------------------------------------------
@@ -315,7 +365,8 @@ export function alEstado(vista, foto) {
   if (!yo) return;
   if (A.primera || yo.rol !== A.rolAnterior) {
     A.primera = false; A.rolAnterior = yo.rol;
-    A.mira.giro = yo.rol === 'p' ? Math.PI * 0.75 : Math.atan2((yo.y < 900 ? 500 : 1300) - yo.y, 520 - yo.x); A.mira.incl = 0;
+    const en = (vista.init.entradas || [{ x: 520, y: 500 }, { x: 520, y: 1300 }])[yo.y < vista.init.mapa.alto / 2 ? 0 : 1];
+    A.mira.giro = yo.rol === 'p' ? Math.PI * 0.75 : Math.atan2(en.y - yo.y, en.x - yo.x); A.mira.incl = 0;
     vista.extraEntrada = { r: A.mira.giro, p: 0 }; vista.enviarEntradaAhora?.();
   }
   // los ladrones chocan con las puertas cerradas (los policías tienen llave)
@@ -409,6 +460,13 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     const es = g.userData.estrella;
     if (es) { es.est.rotation.y = t * 2; es.est.position.y = 3.25 + Math.sin(t * 3) * 0.08; es.aro.material.opacity = 0.45 + Math.sin(t * 6) * 0.3; es.aro.visible = est === 0; }
   });
+  // ---------- cámaras (rotas: LED apagado, cabeza caída y chispas) ----------
+  (A.camaras || []).forEach((c, i) => {
+    const rota = !!(f.cr && f.cr[i]);
+    if (rota !== c.rota) { c.rota = rota; c.led.material.color.setHex(rota ? 0x222222 : 0xff0000); c.g.rotation.z = rota ? -1.1 : -0.4; }
+    else if (!rota) c.led.visible = Math.sin(t * 4 + i) > -0.6;
+    if (rota && Math.random() < dt * 1.5) M.chispas(E, I.camaras[i].x, I.camaras[i].y, 0xffe066, 4, 3.0);
+  });
   // ---------- puertas ----------
   A.puertas.forEach((g, i) => { g.visible = !!f.pu[i]; if (g.visible && soyPoli) g.children[0].material.opacity = 0.6; });
   // ---------- humo ----------
@@ -457,12 +515,14 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
       const k = f.ob.findIndex(([est, x, y], i) => { const pa = I.obras[i].pared; if (est === 0 && pa !== undefined && pa !== null && (yo.x - x) * Math.cos(pa) + (yo.y - y) * Math.sin(pa) < 0) return false; return (est === 0 || est === 2) && Math.hypot(x - yo.x, y - yo.y) < 110; });
       if (k >= 0 && yoD.ll.length < I.maxObras) { const o = I.obras[k]; M.rotulo(ctx, `Pulsa COGER: ${o.estrella ? '★ ' : ''}${o.nombre} (${euros(o.valor)})${o.estrella ? ' 🚨 ¡OBRA ESTRELLA!' : o.tipo === 'joya' ? ' ⚠️ ¡alarma!' : o.tipo === 'estatua' ? ' (pesa)' : ''}`, W / 2, H * 0.62, 14, '#ffffff'); }
       else if (I.puertas.some((p, i) => f.pu[i] && Math.hypot(p.x - yo.x, p.y - yo.y) < 130)) M.rotulo(ctx, 'Mantén ABRIR para forzar la cerradura', W / 2, H * 0.62, 14, '#ffffff');
+      else if (I.camaras.some((c, i) => !(f.cr && f.cr[i]) && Math.hypot(c.x - yo.x, c.y - yo.y) < 140)) M.rotulo(ctx, '📷 Mantén el botón para ROMPER la cámara', W / 2, H * 0.62, 14, '#ffffff');
     }
     if (yoD.fz > 0) M.barra(ctx, W / 2 - 80, H * 0.66, 160, 12, yoD.fz, '#ffd23f');
     if (yoD.di) M.rotulo(ctx, '🥸 Disfrazado de policía', W / 2, H * 0.2, 15, '#8fb8ff');
     if (yoD.rv) M.rotulo(ctx, '🚨 ¡La policía sabe dónde estás!', W / 2, H * 0.25, 16, '#ff4d6d', 0.7 + Math.sin(t * 8) * 0.3);
     if (yoD.en) M.rotulo(ctx, '📷 Te está viendo una cámara', W / 2, H * 0.3, 13, '#ff8080');
   }
+  if (soyPoli && yoD.rp > 0) { M.rotulo(ctx, '🔧 Arreglando la cámara…', W / 2, H * 0.6, 14, '#80ed99'); M.barra(ctx, W / 2 - 80, H * 0.64, 160, 12, yoD.rp, '#80ed99'); }
   // aturdido
   if (yoD.m) { ctx.fillStyle = 'rgba(255,240,120,0.35)'; ctx.fillRect(0, 0, W, H); M.rotulo(ctx, '⚡ ¡TASER! Vuelves a la furgoneta…', W / 2, H * 0.4, base * 0.06, '#ffd23f'); }
   // fases
@@ -504,6 +564,7 @@ function minimapa(ctx, vista, f, yoD, yo, W, H, t) {
     ctx.fillStyle = '#ff2a2a'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 16;
     ctx.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? r * 0.45 : r, a = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke();
   }
+  if (soyPoli) I.camaras.forEach((c, i) => { if (f.cr && f.cr[i]) { ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 26; ctx.beginPath(); ctx.moveTo(c.x - 60, c.y - 60); ctx.lineTo(c.x + 60, c.y + 60); ctx.moveTo(c.x + 60, c.y - 60); ctx.lineTo(c.x - 60, c.y + 60); ctx.stroke(); } });
   const punto = (x, y, c, r = 60) => { ctx.fillStyle = c; ctx.strokeStyle = '#1b1b2f'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); };
   for (const q of f.j) {
     if (q.id === vista.miId || q.m) continue;
@@ -526,10 +587,12 @@ function tablet(ctx, vista, f, yo, W, H, t) {
   ctx.save(); ctx.translate(x0, y0); ctx.scale(k, k);
   ctx.fillStyle = '#0b2b1a'; ctx.fillRect(0, 0, map.ancho, map.alto);
   ctx.fillStyle = '#2f6b4a'; for (const r of map.cajas) ctx.fillRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h);
-  for (const c of I.camaras) {
-    ctx.fillStyle = 'rgba(128,237,153,0.12)'; ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.rango, c.a - c.abre, c.a + c.abre); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#80ed99'; ctx.beginPath(); ctx.arc(c.x, c.y, 40, 0, 7); ctx.fill();
-  }
+  I.camaras.forEach((c, i) => {
+    const rota = f.cr && f.cr[i];
+    if (!rota) { ctx.fillStyle = 'rgba(128,237,153,0.12)'; ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.rango, c.a - c.abre, c.a + c.abre); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = rota ? '#ff4d6d' : '#80ed99'; ctx.beginPath(); ctx.arc(c.x, c.y, rota ? 60 : 40, 0, 7); ctx.fill();
+    if (rota) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 90px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✕', c.x, c.y + 4); }
+  });
   for (const q of f.j) {
     if (q.rol === 'p') { ctx.fillStyle = '#8fb8ff'; ctx.beginPath(); ctx.arc(q.x, q.y, 55, 0, 7); ctx.fill(); continue; }
     if (f.vc.includes(q.id) || q.rv) { ctx.fillStyle = Math.sin(t * 10) > 0 ? '#ff4d6d' : '#ffffff'; ctx.beginPath(); ctx.arc(q.x, q.y, 80, 0, 7); ctx.fill(); }
@@ -594,6 +657,13 @@ export function efecto(vista, e) {
     case 'disfraz': if (soyYo) aviso(vista, '🥸 Disfrazado 8 s: los policías te ven como uno de ellos', '#8fb8ff', 2.5); return true;
     case 'alarma': aviso(vista, soyPoli ? '🚨 ¡Alarma! Ves a todos los ladrones 4 s' : '🚨 ¡La policía ha activado la alarma!', '#ff4d6d', 3); sonido.alarma?.(); return true;
     case 'camara': if (soyPoli) aviso(vista, `📷 Cámara ${e.cam + 1}: ¡hay alguien!`, '#80ed99', 1.6); return true;
+    case 'camaraRota':
+      if (soyPoli) { aviso(vista, `📷 ¡Han roto la cámara ${e.cam + 1}! Ve a arreglarla (sale con ✕ en el mapa)`, '#ff8080', 3); sonido.alarma?.(); }
+      else if (soyYo) aviso(vista, '📷 ¡Cámara rota! La policía no ve esta zona hasta que la arregle', '#ffd23f', 2.5);
+      sonido.crack?.(); return true;
+    case 'camaraArreglada':
+      if (soyPoli) aviso(vista, `🔧 ${e.id === vista.miId ? 'Has arreglado' : `${nombre(e.id)} ha arreglado`} la cámara ${e.cam + 1}`, '#80ed99', 2);
+      return true;
     case 'puertaForzada': if (soyYo) aviso(vista, '🔓 ¡Puerta abierta!', '#ffd23f', 1.5); sonido.crack?.(); return true;
     case 'aFurgo': return true;
     case 'finRonda': sonido.gol?.(); return true;

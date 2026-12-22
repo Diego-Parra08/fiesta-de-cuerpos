@@ -20,6 +20,8 @@ const COLORES = ['#ff5a5f', '#3ec1ff', '#ffd23f', '#7ae582', '#b388ff',
                  '#ff9f1c', '#ff70c8', '#2ee6c9', '#c0ff3e', '#f4f1de'];
 const SOMBREROS = ['ninguno', 'copa', 'gorra', 'corona', 'fiesta', 'peluca', 'vikingo', 'pirata', 'chef', 'helice', 'cresta', 'mago'];
 const CARAS = ['ninguno', 'bigote', 'gafas', 'nariz', 'barba', 'monoculo', 'parche', 'gafas3d'];
+// Trajes de los modos 3D (Captura la bandera); los modelos están en public/js/motor3d.js
+const TRAJES = ['samurai', 'rey', 'superheroe', 'monje', 'vikingo', 'pirata', 'astronauta', 'ninja', 'mago', 'gladiador', 'vaquero'];
 // La pandilla: fotos de las caras en public/caras (las elige cada uno si el admin lo activa)
 const PANDILLA = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../public/caras/pandilla.json'), 'utf8')).map((p) => p.id);
 // Emotes (la misma lista que public/js/emotes.js)
@@ -99,6 +101,7 @@ class Sala {
         id: j.id, nombre: j.nombre, color: j.color,
         sombrero: j.sombrero, cara: j.cara, emotes: j.emotes,
         quien: this.carasPandilla ? j.quien || null : null,
+        traje: j.traje || null,
         equipo: j.equipo, conectado: j.conectado,
         voto: j.voto,
         personaje: j.personaje,
@@ -173,6 +176,7 @@ class Sala {
       sombrero: 'ninguno',
       cara: 'ninguno',
       quien: null,               // quién es de la pandilla (para ponerle su cara)
+      traje: null,               // traje en los modos 3D (null = el que toque)
       emotes: [...EMOTES_DEFECTO],   // sus 4 emotes favoritos
       tEmote: 0, tChat: 0,          // para que nadie los use sin parar
       voto: null,                // a qué modo quiere jugar
@@ -502,6 +506,16 @@ class GestorSalas {
       const j = s.jugador(socket.data.jugadorId);
       if (!j) return;
       j.quien = PANDILLA.includes(datos.valor) ? datos.valor : null;
+      s.enviarSala();
+    });
+
+    // ---- traje para Captura la bandera ----
+    socket.on('traje', (datos) => {
+      const s = this.salaDe(socket);
+      if (!s || !datos) return;
+      const j = s.jugador(socket.data.jugadorId);
+      if (!j) return;
+      j.traje = TRAJES.includes(datos.valor) ? datos.valor : null;
       s.enviarSala();
     });
 

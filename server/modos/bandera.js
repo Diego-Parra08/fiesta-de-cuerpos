@@ -123,7 +123,8 @@ class Juego {
       giro: 0, incl: 0, principal: 'rifle', armas: [], actual: 0, mun: {},
       vida: VIDA, escudo: 0, muerto: 0, proteccion: 0, cdDisparo: 0, recargando: 0, giroMinigun: 0, cdCuchillo: 0,
       antC: false, antBc: false, pot: {}, marcado: 0, lento: 0, cdMina: 0, ultimoDano: null,
-      stats: { bajas: 0, muertes: 0, capturas: 0, robos: 0, devueltas: 0, cuchilladas: 0, disparos: 0, aciertos: 0, potenciadores: 0, sniper: 0 },
+      stats: { bajas: 0, muertes: 0, capturas: 0, robos: 0, devueltas: 0, cuchilladas: 0, disparos: 0, aciertos: 0, potenciadores: 0, sniper: 0, mejorRacha: 0 },
+      racha: 0,
     };
     this.jugadores.set(d.id, j);
     this.prepararArmas(j);
@@ -195,9 +196,18 @@ class Juego {
     vic.vida = 0;
     vic.muerto = T_REAPARECER;
     vic.stats.muertes++;
-    if (ata && ata !== vic) { ata.stats.bajas++; if (como === 'sniper') ata.stats.sniper++; if (como === 'cuchillo') ata.stats.cuchilladas++; }
+    const corta = vic.racha || 0;   // la racha que tenía la víctima (¡se la han cortado!)
+    vic.racha = 0;
+    let racha = 0;
+    if (ata && ata !== vic) {
+      ata.stats.bajas++; if (como === 'sniper') ata.stats.sniper++; if (como === 'cuchillo') ata.stats.cuchilladas++;
+      ata.racha = (ata.racha || 0) + 1; racha = ata.racha;
+      ata.stats.mejorRacha = Math.max(ata.stats.mejorRacha, racha);
+    }
+    const primera = !this.hayBajas && !!ata && ata !== vic;
+    if (primera) this.hayBajas = true;
     this.soltarBandera(vic);
-    this.eventos.push({ t: 'baja', id: vic.id, de: ata ? ata.id : null, como, x: r1(vic.x), y: r1(vic.y) });
+    this.eventos.push({ t: 'baja', id: vic.id, de: ata ? ata.id : null, como, racha, corta, primera, x: r1(vic.x), y: r1(vic.y) });
   }
 
   // ============================================================
@@ -510,6 +520,7 @@ class Juego {
     const pl = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
     premio('Ladrón de banderas', (n) => pl(n, 'captura', 'capturas'), 'capturas');
     premio('Rambo', (n) => pl(n, 'baja', 'bajas'), 'bajas');
+    premio('Imparable', (n) => `Racha de ${pl(n, 'baja', 'bajas')} sin morir`, 'mejorRacha');
     premio('Chef', (n) => pl(n, 'cuchillada mortal', 'cuchilladas mortales'), 'cuchilladas');
     premio('Ojo de halcón', (n) => pl(n, 'baja con sniper', 'bajas con sniper'), 'sniper');
     premio('Guardián', (n) => `Ha devuelto la bandera ${pl(n, 'vez', 'veces')}`, 'devueltas');

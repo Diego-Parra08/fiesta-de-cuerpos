@@ -27,7 +27,8 @@ const { FIS, pasoJugador, moverYChocar } = fisica;
 const { girarEntrada, rayoCirculo, primeraPared, hayVision, envolver } = fps;
 
 const R = FIS.RADIO_JUGADOR;
-const H = 1800;
+// el museo está rodeado por un jardín: se puede dar la vuelta por fuera
+const H = 2400, FUERA = 300;
 const T_RONDA_DEF = 240;
 const FURGO = { x: 230, y: H / 2 };
 const MAX_OBRAS = 3;
@@ -68,8 +69,8 @@ function columnasPara(n) { return n <= 4 ? 2 : n <= 6 ? 3 : n <= 10 ? 4 : 5; }
 function construirMuseo(nJug) {
   const cajas = [], puertas = [];
   const cols = columnasPara(nJug);
-  const X = Array.from({ length: cols + 1 }, (_, i) => 520 + 820 * i), Y = [100, 900, 1700], T = 40, HUECO = 190;
-  const W = X[cols] + 80;
+  const X = Array.from({ length: cols + 1 }, (_, i) => 520 + 820 * i), Y = [FUERA + 100, FUERA + 900, FUERA + 1700], T = 40, HUECO = 190;
+  const W = X[cols] + 340;
   const pared = (x, y, w, h) => cajas.push({ x, y, w, h, t: 'museo' });
   // pared vertical en x de y0 a y1 con hueco centrado (o sin hueco)
   const vertical = (x, y0, y1, conHueco, puerta) => {
@@ -86,10 +87,17 @@ function construirMuseo(nJug) {
     pared((c + HUECO / 2 + x1) / 2, y, x1 - c - HUECO / 2, T);
     if (puerta) puertas.push({ x: c, y, w: HUECO, h: T - 10, cerrada: puerta === 'cerrada' });
   };
-  // contorno: pared izquierda con dos entradas, resto cerrado
+  // contorno: dos entradas a la izquierda, salidas de emergencia arriba y abajo y una puerta trasera
   vertical(X[0], Y[0], Y[1], true, null); vertical(X[0], Y[1], Y[2], true, null);
-  horizontal(Y[0], X[0], X[cols], false); horizontal(Y[2], X[0], X[cols], false);
-  vertical(X[cols], Y[0], Y[2], false);
+  const salidaArriba = cols >= 3 ? 1 : 0, salidaAbajo = Math.max(1, cols - 2);
+  for (let c = 0; c < cols; c++) {
+    if (c === cols - 1) horizontal(Y[0], X[c], X[c + 1], false);                       // sala de seguridad: sin salida
+    else horizontal(Y[0], X[c], X[c + 1], c === salidaArriba, c === salidaArriba ? 'abierta' : null);
+    horizontal(Y[2], X[c], X[c + 1], c === salidaAbajo, c === salidaAbajo ? 'cerrada' : null);
+  }
+  vertical(X[cols], Y[0], Y[1], false);
+  vertical(X[cols], Y[1], Y[2], true, 'cerrada');                                     // puerta trasera
+  const entradas = [{ x: X[0], y: (Y[0] + Y[1]) / 2 }, { x: X[0], y: (Y[1] + Y[2]) / 2 }];
   // tabiques interiores: puertas abiertas y cerradas alternadas
   for (let i = 1; i < cols; i++) {
     vertical(X[i], Y[0], Y[1], true, i % 2 ? 'abierta' : 'cerrada');
@@ -147,13 +155,24 @@ function construirMuseo(nJug) {
   // la furgoneta de los ladrones (fuera)
   cajas.push({ x: FURGO.x - 90, y: FURGO.y, w: 90, h: 200, t: 'coche', alto: 2.2 });
   // muebles en la sala de seguridad
-  cajas.push({ x: X[cols] - 220, y: 250, w: 200, h: 60, t: 'caja' });
+  cajas.push({ x: X[cols] - 220, y: Y[0] + 150, w: 200, h: 60, t: 'caja' });
+  // jardín de fuera: setos para esconderse (lejos de las puertas)
+  for (let i = 1; i < cols; i++) {
+    cajas.push({ x: X[i], y: Y[0] - 150, w: 200, h: 50, t: 'seto' });
+    cajas.push({ x: X[i], y: Y[2] + 150, w: 200, h: 50, t: 'seto' });
+  }
+  cajas.push({ x: X[cols] + 170, y: Y[1], w: 50, h: 220, t: 'seto' });
+  cajas.push({ x: 300, y: Y[0] - 60, w: 160, h: 50, t: 'seto' }, { x: 300, y: Y[2] + 60, w: 160, h: 50, t: 'seto' });
   // cámaras: una por galería, en una esquina, mirando al centro
   const camaras = galerias.map((s, i) => {
     const cx = s.x - s.w / 2 + 60, cy = s.y + (i % 2 ? s.h / 2 - 60 : -s.h / 2 + 60);
     return { x: cx, y: cy, a: Math.atan2(s.y - cy, s.x - cx), rango: 950, abre: 0.75, sala: i };
   });
-  return { ancho: W, alto: H, cajas, puertas, obras, camaras, dino, seguridad: { x: seg.x + 60, y: 450 }, salas: galerias.map(({ x, y, w, h }) => ({ x, y, w, h })) };
+  // dos cámaras fuera, en las esquinas de atrás, vigilando los caminos
+  camaras.push({ x: X[cols] + 60, y: Y[0] - 60, a: Math.PI, rango: 1400, abre: 0.35, sala: camaras.length, fuera: true });
+  camaras.push({ x: X[cols] + 60, y: Y[2] + 60, a: Math.PI, rango: 1400, abre: 0.35, sala: camaras.length, fuera: true });
+  for (const c of camaras) { c.rota = false; c.prog = 0; c.rep = 0; }
+  return { ancho: W, alto: H, cajas, puertas, obras, camaras, dino, entradas, limites: { x0: X[0], x1: X[cols], y0: Y[0], y1: Y[2] }, seguridad: { x: seg.x + 60, y: seg.y - 50 }, salas: galerias.map(({ x, y, w, h }) => ({ x, y, w, h })) };
 }
 
 class Juego {
@@ -204,8 +223,8 @@ class Juego {
       x: 0, y: 0, vx: 0, vy: 0, z: 0, vz: 0, empujon: 0, recarga: 0, mareo: 0, cdTrampolin: 0,
       antA: false, antB: false, dir: { x: 1, y: 0 }, mult: 1, giro: 0, incl: 0,
       ant: {}, lleva: [], humos: 2, disfraz: 0, cdDisfraz: 0, cdTaser: 0, cdAlarma: 0, revelado: 0, aturdido: 0,
-      camaras: false, forzando: null,
-      stats: (viejo && viejo.stats) || { robado: 0, obras: 0, taseados: 0, aciertos: 0, puertas: 0, humos: 0, disfraces: 0, caidas: 0 },
+      camaras: false, forzando: null, rompiendo: null, reparando: null,
+      stats: (viejo && viejo.stats) || { robado: 0, obras: 0, taseados: 0, aciertos: 0, puertas: 0, humos: 0, disfraces: 0, caidas: 0, camaras: 0, reparadas: 0 },
     };
     this.colocar(j);
     return j;
@@ -217,7 +236,8 @@ class Juego {
     if (j.rol === 'ladron') j.x = FURGO.x + 30 + Math.random() * 100;
     j.vx = j.vy = 0;
     // los ladrones, mirando a la entrada del museo que tienen más cerca
-    j.giro = j.rol === 'policia' ? Math.PI * 0.75 : Math.atan2((j.y < H / 2 ? 500 : 1300) - j.y, 520 - j.x);
+    const ent = this.museo.entradas[j.y < H / 2 ? 0 : 1];
+    j.giro = j.rol === 'policia' ? Math.PI * 0.75 : Math.atan2(ent.y - j.y, ent.x - j.x);
   }
 
   anadirJugador(d) {
@@ -255,6 +275,16 @@ class Juego {
       if (o.estado === 'sitio' && o.pared !== undefined && (j.x - o.x) * Math.cos(o.pared) + (j.y - o.y) * Math.sin(o.pared) < 0) continue;
       const d = Math.hypot(o.x - j.x, o.y - j.y);
       if (d < dm) { dm = d; mejor = o; }
+    }
+    return mejor;
+  }
+
+  camaraCerca(j, rotas) {
+    let mejor = null, dm = 140;
+    for (const c of this.museo.camaras) {
+      if (c.rota !== rotas) continue;
+      const d = Math.hypot(c.x - j.x, c.y - j.y);
+      if (d < dm) { dm = d; mejor = c; }
     }
     return mejor;
   }
@@ -360,6 +390,12 @@ class Juego {
             j.forzando = p;
             if (p.forzando >= 2) { p.cerrada = false; p.forzando = 0; j.stats.puertas++; this.eventos.push({ t: 'puertaForzada', id: j.id, x: r1(p.x), y: r1(p.y) }); }
           } else { if (j.forzando) j.forzando.forzando = 0; j.forzando = null; }
+          // A (mantener) junto a una cámara: la rompe 30 s… hasta que un policía la arregle
+          const cam = !p && !this.obraCerca(j) ? this.camaraCerca(j, false) : null;
+          if (e.a && cam) {
+            cam.prog += dt; j.rompiendo = cam;
+            if (cam.prog >= 1.5) { cam.rota = true; cam.prog = 0; j.stats.camaras++; this.eventos.push({ t: 'camaraRota', id: j.id, cam: cam.sala, x: r1(cam.x), y: r1(cam.y) }); }
+          } else { if (j.rompiendo) j.rompiendo.prog = 0; j.rompiendo = null; }
           if (pulsa('a')) this.coger(j);
           if (pulsa('b') && j.humos > 0) { j.humos--; j.stats.humos++; this.humos.push({ x: j.x, y: j.y, r: 170, vida: 8 }); this.eventos.push({ t: 'humo', id: j.id, x: r1(j.x), y: r1(j.y) }); }
           if (pulsa('c') && j.cdDisfraz === 0) { j.disfraz = 8; j.cdDisfraz = 40; j.stats.disfraces++; this.eventos.push({ t: 'disfraz', id: j.id }); }
@@ -372,6 +408,12 @@ class Juego {
             this.eventos.push({ t: 'alarma', id: j.id });
           }
           if (pulsa('c')) j.camaras = !j.camaras;
+          // un policía al lado de una cámara rota la arregla (2 s quieto cerca)
+          const rota = this.camaraCerca(j, true);
+          if (rota) {
+            rota.rep += dt; j.reparando = rota;
+            if (rota.rep >= 2) { rota.rota = false; rota.rep = 0; j.stats.reparadas++; this.eventos.push({ t: 'camaraArreglada', id: j.id, cam: rota.sala }); }
+          } else { if (j.reparando) j.reparando.rep = 0; j.reparando = null; }
         }
       }
       for (const b of ['a', 'b', 'c']) j.ant[b] = !!e[b];
@@ -389,6 +431,7 @@ class Juego {
     // cámaras: ¿qué ladrones se ven? (avisan a la policía al entrar en plano)
     this.vistosCam = new Set();
     for (const c of this.museo.camaras) {
+      if (c.rota) continue;
       for (const j of this.jugadores.values()) {
         if (j.rol !== 'ladron' || j.aturdido > 0) continue;
         const dx = j.x - c.x, dy = j.y - c.y, d = Math.hypot(dx, dy);
@@ -415,10 +458,10 @@ class Juego {
   datosMuseo() {
     const m = this.museo;
     return {
-      mapa: { ancho: m.ancho, alto: H, cajas: m.cajas, tema: { cielo: '#20263a', suelo: '#e9e2d0', suelo2: 'rgba(0,0,0,0.07)', nieblaCerca: 30, nieblaLejos: 95 } },
+      mapa: { ancho: m.ancho, alto: H, cajas: m.cajas, tema: { cielo: '#141a2e', suelo: '#2f5a33', suelo2: 'rgba(0,0,0,0.07)', nieblaCerca: 30, nieblaLejos: 95 } },
       puertas: m.puertas.map(({ x, y, w, h }) => ({ x, y, w, h })),
       obras: m.obras.map(({ id, nombre, tipo, valor, bx, by, img, ar, mat, estrella, pared }) => ({ id, nombre, tipo, valor, x: bx, y: by, img, ar, mat, estrella, pared })),
-      camaras: m.camaras, salas: m.salas, dino: m.dino, furgo: FURGO, seguridad: m.seguridad,
+      camaras: m.camaras.map(({ x, y, a, rango, abre, sala, fuera }) => ({ x, y, a, rango, abre, sala, fuera })), salas: m.salas, dino: m.dino, entradas: m.entradas, limites: m.limites, furgo: FURGO, seguridad: m.seguridad,
     };
   }
 
@@ -439,7 +482,7 @@ class Juego {
         r: r2(j.giro), p: r2(j.incl), rol: j.rol === 'policia' ? 'p' : 'l',
         ll: j.lleva, hu: j.humos, di: j.disfraz > 0 ? 1 : 0, cd: r2(j.cdDisfraz / 40),
         ct: r2(j.cdTaser / 3), ca: r2(j.cdAlarma / 35), rv: j.revelado > 0 ? 1 : 0, tb: j.camaras ? 1 : 0,
-        fz: j.forzando ? r2(j.forzando.forzando / 2) : 0, mul: r2(j.mult), en: j.enCamara ? 1 : 0,
+        fz: j.forzando ? r2(j.forzando.forzando / 2) : j.rompiendo ? r2(j.rompiendo.prog / 1.5) : 0, rp: j.reparando ? r2(j.reparando.rep / 2) : 0, mul: r2(j.mult), en: j.enCamara ? 1 : 0,
       });
     }
     return {
@@ -448,6 +491,7 @@ class Juego {
       f: this.fase === 'juego' ? 'juego' : this.fase, tf: r1(this.tFase),
       j: jug, rn: this.ronda,
       pu: this.puertas.map((p) => (p.cerrada ? 1 : 0)),
+      cr: this.museo.camaras.map((c) => (c.rota ? 1 : 0)),
       ob: this.obras.map((o) => [o.estado === 'sitio' ? 0 : o.estado === 'llevada' ? 1 : o.estado === 'suelo' ? 2 : 3, r1(o.x), r1(o.y)]),
       hm: this.humos.map((h) => [r1(h.x), r1(h.y), r1(h.vida)]),
       vc: [...(this.vistosCam || [])],
@@ -470,6 +514,8 @@ class Juego {
     premio('Lupin', (n) => `Ha robado ${n.toLocaleString('es-ES')} €`, 'robado');
     premio('Coleccionista', (n) => pl(n, 'obra robada', 'obras robadas'), 'obras');
     premio('Sheriff', (n) => `Ha cazado ${pl(n, 'ladrón', 'ladrones')} con el taser`, 'taseados');
+    premio('Saboteador', (n) => `Ha roto ${pl(n, 'cámara', 'cámaras')}`, 'camaras');
+    premio('Electricista', (n) => `Ha arreglado ${pl(n, 'cámara', 'cámaras')}`, 'reparadas');
     premio('Cerrajero', (n) => `Ha forzado ${pl(n, 'puerta', 'puertas')}`, 'puertas');
     premio('Maestro del disfraz', (n) => pl(n, 'disfraz', 'disfraces'), 'disfraces');
     premio('Pararrayos', (n) => `Le han dado con el taser ${pl(n, 'vez', 'veces')}`, 'caidas');

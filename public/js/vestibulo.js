@@ -172,7 +172,15 @@ export class Vestibulo {
           ${PANDILLA.map((p) => `<button class="chip chip-cara ${p.id === yo.quien ? 'sel' : ''}" data-quien="${p.id}"><img src="caras/${p.id}.png" alt="">${esc(p.nombre)}</button>`).join('')}
           <button class="chip ${!yo.quien ? 'sel' : ''}" data-quien="">Ninguno</button>
         </div>` : '';
-      $('v-accesorios').innerHTML = filaQuien + extra + fila('sombrero', SOMBREROS, yo.sombrero) + fila('cara', CARAS, yo.cara) + filaEmotes;
+      const TRAJES_V = [['samurai', '⚔️ Samurái'], ['rey', '👑 Rey'], ['superheroe', '🦸 Superhéroe'], ['monje', '🧘 Monje galáctico'], ['vikingo', '🪓 Vikingo'], ['pirata', '🏴‍☠️ Pirata'], ['astronauta', '🚀 Astronauta'], ['ninja', '🥷 Ninja'], ['mago', '🧙 Mago'], ['gladiador', '🛡️ Gladiador'], ['vaquero', '🤠 Vaquero']];
+      const filaTraje = sala.modo === 'bandera' ? `<div class="fila-chips"><span class="etiqueta">Tu traje en Captura la bandera</span>
+          <button class="chip ${!yo.traje ? 'sel' : ''}" data-traje="">🎲 Al azar</button>
+          ${TRAJES_V.map(([id, t]) => `<button class="chip ${id === yo.traje ? 'sel' : ''}" data-traje="${id}">${t}</button>`).join('')}
+        </div>` : '';
+      $('v-accesorios').innerHTML = filaQuien + filaTraje + extra + fila('sombrero', SOMBREROS, yo.sombrero) + fila('cara', CARAS, yo.cara) + filaEmotes;
+      $('v-accesorios').querySelectorAll('[data-traje]').forEach((b) => b.addEventListener('click', () => {
+        this.socket.emit('traje', { valor: b.dataset.traje || null }); sonido.clic();
+      }));
       $('v-accesorios').querySelectorAll('[data-quien]').forEach((b) => b.addEventListener('click', () => {
         this.socket.emit('quien', { valor: b.dataset.quien || null }); sonido.clic();
       }));

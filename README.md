@@ -446,3 +446,10 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Trajes 3D** (`vestir()` y `TRAJES` en `motor3d.js`):
   - **Captura la bandera:** cada jugador lleva un traje distinto según su puesto en la sala: samurái, rey, superhéroe, monje galáctico, vikingo, pirata, astronauta, ninja, mago, gladiador y vaquero. La capa, el fajín, la cinta o el escudo van del color de su equipo.
   - **Atraco:** los vigilantes van de policía (uniforme azul marino, gorra de plato con placa, corbata, placa en el pecho, cinturón con funda, radio y hombreras). Los ladrones van de negro (gorro, cinturón con bolsillos, antifaz si no tienen foto y brazalete del color del jugador). El saco del botín lleva un «$».
+
+## Versión 2.5
+
+- **Atraco:** el museo está rodeado por un jardín con calles de piedra, farolas, árboles y setos para esconderse. Se puede dar la vuelta por fuera y entrar por una salida de emergencia arriba (abierta), otra abajo (cerrada) o por la puerta trasera (cerrada); las puertas a la calle tienen un cartel verde de SALIDA. Dos cámaras nuevas fuera vigilan los caminos de atrás.
+- **Romper cámaras:** un ladrón junto a una cámara mantiene el botón 1,5 s y la rompe (LED apagado, chispas). La policía recibe el aviso, la ve con ✕ en el mapa y la tablet, y se arregla con un policía al lado 2 s. Premios nuevos: Saboteador y Electricista.
+- **Captura la bandera:** cada uno elige su traje en el vestíbulo (o al azar). Lista de bajas con caras y colores de equipo e icono del arma; avisos de primera baja, rachas (3, 5, 7…) y racha cortada; premio «Imparable».
+- **Caras:** todas centradas y enderezadas usando la posición de los ojos.
