@@ -32,8 +32,9 @@ import * as modoNave from './modos/nave.js';
 import * as modoMarioneta from './modos/marioneta.js';
 import * as modoSumo from './modos/sumo.js';
 import * as modoInfectado from './modos/infectado.js';
+import * as modoCarrera from './modos/carrera.js';
 
-const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado };
+const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera };
 const RETRASO = 80;          // ms de interpolación para los demás
 const PASO_MS = 1000 / 60;   // la predicción va a 60 pasos/s, como el servidor
 

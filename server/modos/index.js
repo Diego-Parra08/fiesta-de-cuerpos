@@ -13,6 +13,7 @@ const nave = require('./nave');
 const marioneta = require('./marioneta');
 const sumo = require('./sumo');
 const infectado = require('./infectado');
+const carrera = require('./carrera');
 
 const MODOS = {
   pruebas,
@@ -21,6 +22,7 @@ const MODOS = {
   marioneta,
   sumo,
   infectado,
+  carrera,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -37,6 +39,8 @@ const CATALOGO = [
     desc: 'Todos contra todos en una plataforma sobre el agua. ¡El último en pie gana!' },
   { id: 'infectado', nombre: 'El infectado', disponible: true,
     desc: 'Un laberinto a oscuras. Si el infectado te toca, te contagia. ¡Sobrevive!' },
+  { id: 'carrera', nombre: 'Subasta y carrera', disponible: true,
+    desc: 'Compra trampas y poderes, elige vehículo… ¡y a correr!' },
 ];
 
 module.exports = { MODOS, CATALOGO };

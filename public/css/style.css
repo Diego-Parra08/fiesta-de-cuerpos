@@ -447,3 +447,33 @@ button, input { font-family: inherit; }
 .caja-ios p, .caja-ios li { font-size: .92em; line-height: 1.4; }
 .caja-ios ol { padding-left: 20px; margin: 8px 0 12px; }
 .ico-compartir { display: inline-block; border: 1.5px solid #8fd0ff; border-radius: 4px; padding: 0 4px; color: #8fd0ff; }
+
+/* ---------- Tienda de "Subasta y carrera" ---------- */
+#tienda-carrera { position: absolute; inset: 0; z-index: 8; background: #10102a; color: #fff; display: flex; flex-direction: column;
+  padding: calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); font-size: 13px; }
+#tienda-carrera.oculto { display: none; }
+.tc-cab { display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 15px; padding: 2px 4px 6px; }
+.tc-dinero { color: #ffd23f; font-size: 18px; }
+.tc-tiempo { color: #ff8080; }
+.tc-cuerpo { flex: 1; display: grid; grid-template-columns: 1.2fr 1.2fr 1fr; gap: 8px; min-height: 0; }
+.tc-col { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 6px; overflow: auto; min-height: 0; }
+.tc-col h4 { margin: 0 0 5px; font-size: 13px; color: #ffd23f; }
+.tc-col h4 small { color: #aaa; font-weight: normal; }
+.tc-vehs, .tc-objs { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
+.tc-veh, .tc-obj, .tc-esp { background: #2c2b52; color: #fff; border: 2px solid transparent; border-radius: 8px; padding: 3px 2px; font-size: 11px; cursor: pointer; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.tc-veh span, .tc-obj span, .tc-esp span { font-size: 20px; }
+.tc-veh.sel, .tc-esp.sel { border-color: #ffd23f; background: #4a3f7a; }
+.tc-obj b { color: #ffd23f; }
+.tc-obj:disabled { opacity: 0.35; }
+.tc-esps { display: flex; flex-direction: column; gap: 5px; }
+.tc-esp { flex-direction: row; gap: 6px; text-align: left; padding: 5px; }
+.tc-esp small { display: block; color: #ccc; font-size: 10px; }
+.tc-slots { display: flex; gap: 5px; margin: 6px 0 2px; }
+.tc-slot { width: 36px; height: 36px; border-radius: 8px; border: 2px dashed #777; display: inline-flex; align-items: center; justify-content: center; font-size: 20px; background: transparent; color: #fff; }
+.tc-slot.lleno { border: 2px solid #ffd23f; background: #3a3566; cursor: pointer; }
+.tc-desc { margin: 4px 0 0; font-size: 11px; color: #ddd; }
+.tc-ayuda { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.tc-ayuda button { background: #333; color: #fff; border: 0; border-radius: 6px; font-size: 11px; padding: 2px 4px; }
+.tc-pie { display: flex; align-items: center; gap: 12px; padding-top: 6px; }
+.tc-pie .btn { padding: 8px 22px; }
+.tc-pie span { color: #80ed99; font-size: 12px; }

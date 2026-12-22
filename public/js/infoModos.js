@@ -81,6 +81,18 @@ export const INFO_MODOS = {
       'Si queda algún humano al acabar el tiempo, ganan los humanos. Laberinto nuevo en cada ronda.',
     ],
   },
+  carrera: {
+    resumen: 'Antes de cada carrera, tienda: elige vehículo y compra poderes y trampas. Luego, ¡3 vueltas a tope!',
+    puntos: [
+      'Todos tenéis el mismo dinero en cada tienda. Máximo 3 objetos (el sofá, 4).',
+      'Especiales secretos: cada uno pide uno… y SOLO se lo lleva si nadie más lo ha pedido.',
+      '11 vehículos: kart, moto, camión, patinete, monociclo, carrito, sofá, inodoro a reacción, cama, pato hinchable y cortacésped.',
+      'Objetos: turbo, aceite, imán de monedas, muro, escudo, controles al revés y misil al primero.',
+      'Joystick: hacia dónde quieres ir. Los botones son tus objetos.',
+      'Circuitos: ciudad (conos), playa (charcos), volcán (lava) y nieve (hielo).',
+      'Puntos por puesto (10, 8, 6…) + 1 por moneda. Gana quien sume más al final.',
+    ],
+  },
 };
 
 // ------------------------------------------------------------
@@ -95,7 +107,7 @@ function personajes(clave, n) {
 export function dibujarIlustracion(modo, ctx, w, h, t, dt) {
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0, 0, w, h, 14); ctx.clip();
-  const f = { pruebas, futbol, nave, marioneta, sumo, infectado }[modo];
+  const f = { pruebas, futbol, nave, marioneta, sumo, infectado, carrera }[modo];
   if (f) f(ctx, w, h, t, dt);
   ctx.restore();
 }
@@ -358,4 +370,25 @@ function infectado(ctx, w, h, t, dt) {
   const g = ctx.createRadialGradient(hx, h * 0.7, 20 * s, hx, h * 0.7, 110 * s);
   g.addColorStop(0, 'rgba(4,4,10,0)'); g.addColorStop(1, 'rgba(4,4,10,0.92)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+}
+
+// --- Subasta y carrera: un kart y un pato hinchable por la carretera ---
+function carrera(ctx, w, h, t, dt) {
+  const s = h / 230;
+  ctx.fillStyle = '#f2d59b'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, h * 0.42, w, h * 0.46);
+  ctx.fillStyle = '#7a7064'; ctx.fillRect(0, h * 0.45, w, h * 0.4);
+  ctx.fillStyle = '#ffffff'; for (let x = -(t * 200 % 80); x < w; x += 80) ctx.fillRect(x, h * 0.64, 40, 4 * s);
+  const [a, b] = personajes('carrera', 2);
+  const coche = (x, y, color, pato, anim) => {
+    ctx.save(); ctx.translate(x, y);
+    if (pato) { ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.ellipse(0, 0, 36 * s, 16 * s, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(32 * s, -6 * s, 12 * s, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(-34 * s, -12 * s, 68 * s, 22 * s, 8 * s); ctx.fill(); ctx.fillStyle = '#222'; ctx.fillRect(-28 * s, 6 * s, 14 * s, 8 * s); ctx.fillRect(14 * s, 6 * s, 14 * s, 8 * s); }
+    anim.actualizar(dt, { vx: 200, expr: 'celebra', mirar: { x: 1, y: 0 } });
+    dibujarPersonaje(ctx, { color, anim, expr: 'celebra', escala: s * 0.45 }); ctx.restore();
+  };
+  const x1 = w * 0.3 + Math.sin(t) * w * 0.1, x2 = w * 0.62 + Math.sin(t * 0.8 + 1) * w * 0.12;
+  coche(x1, h * 0.58, '#ff5a5f', false, a);
+  ctx.fillStyle = `rgba(255,${140 + Math.random() * 90},50,0.9)`; ctx.beginPath(); ctx.moveTo(x1 - 34 * s, h * 0.56); ctx.lineTo(x1 - 60 * s - Math.random() * 10 * s, h * 0.58); ctx.lineTo(x1 - 34 * s, h * 0.6); ctx.fill();
+  coche(x2, h * 0.76, '#3ec1ff', true, b);
 }
