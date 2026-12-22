@@ -20,8 +20,12 @@ const COLORES = ['#ff5a5f', '#3ec1ff', '#ffd23f', '#7ae582', '#b388ff',
                  '#ff9f1c', '#ff70c8', '#2ee6c9', '#c0ff3e', '#f4f1de'];
 const SOMBREROS = ['ninguno', 'copa', 'gorra', 'corona', 'fiesta', 'peluca', 'vikingo', 'pirata', 'chef', 'helice', 'cresta', 'mago'];
 const CARAS = ['ninguno', 'bigote', 'gafas', 'nariz', 'barba', 'monoculo', 'parche', 'gafas3d'];
-// Trajes de los modos 3D (Captura la bandera); los modelos están en public/js/motor3d.js
-const TRAJES = ['samurai', 'rey', 'superheroe', 'monje', 'vikingo', 'pirata', 'astronauta', 'ninja', 'mago', 'gladiador', 'vaquero'];
+// Outfits (trajes) de los personajes 3D; los modelos están en public/js/avatar3d.js
+const TRAJES = ['policia', 'ladron', 'pirata', 'papanoel', 'samurai', 'rey', 'vikingo', 'ninja', 'astronauta', 'mago',
+                'vaquero', 'gladiador', 'chef', 'esqueleto', 'dinosaurio', 'gigante', 'superheroe', 'monje'];
+// Bailes del vestíbulo (public/js/avatar3d.js)
+const BAILES = ['robot', 'gallina', 'gusano', 'rana', 'lateral', 'molinillo', 'aspersor', 'fideo', 'conga', 'mareo'];
+const CUENTA_ATRAS_MS = 3000;   // cuando todos están listos, la partida empieza a los 3 s
 // La pandilla: fotos de las caras en public/caras (las elige cada uno si el admin lo activa)
 const PANDILLA = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../public/caras/pandilla.json'), 'utf8')).map((p) => p.id);
 // Emotes (la misma lista que public/js/emotes.js)
@@ -89,7 +93,10 @@ class Sala {
       modo: this.modo,
       ajustes: this.ajustes,
       carasPandilla: !!this.carasPandilla,
-      catalogo: CATALOGO,
+      catalogo: CATALOGO_PUBLICO,
+      colores: COLORES,
+      // ms que faltan para empezar (cuando todos han dado a "¡TODO LISTO!")
+      cuentaAtras: this.tCuenta ? Math.max(0, this.tCuenta - Date.now()) : null,
       modoInfo: {
         nombre: info.nombre,
         equipos: this.equiposDelModo(),
@@ -102,6 +109,8 @@ class Sala {
         sombrero: j.sombrero, cara: j.cara, emotes: j.emotes,
         quien: this.carasPandilla ? j.quien || null : null,
         traje: j.traje || null,
+        baile: j.baile || null,
+        listo: !!j.listo,
         equipo: j.equipo, conectado: j.conectado,
         voto: j.voto,
         personaje: j.personaje,
@@ -176,7 +185,9 @@ class Sala {
       sombrero: 'ninguno',
       cara: 'ninguno',
       quien: null,               // quién es de la pandilla (para ponerle su cara)
-      traje: null,               // traje en los modos 3D (null = el que toque)
+      traje: null,               // outfit en los modos 3D (null = ropa normal / el que toque)
+      baile: null,               // baile que hace en el vestíbulo
+      listo: false,              // ha dado a "¡TODO LISTO!"
       emotes: [...EMOTES_DEFECTO],   // sus 4 emotes favoritos
       tEmote: 0, tChat: 0,          // para que nadie los use sin parar
       voto: null,                // a qué modo quiere jugar
@@ -191,6 +202,7 @@ class Sala {
     if (!this.adminId) this.adminId = j.id;
     this.colocarEnEquipo(j);
     this.conectar(j, socket);
+    this.revisarListos();   // alguien nuevo: hay que esperarle
     // En un campeonato, quien llega a mitad de partido mira (no está en el calendario)
     if (this.fase === 'partida' && this.juego && !this.campeonato) this.juego.anadirJugador(this.datosJuego(j));
     return j;
@@ -221,6 +233,7 @@ class Sala {
     j.conectado = false;
     j.socketId = null;
     if (this.adminId === j.id) this.pasarAdmin();
+    this.revisarListos();   // si se va alguien, quizá ya están todos listos
     j.timerBorrar = setTimeout(() => {
       if (!j.conectado) { this.quitarJugador(j.id); this.enviarSala(); }
     }, BORRAR_DESCONECTADO_MS);
@@ -243,6 +256,38 @@ class Sala {
     if (this.juego) this.juego.quitarJugador(id);
     if (this.adminId === id) { this.adminId = null; this.pasarAdmin(); }
     if (this.jugadores.length === 0) this.gestor.borrarSala(this.codigo);
+    else this.revisarListos();
+  }
+
+  // ---------- "¡TODO LISTO!": la partida empieza cuando lo están todos ----------
+  quitarListos() {
+    for (const j of this.jugadores) j.listo = false;
+    this.cancelarCuenta();
+  }
+
+  cancelarCuenta() {
+    clearTimeout(this.timerCuenta);
+    this.timerCuenta = null;
+    this.tCuenta = null;
+  }
+
+  // Se llama cada vez que cambia algo: si todos los conectados están listos, cuenta atrás
+  revisarListos() {
+    if (this.fase !== 'vestibulo') { this.cancelarCuenta(); return; }
+    const con = this.conectados();
+    const todos = con.length > 0 && con.every((j) => j.listo);
+    if (!todos) { this.cancelarCuenta(); return; }
+    if (this.timerCuenta) return;
+    this.tCuenta = Date.now() + CUENTA_ATRAS_MS;
+    this.timerCuenta = setTimeout(() => {
+      this.timerCuenta = null; this.tCuenta = null;
+      const error = this.empezar();
+      if (error) {
+        this.io.to(this.codigo).emit('aviso', error);
+        for (const j of this.jugadores) j.listo = false;
+      }
+      this.enviarSala();
+    }, CUENTA_ATRAS_MS);
   }
 
   // ---------- equipos ----------
@@ -303,7 +348,8 @@ class Sala {
     this.fase = 'partida';
     this.pausa = false;
     this.resultados = null;
-    for (const j of this.jugadores) j.voto = null; // las peticiones se borran al empezar
+    for (const j of this.jugadores) { j.voto = null; j.listo = false; } // peticiones y "listos" se borran al empezar
+    this.cancelarCuenta();
     this.campeonNoche = null;
     this.participantes = participantes.map((j) => j.id);
     this.io.to(this.codigo).emit('inicio', this.juego.datosIniciales());
@@ -358,6 +404,7 @@ class Sala {
     this.fase = 'vestibulo';
     this.resultados = null;
     this.campeonato = null;   // volver al vestíbulo abandona el campeonato
+    this.quitarListos();
     this.enviarSala();
   }
 
@@ -370,11 +417,19 @@ class Sala {
 
   destruir() {
     clearInterval(this.bucle);
+    this.cancelarCuenta();
     if (this.juego) this.juego.destruir();
     for (const j of this.jugadores) clearTimeout(j.timerBorrar);
     clearTimeout(this.timerBorrarSala);
   }
 }
+
+// El catálogo con los mapas de cada modo (el ajuste "mapa" o "circuito", si lo tiene)
+const CLAVES_MAPA = ['mapa', 'circuito'];
+const CATALOGO_PUBLICO = CATALOGO.map((c) => {
+  const aj = MODOS[c.id] && MODOS[c.id].info.ajustes.find((a) => CLAVES_MAPA.includes(a.clave));
+  return { ...c, mapas: aj ? { clave: aj.clave, opciones: aj.opciones } : null };
+});
 
 function valoresPorDefecto(info) {
   const r = {};
@@ -519,6 +574,35 @@ class GestorSalas {
       s.enviarSala();
     });
 
+    // ---- baile del vestíbulo (null = parar) ----
+    socket.on('baile', (datos) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j || !datos) return;
+      j.baile = BAILES.includes(datos.valor) ? datos.valor : null;
+      s.enviarSala();
+    });
+
+    // ---- color del jugador (de los que no lleva nadie) ----
+    socket.on('color', (datos) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j || !datos || !COLORES.includes(datos.valor)) return;
+      if (s.jugadores.some((x) => x !== j && x.color === datos.valor)) return;
+      j.color = datos.valor;
+      s.enviarSala();
+    });
+
+    // ---- "¡TODO LISTO!" ----
+    socket.on('listo', (datos) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j || s.fase !== 'vestibulo') return;
+      j.listo = !!(datos && datos.listo);
+      s.revisarListos();
+      s.enviarSala();
+    });
+
     // ---- elegir los 4 emotes favoritos ----
     socket.on('emotes', (lista) => {
       const s = this.salaDe(socket);
@@ -633,9 +717,12 @@ class GestorSalas {
       if (s.fase !== 'vestibulo') return 'Solo en el vestíbulo';
       const cat = CATALOGO.find((m) => m.id === d.modo);
       if (!cat || !cat.disponible || !MODOS[d.modo]) return 'Ese modo todavía no está hecho';
+      const cambia = s.modo !== d.modo;
       s.modo = d.modo;
       s.ajustes = valoresPorDefecto(MODOS[d.modo].info);
       s.revisarEquipos();
+      if (cambia) s.quitarListos();   // otro juego: que cada uno vuelva a confirmar
+      for (const j of s.jugadores) if (j.voto === d.modo) j.voto = null;   // ya está elegido: petición cumplida
     }));
 
     socket.on('admin:ajuste', comoAdmin((s, d) => {

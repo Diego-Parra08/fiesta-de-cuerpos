@@ -36,6 +36,7 @@ vista.entrada = controles.estado;   // la predicción lee los mandos directament
 vista.enviarAccion = (datos) => socket.emit('accion', datos);
 vista.enviarEntradaAhora = () => enviarEntrada();   // los modos 3D mandan al momento hacia dónde miras
 window.vista = vista;               // para curiosear desde la consola (F12): escribe vista
+window.__s = socket;                // (y el socket, para las pruebas automáticas)
 
 // ============================================================
 //  Pantallas
@@ -519,6 +520,7 @@ socket.on('inicio', (init) => {
 
 socket.on('estado', (foto) => vista.alEstado(foto));
 socket.on('peticion', (d) => { toast(`${d.nombre} quiere jugar a ${d.modo}`); sonido.clic(); });
+socket.on('aviso', (texto) => toast(texto, 3500));
 socket.on('fx', (paquete) => vista.alEfectos(paquete));
 
 // ============================================================
@@ -566,6 +568,7 @@ window.addEventListener('keydown', (ev) => {
 });
 socket.on('emote', ({ de, id }) => {
   vista.recibirEmote(de, id);
+  vestibulo.recibirEmote(de, id);
   if (pantallaActual === 'juego') sonido.clic();
 });
 
@@ -601,7 +604,7 @@ socket.on('chat', (m) => {
   chatLocal.push(m);
   if (chatLocal.length > 50) chatLocal.shift();
   pintarChat();
-  if (m.de !== app.miId && pantallaActual !== 'juego') sonido.clic();
+  if (m.de !== app.miId && pantallaActual !== 'juego') { sonido.clic(); vestibulo.avisoChat(); }
 });
 
 socket.on('expulsado', () => {

@@ -14,6 +14,7 @@
 
 import * as THREE from './lib/three.module.min.js';
 import { ESCALA, ALTO_PARED, OJOS } from './compartido/fps.mjs';
+import { crearAvatar, vestirAvatar, animarAndar, OUTFITS } from './avatar3d.js';
 
 export { THREE };
 export const m = (px) => px / ESCALA;   // px del mundo -> metros
@@ -253,86 +254,15 @@ export function cartelito(texto, color = '#ffffff', ancho = 2.2) {
 }
 
 // ============================================================
-//  Personaje 3D (versión "muñeco" del de 2D)
+//  Personaje 3D: el muñeco articulado de avatar3d.js (el mismo
+//  que en el vestíbulo, con materiales más ligeros para la partida)
 // ============================================================
-// Caras de la pandilla (caras/<id>.png) como textura
-const texCaras = new Map();
-function texturaCara(id) {
-  if (!texCaras.has(id)) {
-    const t = new THREE.TextureLoader().load(`caras/${id}.png`);
-    t.colorSpace = THREE.SRGBColorSpace;
-    texCaras.set(id, t);
-  }
-  return texCaras.get(id);
-}
-
 export function crearPersonaje(color, nombre, colorNombre = '#ffffff', quien = null) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color });
-  const cuerpo = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.55, 4, 10), mat);
-  cuerpo.position.y = 1.0;
-  g.add(cuerpo);
-  // zapatillas y cinturón: le dan un poco más de forma
-  const oscuroM = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.45) });
-  const cint = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 20), oscuroM);
-  cint.rotation.x = Math.PI / 2; cint.position.y = 0.78; g.add(cint);
-  const blanco = new THREE.MeshBasicMaterial({ color: 0xffffff }), negro = new THREE.MeshBasicMaterial({ color: 0x1b1b2f });
-  if (quien) {
-    // la foto de la cara, en un disco con borde, delante de la cabeza
-    const cara = new THREE.Mesh(new THREE.CircleGeometry(0.36, 28), new THREE.MeshBasicMaterial({ map: texturaCara(quien), transparent: true, alphaTest: 0.3 }));
-    cara.position.set(0.425, 1.22, 0); cara.rotation.y = Math.PI / 2; g.add(cara);
-    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.03, 6, 28), negro);
-    aro.position.copy(cara.position); aro.rotation.y = Math.PI / 2; g.add(aro);
-  }
-  for (const s of (quien ? [] : [-1, 1])) {
-    const ojo = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), blanco);
-    ojo.position.set(0.36, 1.28, s * 0.15);
-    const pupila = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), negro);
-    pupila.position.set(0.46, 1.28, s * 0.15);
-    g.add(ojo, pupila);
-  }
-  const boca = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 6, 10, Math.PI), negro);
-  boca.position.set(0.41, 1.06, 0); boca.rotation.set(0, Math.PI / 2, Math.PI);
-  if (!quien) g.add(boca);
-  const piel = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.8) });
-  const zapMat = new THREE.MeshLambertMaterial({ color: 0xf1f1f1 });
-  const brazos = [], piernas = [];
-  for (const s of [-1, 1]) {
-    const b = new THREE.Group();
-    const bm = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.35, 3, 6), piel);
-    bm.position.y = -0.22; b.add(bm);
-    b.position.set(0.05, 1.18, s * 0.46);
-    g.add(b); brazos.push(b);
-    const p = new THREE.Group();
-    const pm = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.25, 3, 6), piel);
-    pm.position.y = -0.2; p.add(pm);
-    const zap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.17), zapMat);
-    zap.position.set(0.06, -0.4, 0); p.add(zap);
-    p.position.set(0, 0.42, s * 0.2);
-    g.add(p); piernas.push(p);
-  }
-  const mano = new THREE.Group();      // aquí se pone el arma
-  mano.position.set(0.35, 0.95, 0.42);
-  g.add(mano);
-  const nombreSp = cartelito(nombre, colorNombre);
-  nombreSp.position.y = 2.05;
-  g.add(nombreSp);
-  const extra = new THREE.Group();     // bandera a la espalda, bolsa de botín…
-  g.add(extra);
-  g.userData = { cuerpo, brazos, piernas, mano, nombreSp, extra, mat, piel, zapMat, cint, conFoto: !!quien, fase: 0, color };
-  return g;
+  return crearAvatar({ calidad: 'juego', color, nombre, colorNombre, quien, semilla: nombre });
 }
 
-// Anima piernas y brazos según la velocidad
-export function animarPersonaje(g, vel, dt) {
-  const u = g.userData;
-  u.fase += dt * Math.min(14, vel * 2.2);
-  const a = Math.min(1, vel / 3) * 0.7;
-  u.piernas[0].rotation.z = Math.sin(u.fase) * a;
-  u.piernas[1].rotation.z = -Math.sin(u.fase) * a;
-  u.brazos[0].rotation.z = -Math.sin(u.fase) * a * 0.8;
-  u.cuerpo.position.y = 1.0 + Math.abs(Math.sin(u.fase)) * 0.05 * (vel > 0.3 ? 1 : 0);
-}
+// Anima piernas y brazos según la velocidad (m/s)
+export function animarPersonaje(g, vel, dt) { animarAndar(g, vel, dt); }
 
 // ============================================================
 //  Armas (modelos sencillos con cajas y cilindros)
@@ -710,182 +640,12 @@ export function fusionar(grupo, quedan = []) {
 
 
 // ============================================================
-//  TRAJES de los personajes 3D
-//  vestir(g, traje, { acento }) cambia los colores del muñeco y le
-//  pone ropa encima. La cara (foto u ojos) queda delante, arriba:
-//  la ropa va del pecho para abajo, en la espalda y en la cabeza.
-//  "acento" = color del equipo o del jugador (capa, fajín, cinta…)
+//  TRAJES (outfits) de los personajes 3D: están en avatar3d-trajes.js
+//  vestir(g, traje, { acento, tinte }) — acento = color del equipo o del
+//  jugador; tinte = cuánto se tiñe la ropa con ese color (0 = original)
 // ============================================================
-export const TRAJES = ['samurai', 'rey', 'superheroe', 'monje', 'vikingo', 'pirata', 'astronauta', 'ninja', 'mago', 'gladiador', 'vaquero'];
+export const TRAJES = OUTFITS.filter((o) => o.id).map((o) => o.id);
 
-export function vestir(g, traje, { acento = 0xffd23f } = {}) {
-  const u = g.userData, ropa = new THREE.Group();
-  g.add(ropa); u.ropa = ropa;
-  const L = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e });
-  const B = (c) => new THREE.MeshBasicMaterial({ color: c });
-  const pon = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, padre = ropa) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); padre.add(o); return o; };
-  const colores = (cuerpo, brazos, zapatos, cinturon) => {
-    u.mat.color.setHex(cuerpo); u.piel.color.setHex(brazos ?? cuerpo);
-    if (zapatos !== undefined) u.zapMat.color.setHex(zapatos);
-    if (cinturon !== undefined) u.cint.material.color.setHex(cinturon);
-  };
-  const ac = new THREE.Color(acento).getHex();
-  const oro = L(0xe9b824, 0x3a2a00), negro = L(0x161616), blanco = L(0xf4f4f4), metal = L(0x9aa3ad);
-  // anillo alrededor del cuerpo (faldones, fajines…): radio un pelín mayor que el cuerpo
-  const aro = (y, alto, mat, r = 0.445) => pon(new THREE.CylinderGeometry(r, r + 0.02, alto, 20, 1, true), mat, 0, y, 0).material.side = THREE.DoubleSide;
-  const chaleco = (mat, y0 = 0.38, y1 = 0.95) => { const c = pon(new THREE.CylinderGeometry(0.455, 0.47, y1 - y0, 22, 1, true, Math.PI / 2 + 0.55, Math.PI * 2 - 1.1), mat, 0, (y0 + y1) / 2, 0); c.material.side = THREE.DoubleSide; return c; };
-  const capa = (mat, largo = 1.15) => { const c = pon(new THREE.BoxGeometry(0.05, largo, 0.82), mat, -0.47, 1.45 - largo / 2, 0, 0, 0, 0.08); return c; };
-  const espadaEspalda = (hoja, puno = negro, brilla = false) => {
-    const e = new THREE.Group(); e.position.set(-0.48, 1.05, 0); e.rotation.x = 0.75; ropa.add(e);
-    pon(new THREE.BoxGeometry(0.04, 1.0, 0.07), brilla ? B(hoja) : L(hoja), 0, 0.25, 0, 0, 0, 0, e);
-    pon(new THREE.BoxGeometry(0.07, 0.3, 0.09), puno, 0, -0.4, 0, 0, 0, 0, e);
-    pon(new THREE.BoxGeometry(0.08, 0.04, 0.2), oro, 0, -0.24, 0, 0, 0, 0, e);
-  };
-  const sobreCabeza = 1.62;   // donde se apoyan los gorros
-  switch (traje) {
-    case 'samurai': {
-      colores(0x7a1414, 0x3a0a0a, 0x111111, 0x111111);
-      for (let k = 0; k < 3; k++) aro(0.42 + k * 0.13, 0.12, L(k % 2 ? 0x111111 : 0x7a1414));
-      aro(0.83, 0.05, L(ac));
-      for (const z of [-1, 1]) pon(new THREE.BoxGeometry(0.34, 0.08, 0.28), L(0x111111), 0, 1.0, z * 0.5, z * 0.5);
-      pon(new THREE.SphereGeometry(0.44, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), L(0x1a1a1a), 0, sobreCabeza - 0.12, 0);
-      pon(new THREE.CylinderGeometry(0.55, 0.6, 0.05, 20), L(0x1a1a1a), 0, sobreCabeza - 0.12, 0);
-      pon(new THREE.TorusGeometry(0.2, 0.025, 6, 16, Math.PI), oro, 0.3, sobreCabeza + 0.18, 0, 0, Math.PI / 2, 0);
-      pon(new THREE.SphereGeometry(0.04, 8, 6), L(ac), 0.38, sobreCabeza + 0.05, 0);
-      espadaEspalda(0xdfe6ee);
-      break;
-    }
-    case 'rey': {
-      colores(0x4b1675, 0x3a1060, 0x3a2a12, 0xe9b824);
-      capa(L(ac), 1.2);
-      pon(new THREE.TorusGeometry(0.44, 0.07, 8, 24), blanco, 0, 0.86, 0, Math.PI / 2);
-      for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; pon(new THREE.SphereGeometry(0.025, 6, 4), negro, Math.cos(a) * 0.47, 0.88, Math.sin(a) * 0.47); }
-      pon(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16, 1, true), oro, 0, sobreCabeza + 0.02, 0).material.side = THREE.DoubleSide;
-      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; pon(new THREE.ConeGeometry(0.06, 0.16, 6), oro, Math.cos(a) * 0.3, sobreCabeza + 0.17, Math.sin(a) * 0.3); }
-      for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; pon(new THREE.SphereGeometry(0.04, 8, 6), L([0xe63946, 0x2a9df4, 0x2ecc71][k], 0x200000), Math.cos(a) * 0.31, sobreCabeza + 0.03, Math.sin(a) * 0.31); }
-      break;
-    }
-    case 'superheroe': {
-      colores(0x1d4ed8, 0x1d4ed8, ac, 0xffd23f);
-      capa(L(ac), 1.25);
-      const rayo = new THREE.Shape(); [[0, 0.16], [0.1, 0.16], [0.03, 0.03], [0.1, 0.03], [-0.06, -0.17], [0.0, -0.03], [-0.08, -0.03]].forEach(([y, z], i) => rayo[i ? 'lineTo' : 'moveTo'](z, y));
-      pon(new THREE.ShapeGeometry(rayo), B(0xffd23f), 0.452, 0.62, 0, 0, Math.PI / 2, 0).scale.setScalar(1.3);
-      pon(new THREE.CircleGeometry(0.15, 20), B(ac), 0.448, 0.62, 0, 0, Math.PI / 2, 0);
-      if (!u.conFoto) pon(new THREE.TorusGeometry(0.38, 0.05, 6, 20, Math.PI * 0.6), negro, 0.05, 1.28, 0, Math.PI / 2, 0, -Math.PI * 0.3);
-      break;
-    }
-    case 'monje': {   // monje galáctico: túnica marrón, capucha y espada de energía
-      colores(0x6b4a2f, 0x5a3d25, 0x2a1d12, 0x2a1d12);
-      aro(0.62, 0.48, L(0xc8b08a), 0.447);
-      pon(new THREE.SphereGeometry(0.5, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), L(0x3e2a18), -0.06, 1.18, 0, 0, 0, 0.35).material.side = THREE.DoubleSide;
-      pon(new THREE.TorusGeometry(0.4, 0.07, 8, 24), L(0x3e2a18), 0.38, 1.22, 0, 0, Math.PI / 2, 0);
-      chaleco(L(0x4a3220), 0.33, 0.9);
-      pon(new THREE.BoxGeometry(0.04, 0.5, 0.06), L(0xc8b08a), 0.455, 0.62, 0);
-      espadaEspalda(ac, metal, true);
-      break;
-    }
-    case 'vikingo': {
-      colores(0x7a5230, 0x6b4426, 0x3a2a12, 0x3a2a12);
-      aro(0.8, 0.14, L(0x9c8670), 0.47);
-      pon(new THREE.SphereGeometry(0.44, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), metal, 0, sobreCabeza - 0.14, 0);
-      pon(new THREE.TorusGeometry(0.44, 0.03, 6, 24), L(0x6b4a1f), 0, sobreCabeza - 0.14, 0, Math.PI / 2);
-      for (const z of [-1, 1]) pon(new THREE.ConeGeometry(0.07, 0.38, 8), blanco, 0, sobreCabeza + 0.12, z * 0.42, z * 0.9);
-      const esc = pon(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 20), L(ac), -0.5, 1.0, 0, 0, 0, Math.PI / 2);
-      pon(new THREE.SphereGeometry(0.1, 10, 8), metal, -0.54, 1.0, 0);
-      pon(new THREE.TorusGeometry(0.42, 0.025, 6, 24), metal, -0.5, 1.0, 0, 0, Math.PI / 2, 0);
-      if (!u.conFoto) pon(new THREE.ConeGeometry(0.2, 0.35, 10), L(0xd2691e), 0.36, 0.92, 0, Math.PI, 0, 0);
-      break;
-    }
-    case 'pirata': {
-      colores(0xfaf3e0, 0xfaf3e0, 0x111111, 0x111111);
-      aro(0.7, 0.1, L(ac));
-      chaleco(L(0x222222));
-      pon(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 3), L(0x1b1b1b), 0, sobreCabeza + 0.0, 0, 0, Math.PI / 6, 0).scale.set(1.35, 1, 1.35);
-      pon(new THREE.CylinderGeometry(0.28, 0.33, 0.22, 16), L(0x1b1b1b), 0, sobreCabeza + 0.1, 0);
-      pon(new THREE.CircleGeometry(0.06, 12), B(0xf4f4f4), 0.36, sobreCabeza + 0.12, 0, 0, Math.PI / 2, 0);
-      if (!u.conFoto) pon(new THREE.CircleGeometry(0.1, 12), B(0x111111), 0.47, 1.28, 0.15, 0, Math.PI / 2, 0);
-      break;
-    }
-    case 'astronauta': {
-      colores(0xeeeeee, 0xdddddd, 0x9aa3ad, 0x9aa3ad);
-      aro(0.55, 0.06, L(ac)); aro(0.75, 0.06, L(ac));
-      pon(new THREE.BoxGeometry(0.3, 0.7, 0.55), L(0xd0d0d0), -0.55, 1.0, 0);
-      pon(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), L(ac), -0.72, 1.0, 0.16); pon(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), L(ac), -0.72, 1.0, -0.16);
-      const casco = pon(new THREE.SphereGeometry(0.62, 22, 16), new THREE.MeshLambertMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, depthWrite: false }), 0.02, 1.25, 0);
-      casco.renderOrder = 2;
-      pon(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6), metal, -0.2, 1.95, 0.2);
-      pon(new THREE.SphereGeometry(0.05, 8, 6), B(0xff3b3b), -0.2, 2.1, 0.2);
-      break;
-    }
-    case 'ninja': {
-      colores(0x141414, 0x141414, 0x141414, ac);
-      pon(new THREE.TorusGeometry(0.42, 0.045, 6, 24), L(ac), 0, 1.6, 0, Math.PI / 2 + 0.1);
-      for (const z of [-1, 1]) pon(new THREE.BoxGeometry(0.03, 0.4, 0.08), L(ac), -0.45, 1.42, z * 0.08, 0, 0, z * 0.4);
-      espadaEspalda(0xdfe6ee, L(ac));
-      if (!u.conFoto) pon(new THREE.CylinderGeometry(0.43, 0.43, 0.3, 20, 1, true, -Math.PI / 2, Math.PI), negro, 0, 1.06, 0).material.side = THREE.DoubleSide;
-      break;
-    }
-    case 'mago': {
-      colores(0x23307a, 0x1c2766, 0x3a2a12, 0xe9b824);
-      for (let k = 0; k < 14; k++) { const a = k * 2.4, y = 0.4 + (k % 5) * 0.1; pon(new THREE.SphereGeometry(0.03, 6, 4), B(0xffd23f), Math.cos(a) * 0.445, y, Math.sin(a) * 0.445); }
-      pon(new THREE.CylinderGeometry(0.62, 0.62, 0.04, 22), L(0x23307a), 0, sobreCabeza - 0.04, 0);
-      const gorro = pon(new THREE.ConeGeometry(0.38, 0.85, 18), L(0x23307a), -0.05, sobreCabeza + 0.38, 0, 0, 0, 0.18);
-      pon(new THREE.TorusGeometry(0.33, 0.04, 6, 20), L(ac), 0, sobreCabeza + 0.05, 0, Math.PI / 2);
-      if (!u.conFoto) pon(new THREE.ConeGeometry(0.24, 0.55, 10), blanco, 0.36, 0.82, 0, Math.PI, 0, 0);
-      break;
-    }
-    case 'gladiador': {
-      colores(0xa8784a, 0x8d6038, 0x5a3d1f, 0x5a3d1f);
-      for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; pon(new THREE.BoxGeometry(0.09, 0.3, 0.12), L(0x6b4a1f), Math.cos(a) * 0.45, 0.5, Math.sin(a) * 0.45, 0, -a, 0); }
-      pon(new THREE.BoxGeometry(0.06, 0.6, 0.5), L(0x6b4a1f), 0.2, 0.85, 0.28, 0, 0, 0.9);
-      pon(new THREE.SphereGeometry(0.45, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), L(0xc9a227, 0x221500), 0, sobreCabeza - 0.14, 0);
-      pon(new THREE.BoxGeometry(0.7, 0.28, 0.08), L(ac), -0.02, sobreCabeza + 0.3, 0);
-      break;
-    }
-    case 'vaquero':
-    default: {
-      colores(0xc9b18a, 0x2a4d9b, 0x4a2c12, 0x3a2a12);
-      chaleco(L(0x5c3a1a));
-      pon(new THREE.ConeGeometry(0.2, 0.2, 3), L(ac), 0.4, 0.82, 0, Math.PI, 0, 0);
-      pon(new THREE.CylinderGeometry(0.7, 0.7, 0.04, 24), L(0x7a4e2d), 0, sobreCabeza - 0.02, 0);
-      pon(new THREE.CylinderGeometry(0.3, 0.34, 0.32, 18), L(0x7a4e2d), 0, sobreCabeza + 0.14, 0);
-      pon(new THREE.TorusGeometry(0.33, 0.03, 6, 20), L(ac), 0, sobreCabeza + 0.03, 0, Math.PI / 2);
-      pon(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6), L(0xe9b824), 0.42, 0.6, 0.3);
-      break;
-    }
-    // ---------------- ATRACO ----------------
-    case 'policia': {
-      colores(0x1f3a6e, 0x1f3a6e, 0x111111, 0x111111);
-      for (const p of u.piernas) p.children[0].material = L(0x0e1a33);
-      aro(0.7, 0.06, L(0x111111));
-      pon(new THREE.BoxGeometry(0.1, 0.06, 0.12), oro, 0.45, 0.7, 0);
-      pon(new THREE.BoxGeometry(0.14, 0.2, 0.1), L(0x222222), 0.1, 0.65, 0.44);          // funda
-      pon(new THREE.BoxGeometry(0.03, 0.32, 0.09), L(0x7fb3ff), 0.448, 0.86 - 0.16, 0.0); // corbata
-      const est = new THREE.Shape(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 0.035 : 0.08, a = -Math.PI / 2 + k * Math.PI / 5; est[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-      pon(new THREE.ShapeGeometry(est), B(0xffd23f), 0.452, 0.8, 0.22, 0, Math.PI / 2, 0);   // placa
-      for (const z of [-1, 1]) pon(new THREE.BoxGeometry(0.3, 0.05, 0.12), L(0x0e1a33), 0, 1.47, z * 0.36, z * 0.35);  // hombreras
-      pon(new THREE.BoxGeometry(0.08, 0.16, 0.06), L(0x111111), 0.32, 1.05, -0.36);        // radio
-      pon(new THREE.CylinderGeometry(0.4, 0.36, 0.2, 18), L(0x14213d), 0, sobreCabeza + 0.06, 0);
-      pon(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 18), L(0x0b0f1f), 0, sobreCabeza + 0.16, 0);
-      pon(new THREE.BoxGeometry(0.28, 0.035, 0.46), L(0x0b0f1f), 0.34, sobreCabeza - 0.03, 0, 0, 0, -0.18);   // visera
-      pon(new THREE.CircleGeometry(0.06, 6), B(0xffd23f), 0.405, sobreCabeza + 0.07, 0, 0, Math.PI / 2, 0);
-      pon(new THREE.CylinderGeometry(0.412, 0.412, 0.04, 18, 1, true), B(0xffffff), 0, sobreCabeza + 0.0, 0).material.side = THREE.DoubleSide;
-      break;
-    }
-    case 'ladron': {
-      colores(0x1a1a1a, 0x141414, 0x0e0e0e, 0x333333);
-      for (const p of u.piernas) p.children[0].material = L(0x111111);
-      aro(0.62, 0.08, L(0x333333));
-      for (const z of [-1, 0, 1]) pon(new THREE.BoxGeometry(0.12, 0.14, 0.1), L(0x2b2b2b), Math.cos(z * 0.9) * 0.44, 0.62, Math.sin(z * 0.9) * 0.44, 0, -z * 0.9, 0);   // bolsillos
-      pon(new THREE.SphereGeometry(0.43, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), L(0x111111), 0, sobreCabeza - 0.12, 0);   // gorro
-      pon(new THREE.TorusGeometry(0.43, 0.05, 6, 22), L(0x222222), 0, sobreCabeza - 0.12, 0, Math.PI / 2);
-      pon(new THREE.SphereGeometry(0.07, 8, 6), L(0x222222), 0, sobreCabeza + 0.32, 0);
-      if (!u.conFoto) pon(new THREE.TorusGeometry(0.4, 0.06, 6, 20, Math.PI * 0.62), L(0x050505), 0.02, 1.28, 0, Math.PI / 2, 0, -Math.PI * 0.31);  // antifaz
-      // brazalete del color del jugador (para distinguir a los ladrones)
-      pon(new THREE.CylinderGeometry(0.095, 0.095, 0.08, 10), L(ac), 0, -0.12, 0, 0, 0, 0, u.brazos[0]);
-      pon(new THREE.CylinderGeometry(0.095, 0.095, 0.08, 10), L(ac), 0, -0.12, 0, 0, 0, 0, u.brazos[1]);
-      break;
-    }
-  }
-  return g;
+export function vestir(g, traje, { acento = 0xffd23f, tinte = 0 } = {}) {
+  return vestirAvatar(g, traje, { acento, tinte });
 }

@@ -465,3 +465,14 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
+
+## Versión 4.0 — Vestíbulo nuevo y personajes 3D
+
+- **Vestíbulo por zonas:** código de la sala arriba a la izquierda; marcador, chat y ajustes de la sala (engranaje) arriba a la derecha; **MODOS** a la izquierda del todo; tu personaje en el centro; los jugadores por equipos a la derecha; abajo, el modo elegido (con su dibujo y su mapa) y sus ajustes.
+- **MODOS:** carrusel de minijuegos que se desliza a los lados, cada uno con su foto, su nombre y una **?** que explica de qué va. El admin elige el minijuego y luego su mapa; los demás lo **piden** y en su muñeco sale «Quiere …».
+- **¡TODO LISTO!:** la partida empieza sola cuando todos los conectados están listos (cuenta atrás de 3 s). Al cambiar de modo o volver al vestíbulo, los «listos» se borran. Al lado de cada nombre sale un tick verde si está listo.
+- **Personajes 3D articulados** (`public/js/avatar3d.js`): cadera, tronco, pecho, cuello, cabeza, hombros, codos, muñecas, rodillas y tobillos. Cara con ojos que parpadean, pelo de varios estilos y la foto de la pandilla pegada a la forma de la cabeza (con el tono de piel sacado de la foto). En el vestíbulo, con luces de estudio y reflejos; en las partidas, con materiales ligeros.
+- **Girar con el dedo:** arrastrando encima de cualquier muñeco (el tuyo o el de los demás), gira en esa dirección.
+- **Desplegables:** Emotes (tu muñeco los hace en 3D, todos lo ven, y eliges tus 4 de la partida), **Bailes** (nuevo: el robot, la gallina, el gusano, saltos de rana, pasito lateral, el molinillo, el aspersor, brazos de fideo, la conga y el mareo), Color y accesorios (color, cabeza, cara y quién eres) y **Outfits** (`public/js/avatar3d-trajes.js`): policía, ladrón, pirata, Papá Noel, samurái, rey, vikingo, ninja, astronauta, mago, vaquero, gladiador, chef, esqueleto, disfraz de dino, gigante verde, superhéroe y monje galáctico. Se tiñen del color del equipo.
+- Los outfits salen también en Captura la bandera, El suelo es lava y Coches de choque (en el Atraco, policías y ladrones siguen con su uniforme).
+- Con el móvil en vertical, todo se pone en columna y se desliza hacia abajo.

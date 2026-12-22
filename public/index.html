@@ -34,37 +34,97 @@
   </div>
 
   <!-- ============ PANTALLA 2: VESTÍBULO ============ -->
+  <!-- Repartido por zonas: código (arriba izq.), botones de la sala (arriba der.),
+       MODOS (izquierda), tu personaje (centro izq.), jugadores por equipos (centro der.),
+       modo elegido (abajo izq.) y ajustes del modo + ¡TODO LISTO! (abajo der.).
+       Los muñecos 3D se dibujan en un canvas encima (js/vestibulo3d.js). -->
   <div id="pantalla-vestibulo" class="pantalla">
-    <header class="vest-cabecera">
-      <div class="codigo-sala">Sala <b id="v-codigo">----</b></div>
-      <button id="v-invitar" class="btn peq">Invitar</button>
-      <button id="v-musica" class="btn peq gris">♪ Música</button>
-      <button id="v-completa" class="btn peq gris">Pantalla completa</button>
-      <button id="v-salir" class="btn peq gris">Salir</button>
-    </header>
-    <div class="vest-cuerpo">
-      <section class="tarjeta">
-        <h2>Tu personaje <small>(¡tócalo!)</small></h2>
-        <canvas id="v-preview" class="preview"></canvas>
-        <div id="v-accesorios"></div>
+    <div class="v-rejilla" data-recorte>
+      <header class="v-zona-codigo">
+        <div class="v-codigo-caja"><small>SALA</small><b id="v-codigo">----</b></div>
+        <button id="v-invitar" class="v-btn-suave">Invitar</button>
+      </header>
+      <div class="v-zona-botones">
+        <button id="v-btn-noche" class="v-btn-icono" aria-label="Marcador de la noche" title="Marcador de la noche">🏆</button>
+        <button id="v-btn-chat" class="v-btn-icono" aria-label="Chat" title="Chat">💬<i id="v-chat-aviso" class="oculto"></i></button>
+        <button id="v-btn-ajustes" class="v-btn-icono" aria-label="Ajustes de la sala" title="Ajustes de la sala">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </button>
+      </div>
+      <button id="v-btn-modos" class="v-zona-modos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+        <span>MODOS</span>
+      </button>
+      <section class="v-zona-personaje v-tarjeta">
+        <div class="v-mi-nombre"><b id="v-minombre"></b><span id="v-rol" class="v-etiqueta"></span></div>
+        <div class="v-pers-fila">
+          <div class="v-desp-col" id="v-desp-izq"></div>
+          <div id="v-yo" class="v-yo"></div>
+          <div class="v-desp-col" id="v-desp-der"></div>
+        </div>
+        <div id="v-panel-desp" class="v-panel-desp oculto"></div>
       </section>
-      <section class="tarjeta">
-        <h2>Jugadores <span id="v-num"></span></h2>
-        <p id="v-ayuda-equipos" class="ayuda"></p>
-        <div id="v-equipos" class="equipos"></div>
-        <button id="v-aleatorio" class="btn peq">Equipos aleatorios</button>
-        <button id="v-caras" class="btn peq gris oculto">📸 Caras de la pandilla: NO</button>
+      <section class="v-zona-jugadores v-tarjeta">
+        <div class="v-cabecera"><span>JUGADORES</span><span id="v-num"></span>
+          <button id="v-aleatorio" class="v-btn-mini oculto" title="Equipos aleatorios">🔀 Mezclar</button></div>
+        <div id="v-equipos" class="v-equipos" data-recorte></div>
       </section>
-      <section class="tarjeta">
-        <h2>Juegos <small>(toca uno para ver de qué va)</small></h2>
-        <div id="v-modos"></div>
+      <button id="v-modo-elegido" class="v-zona-elegido v-tarjeta">
+        <canvas id="v-ilustracion" class="v-ilus"></canvas>
+        <span class="v-elegido-txt">
+          <small>MODO ELEGIDO</small>
+          <b id="v-elegido-nombre"></b>
+          <em id="v-elegido-mapa"></em>
+          <i id="v-elegido-pista"></i>
+        </span>
+      </button>
+      <section class="v-zona-ajustes v-tarjeta">
+        <div class="v-cabecera"><span>AJUSTES DEL MODO</span><span id="v-ajustes-nota"></span></div>
+        <div id="v-ajustes" class="v-ajustes-fila"></div>
+        <button id="v-listo" class="v-listo"><b id="v-listo-txt">¡TODO LISTO!</b><small id="v-listo-sub"></small></button>
       </section>
-      <section class="tarjeta">
-        <h2>🏆 Marcador de la noche <small id="v-noche-partidas"></small></h2>
+    </div>
+
+    <!-- Menú de MODOS: minijuegos y luego sus mapas (deslizando a los lados) -->
+    <div id="capa-modos" class="capa-v oculto">
+      <div class="capa-caja ancha">
+        <div class="capa-cab">
+          <button id="m-volver" class="v-btn-suave oculto">‹ Minijuegos</button>
+          <div><h2 id="m-titulo">Minijuegos</h2><p id="m-sub" class="ayuda izq"></p></div>
+          <button class="v-btn-icono capa-cerrar" aria-label="Cerrar">✕</button>
+        </div>
+        <div id="m-carrusel" class="m-carrusel"></div>
+        <p class="ayuda">Desliza a izquierda y derecha para ver más</p>
+        <div id="m-info" class="m-info oculto"></div>
+      </div>
+    </div>
+
+    <!-- Ajustes de la sala (el engranaje) -->
+    <div id="capa-ajustes" class="capa-v oculto">
+      <div class="capa-caja">
+        <div class="capa-cab"><h2>Ajustes de la sala</h2><button class="v-btn-icono capa-cerrar" aria-label="Cerrar">✕</button></div>
+        <div class="lista-ajustes">
+          <button id="v-musica" class="fila-ajuste">♪ Música</button>
+          <button id="v-completa" class="fila-ajuste">Pantalla completa</button>
+          <button id="v-caras" class="fila-ajuste oculto">📸 Caras de la pandilla: NO</button>
+          <button id="v-aleatorio2" class="fila-ajuste oculto">🔀 Equipos aleatorios</button>
+          <button id="v-salir" class="fila-ajuste rojo">Salir de la sala</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Marcador de la noche -->
+    <div id="capa-noche" class="capa-v oculto">
+      <div class="capa-caja ancha">
+        <div class="capa-cab"><h2>🏆 Marcador de la noche <small id="v-noche-partidas"></small></h2><button class="v-btn-icono capa-cerrar" aria-label="Cerrar">✕</button></div>
         <div id="v-noche"></div>
-      </section>
-      <section class="tarjeta">
-        <h2>💬 Chat</h2>
+      </div>
+    </div>
+
+    <!-- Chat -->
+    <div id="capa-chat" class="capa-v oculto">
+      <div class="capa-caja">
+        <div class="capa-cab"><h2>💬 Chat</h2><button class="v-btn-icono capa-cerrar" aria-label="Cerrar">✕</button></div>
         <div class="chat" data-chat>
           <div class="chat-lista" id="v-chat-lista"></div>
           <form class="chat-form" id="v-chat-form" autocomplete="off">
@@ -72,17 +132,11 @@
             <button class="btn peq" type="submit">Enviar</button>
           </form>
         </div>
-      </section>
-      <section class="tarjeta">
-        <div id="v-detalle" class="detalle-modo"></div>
-        <h3>Ajustes del modo elegido</h3>
-        <div id="v-ajustes"></div>
-      </section>
+      </div>
     </div>
-    <footer class="vest-pie">
-      <button id="v-empezar" class="btn grande">¡Empezar partida!</button>
-      <p id="v-espera" class="ayuda">Esperando a que el admin empiece…</p>
-    </footer>
+
+    <!-- Menú de un jugador (para el admin: cambiar de equipo o echarle) -->
+    <div id="v-menu-jugador" class="v-menu-jugador oculto"></div>
   </div>
 
   <!-- ============ PANTALLA 3: PARTIDA ============ -->

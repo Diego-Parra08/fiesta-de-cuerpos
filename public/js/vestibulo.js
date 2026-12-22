@@ -1,305 +1,518 @@
 // ============================================================
-//  vestibulo.js — La pantalla de espera antes de jugar
+//  vestibulo.js — La sala de espera antes de jugar
 // ------------------------------------------------------------
-//  - Tu personaje animado (tócalo y salta) + accesorios
-//  - Lista de jugadores repartidos en equipos
-//      el admin puede ARRASTRAR a un jugador a otro equipo,
-//      pulsar "aleatorio" y expulsar (✕)
-//  - Modos de juego: TODOS pueden tocarlos para ver la explicación
-//    (con un dibujo animado) y pedir a cuál quieren jugar.
-//    El admin ve las peticiones y elige.
-//  - Ajustes del modo (solo el admin los cambia)
+//  Repartida por zonas:
+//   · arriba a la izquierda: el código de la sala (e invitar)
+//   · arriba a la derecha: marcador, chat y ajustes de la sala
+//   · a la izquierda del todo: MODOS -> minijuegos -> sus mapas
+//   · centro izquierda: TU PERSONAJE en 3D, con los desplegables
+//     de emotes, bailes, color y accesorios, y outfits
+//   · centro derecha: los jugadores (en 3D) en sus equipos, con un
+//     tick si están listos y el modo que piden
+//   · abajo: el modo elegido y sus ajustes + "¡TODO LISTO!"
+//
+//  El admin elige el modo; los demás lo PIDEN. La partida empieza
+//  cuando todos han dado a "¡TODO LISTO!" (lo decide el servidor).
 // ============================================================
 
-import { AnimPersonaje, dibujarPersonaje, retrato, SOMBREROS, CARAS, fotoCara } from './personaje.js';
+import { SOMBREROS, CARAS, fotoCara } from './personaje.js';
+import { sonido } from './audio.js';
+import { EMOTES } from './emotes.js';
+import { INFO_MODOS, dibujarIlustracion } from './infoModos.js';
+import { Visor3D } from './vestibulo3d.js';
+import { OUTFITS, BAILES } from './avatar3d.js';
 
 // La pandilla (para ponerse su cara): se carga una vez y se precargan las fotos
 let PANDILLA = [];
 fetch('caras/pandilla.json').then((r) => r.json()).then((l) => { PANDILLA = l; l.forEach((p) => fotoCara(p.id)); }).catch(() => {});
-import { sonido } from './audio.js';
-import { EMOTES, DURACION_EMOTE } from './emotes.js';
-import { INFO_MODOS, dibujarIlustracion } from './infoModos.js';
 
 const $ = (id) => document.getElementById(id);
-
-// Para escribir nombres en HTML sin peligro (que nadie se llame "<script>")
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+const TICK = '<svg viewBox="0 0 24 24" role="img" aria-label="Listo"><circle cx="12" cy="12" r="11" fill="#3ddc84"></circle><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#0f2a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
+const NOMBRE_COLOR = { '#ff5a5f': 'Rojo', '#3ec1ff': 'Azul', '#ffd23f': 'Amarillo', '#7ae582': 'Verde', '#b388ff': 'Morado', '#ff9f1c': 'Naranja', '#ff70c8': 'Rosa', '#2ee6c9': 'Turquesa', '#c0ff3e': 'Lima', '#f4f1de': 'Blanco' };
+// nombre corto de un modo (sin el "(3D)")
+const corto = (n) => String(n || '').replace(/\s*\(3D\)/, '');
 
 export class Vestibulo {
   constructor(socket, app) {
     this.socket = socket;
-    this.app = app;           // para saber mi id
+    this.app = app;
     this.sala = null;
-    this.arrastrando = null;
-    this.renderPendiente = false;
-    this.modoAbierto = null;   // el modo cuya explicación se está viendo
-
-    // ---- previsualización de mi personaje ----
-    this.preview = $('v-preview');
-    this.anim = new AnimPersonaje();
-    this.salto = { z: 0, vz: 0 };
-    this.expr = 'feliz';
-    this.exprHasta = 0;
-    this.preview.addEventListener('pointerdown', () => this.tocarPreview());
     this.visible = false;
+    this.desp = null;            // desplegable abierto: 'emotes' | 'bailes' | 'color' | 'outfits'
+    this.capa = null;            // ventana abierta
+    this.vistaModos = 'lista';   // 'lista' o el id del modo del que se ven los mapas
+    this.infoModo = null;
+    this.claveEquipos = '';
+    this.finCuenta = null;
+    this.emotesPend = null;
+    this.fotos = new Map();      // dibujos de cada modo (para las cartas)
 
-    $('v-aleatorio').addEventListener('click', () => this.socket.emit('admin:aleatorio'));
-    $('v-caras').addEventListener('click', () => this.socket.emit('admin:caras', { activo: !this.sala?.carasPandilla }));
-    $('v-empezar').addEventListener('click', () => {
-      this.socket.emit('admin:empezar', {}, (r) => { if (r && !r.ok) this.app.toast(r.error); });
+    this.pantalla = $('pantalla-vestibulo');
+    this.visor = new Visor3D(this.pantalla);
+    this.visor.alTocar = (id) => { if (id === '__yo__' || id === this.app.miId) { this.visor.saltar('__yo__'); this.visor.saltar(this.app.miId); sonido.boing(); } };
+    this.visor.atar($('v-yo'), '__yo__', { grande: true });
+
+    // ---- botones fijos ----
+    $('v-btn-modos').addEventListener('click', () => this.abrirModos());
+    $('v-modo-elegido').addEventListener('click', () => this.abrirModos());
+    $('v-btn-ajustes').addEventListener('click', () => this.abrirCapa('capa-ajustes'));
+    $('v-btn-noche').addEventListener('click', () => this.abrirCapa('capa-noche'));
+    $('v-btn-chat').addEventListener('click', () => { $('v-chat-aviso').classList.add('oculto'); this.abrirCapa('capa-chat'); setTimeout(() => { const l = $('v-chat-lista'); l.scrollTop = l.scrollHeight; }, 30); });
+    this.pantalla.querySelectorAll('.capa-v').forEach((c) => {
+      c.addEventListener('click', (e) => { if (e.target === c || e.target.closest('.capa-cerrar')) this.cerrarCapa(); });
     });
-
-    // Arrastrar jugadores (eventos globales para seguir el dedo)
-    window.addEventListener('pointermove', (e) => this.moverArrastre(e));
-    window.addEventListener('pointerup', (e) => this.soltarArrastre(e));
-    window.addEventListener('pointercancel', () => this.cancelarArrastre());
-    window.addEventListener('caraCargada', () => { if (this.visible && this.sala) { clearTimeout(this.tCara); this.tCara = setTimeout(() => this.render(this.sala), 150); } });
+    $('m-volver').addEventListener('click', () => { this.vistaModos = 'lista'; this.pintarModos(); sonido.clic(); });
+    $('v-caras').addEventListener('click', () => this.socket.emit('admin:caras', { activo: !this.sala?.carasPandilla }));
+    for (const id of ['v-aleatorio', 'v-aleatorio2']) $(id).addEventListener('click', () => { this.socket.emit('admin:aleatorio'); sonido.clic(); });
+    $('v-listo').addEventListener('click', () => {
+      const yo = this.yo(); if (!yo) return;
+      this.socket.emit('listo', { listo: !yo.listo });
+      sonido.clic();
+    });
+    // cerrar el desplegable o el menú al tocar fuera
+    this.pantalla.addEventListener('pointerdown', (e) => {
+      if (this.desp && !e.target.closest('#v-panel-desp') && !e.target.closest('.v-desp')) this.cerrarDesp();
+      if (!e.target.closest('#v-menu-jugador') && !e.target.closest('.v-ficha-nombre')) $('v-menu-jugador').classList.add('oculto');
+    });
+    window.addEventListener('resize', () => this.ajustarFichas());
+    window.addEventListener('caraCargada', () => { if (this.visible && this.desp === 'color') this.pintarDesp(); });
+    // la cuenta atrás y la ilustración animada
+    setInterval(() => this.pintarListo(), 200);
+    this.ultimo = performance.now();
   }
 
   mostrar() {
     if (this.visible) return;
     this.visible = true;
+    this.visor.mostrar();
     this.ultimo = performance.now();
-    requestAnimationFrame((t) => this.animarPreview(t));
+    requestAnimationFrame((t) => this.animar(t));
   }
-  ocultar() { this.visible = false; this.cancelarArrastre(); }
-
-  // En los modos con personajes, el dibujo muestra el futbolista, la camiseta y los guantes
-  extrasFutbol(j) {
-    if (!this.sala || !this.sala.modoInfo.personajes) return {};
-    const eq = this.sala.modoInfo.equipos.find((e) => e.id === j.equipo);
-    return { tipo: j.personaje, camiseta: eq ? eq.color : null, guantes: j.portero };
-  }
+  ocultar() { this.visible = false; this.visor.ocultar(); this.cerrarCapa(); this.cerrarDesp(); }
 
   yo() { return this.sala?.jugadores.find((j) => j.id === this.app.miId); }
   soyAdmin() { return this.sala && this.sala.adminId === this.app.miId; }
+  equipoDe(j) { return this.sala.modoInfo.equipos.find((e) => e.id === j.equipo) || null; }
 
-  // ---------- el personaje del vestíbulo ----------
-  tocarPreview() {
-    if (this.salto.z > 0) return;
-    this.salto.vz = 520;
-    const exprs = ['susto', 'esfuerzo', 'mareo', 'celebra'];
-    this.expr = exprs[Math.floor(Math.random() * exprs.length)];
-    this.exprHasta = performance.now() + 1400;
-    sonido.boing();
-  }
+  // Un emote de alguien de la sala: su muñeco lo hace
+  recibirEmote(de, id) { if (this.visible) { this.visor.emote(de, id); if (de === this.app.miId) this.visor.emote('__yo__', id); } }
+  avisoChat() { if (this.capa !== 'capa-chat') $('v-chat-aviso').classList.remove('oculto'); }
 
-  animarPreview(ahora) {
-    if (!this.visible) return;
-    requestAnimationFrame((t) => this.animarPreview(t));
-    const dt = Math.min(0.05, (ahora - this.ultimo) / 1000);
-    this.ultimo = ahora;
-    const c = this.preview;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = c.clientWidth, h = c.clientHeight;
-    if (!w || !h) return;
-    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-    // saltito
-    if (this.salto.z > 0 || this.salto.vz > 0) {
-      this.salto.vz -= 1500 * dt;
-      this.salto.z = Math.max(0, this.salto.z + this.salto.vz * dt);
-      if (this.salto.z === 0) this.salto.vz = 0;
-    }
-    if (ahora > this.exprHasta) this.expr = 'feliz';
-    // emote de prueba (al tocar uno en la lista)
-    const em = this.emotePrueba && (performance.now() - this.emotePrueba.t0) / 1000 < DURACION_EMOTE ? this.emotePrueba.id : null;
-    this.anim.actualizar(dt, { z: this.salto.z, expr: this.expr, emote: em });
-
-    this.animarIlustracion(ahora / 1000, dt, dpr);
-    const ctx = c.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const yo = this.yo();
-    if (!yo) return;
-    const escala = (h - 10) / 190;
-    ctx.translate(w / 2, h - 10);
-    dibujarPersonaje(ctx, { ...yo, ...this.extrasFutbol(yo), anim: this.anim, z: this.salto.z / 2, expr: this.expr, escala, emote: em });
-  }
-
-  animarIlustracion(t, dt, dpr) {
-    const c = document.getElementById('v-ilustracion');
-    if (!c || !this.modoAbierto) return;
-    const w = c.clientWidth, h = c.clientHeight;
-    if (!w || !h) return;
-    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-    const ctx = c.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    dibujarIlustracion(this.modoAbierto, ctx, w, h, t, dt);
-  }
-
-  // ---------- pintar todo el vestíbulo ----------
+  // ============================================================
+  //  Pintar todo
+  // ============================================================
   render(sala) {
     this.sala = sala;
-    if (this.arrastrando) { this.renderPendiente = true; return; } // no romper el arrastre
-    const admin = this.soyAdmin();
     const yo = this.yo();
-
+    if (!yo) return;
+    const admin = this.soyAdmin();
     $('v-codigo').textContent = sala.codigo;
-    $('v-num').textContent = `(${sala.jugadores.length}/10)`;
+    $('v-minombre').textContent = yo.nombre;
+    $('v-rol').textContent = admin ? 'ADMIN' : 'JUGADOR';
+    $('v-rol').classList.toggle('gris', !admin);
+    $('v-num').textContent = `${sala.jugadores.length}/10`;
 
-    // --- accesorios ---
-    if (yo) {
-      const fila = (tipo, lista, actual) => `
-        <div class="fila-chips"><span class="etiqueta">${tipo === 'sombrero' ? 'Cabeza' : 'Cara'}</span>
-          ${lista.map((o) => `<button class="chip ${o.id === actual ? 'sel' : ''}" data-tipo="${tipo}" data-valor="${o.id}">${o.texto}</button>`).join('')}
-        </div>`;
-      let extra = '';
+    // ---- muñecos 3D (los de todos + el mío en grande) ----
+    const espec = (j) => {
+      const eq = this.equipoDe(j);
+      return { id: j.id, color: j.color, nombre: j.nombre, quien: j.quien, sombrero: j.sombrero, cara: j.cara, traje: j.traje, acento: eq ? eq.color : j.color, tinte: 0.6, baile: j.baile };
+    };
+    this.visor.ponerJugadores([...sala.jugadores.map(espec), { ...espec(yo), id: '__yo__' }]);
+
+    // ---- botones de la sala ----
+    $('v-caras').classList.toggle('oculto', !admin);
+    $('v-caras').textContent = sala.carasPandilla ? '📸 Caras de la pandilla: SÍ' : '📸 Caras de la pandilla: NO';
+    $('v-aleatorio2').classList.toggle('oculto', !admin || !sala.modoInfo.equipos.length);
+    $('v-aleatorio').classList.toggle('oculto', !admin || !sala.modoInfo.equipos.length);
+
+    this.pintarDesplegables();
+    if (this.desp) this.pintarDesp();
+    this.pintarEquipos();
+    this.pintarElegido();
+    this.pintarAjustes();
+    this.finCuenta = typeof sala.cuentaAtras === 'number' ? performance.now() + sala.cuentaAtras : null;
+    this.pintarListo();
+    if (this.capa === 'capa-modos') this.pintarModos();
+    this.ventanaQuien(sala, yo);
+  }
+
+  // ---------- los 4 desplegables (dos a cada lado del muñeco) ----------
+  pintarDesplegables() {
+    const yo = this.yo();
+    const nombreDe = (lista, id) => (lista.find((x) => x.id === (id || null)) || lista[0]).nombre;
+    const sombrero = SOMBREROS.find((s) => s.id === yo.sombrero);
+    const D = {
+      emotes: { titulo: 'Emotes', valor: 'Toca uno y lo hace' },
+      bailes: { titulo: 'Bailes', valor: nombreDe(BAILES, yo.baile) },
+      color: { titulo: 'Color y accesorios', valor: (NOMBRE_COLOR[yo.color] || 'Color') + (sombrero && sombrero.id !== 'ninguno' ? ' · ' + sombrero.texto : '') },
+      outfits: { titulo: 'Outfits', valor: nombreDe(OUTFITS, yo.traje) },
+    };
+    const boton = (k) => `<button class="v-desp ${this.desp === k ? 'abierto' : ''}" data-desp="${k}"><span><b>${D[k].titulo}</b><small>${esc(D[k].valor)}</small></span><span>${this.desp === k ? '▴' : '▾'}</span></button>`;
+    $('v-desp-izq').innerHTML = boton('emotes') + boton('bailes');
+    $('v-desp-der').innerHTML = boton('color') + boton('outfits');
+    this.pantalla.querySelectorAll('.v-desp').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.desp;
+      if (this.desp === k) this.cerrarDesp(); else { this.desp = k; this.pintarDesplegables(); this.pintarDesp(); }
+      sonido.clic();
+    }));
+  }
+
+  cerrarDesp() {
+    if (!this.desp) return;
+    this.desp = null;
+    $('v-panel-desp').classList.add('oculto');
+    $('v-yo').style.transform = '';
+    $('v-desp-izq').style.visibility = ''; $('v-desp-der').style.visibility = '';
+    if (this.sala) this.pintarDesplegables();
+  }
+
+  // ---------- el contenido del desplegable abierto ----------
+  pintarDesp() {
+    const k = this.desp, yo = this.yo(), sala = this.sala, panel = $('v-panel-desp');
+    if (!k || !yo) return;
+    const izq = k === 'emotes' || k === 'bailes';
+    panel.className = 'v-panel-desp ' + (izq ? 'izq' : 'der');
+    // el muñeco se aparta hacia el otro lado (donde están los otros botones) para que se le siga viendo
+    $('v-desp-izq').style.visibility = izq ? '' : 'hidden';
+    $('v-desp-der').style.visibility = izq ? 'hidden' : '';
+    requestAnimationFrame(() => {
+      const yoEl = $('v-yo'), carta = yoEl.closest('.v-zona-personaje').getBoundingClientRect(), pr = panel.getBoundingClientRect();
+      const prev = yoEl.style.transform; yoEl.style.transition = 'none'; yoEl.style.transform = '';
+      const yr = yoEl.getBoundingClientRect(); yoEl.style.transform = prev; void yoEl.offsetWidth; yoEl.style.transition = '';
+      const centro = izq ? (pr.right + carta.right) / 2 : (carta.left + pr.left) / 2;
+      yoEl.style.transform = `translateX(${Math.round(centro - (yr.left + yr.right) / 2)}px)`;
+    });
+    const op = (sel, attrs, txt, extra = '') => `<button class="v-op ${sel ? 'sel' : ''}" ${attrs}>${txt}${extra}</button>`;
+    let h = '';
+    if (k === 'emotes') {
+      const favs = this.emotesPend || yo.emotes || [];
+      h = `<h4>Toca uno y tu muñeco lo hace</h4><div class="v-opciones">${EMOTES.map((e) => op(false, `data-em="${e.id}"`, e.id === '67' ? '<b>67</b>' : `${e.emoji} ${esc(e.nombre)}`)).join('')}</div>
+        <h4>Tus 4 de la partida (${favs.length}/4)</h4>
+        <div class="v-opciones">${EMOTES.map((e) => { const n = favs.indexOf(e.id); return op(n >= 0, `data-fav="${e.id}"`, e.id === '67' ? '67' : `${e.emoji} ${esc(e.nombre)}`, n >= 0 ? `<span class="fav">${n + 1}</span>` : ''); }).join('')}</div>`;
+    } else if (k === 'bailes') {
+      h = `<h4>Tu muñeco baila sin parar (todos lo ven)</h4><div class="v-opciones">${BAILES.map((b) => op((yo.baile || null) === b.id, `data-baile="${b.id || ''}"`, esc(b.nombre))).join('')}</div>`;
+    } else if (k === 'color') {
+      if (sala.carasPandilla && PANDILLA.length) {
+        h += `<h4>¿Quién eres? (tu cara en el muñeco)</h4><div class="v-opciones">${PANDILLA.map((p) => op(p.id === yo.quien, `data-quien="${p.id}"`, `<img src="caras/${p.id}.png" alt="">${esc(p.nombre)}`)).join('')}${op(!yo.quien, 'data-quien=""', 'Ninguno')}</div>`;
+      }
+      const usados = new Set(sala.jugadores.filter((j) => j.id !== yo.id).map((j) => j.color));
+      h += `<h4>Color</h4><div class="v-colores">${(sala.colores || []).map((c) => `<button class="v-color ${c === yo.color ? 'sel' : ''}" style="background:${c}" data-color="${c}" ${usados.has(c) ? 'disabled' : ''} aria-label="${NOMBRE_COLOR[c] || c}"></button>`).join('')}</div>
+        <h4>Cabeza</h4><div class="v-opciones">${SOMBREROS.map((s) => op(s.id === yo.sombrero, `data-tipo="sombrero" data-valor="${s.id}"`, esc(s.texto))).join('')}</div>
+        <h4>Cara</h4><div class="v-opciones">${CARAS.map((s) => op(s.id === yo.cara, `data-tipo="cara" data-valor="${s.id}"`, esc(s.texto))).join('')}</div>
+        <p class="ayuda izq">Si llevas algo en la cabeza, se pone en lugar del gorro del outfit.</p>`;
+    } else if (k === 'outfits') {
+      const eq = this.equipoDe(yo);
+      h = `<h4>Outfit ${eq ? `(del color de tu equipo: <span style="color:${eq.color}">${esc(eq.nombre)}</span>)` : '(de tu color)'}</h4>
+        <div class="v-opciones">${OUTFITS.map((o) => op((yo.traje || null) === o.id, `data-traje="${o.id || ''}"`, esc(o.nombre))).join('')}</div>
+        <p class="ayuda izq">Se ve en los modos 3D (en el Atraco, policías y ladrones llevan su uniforme).</p>`;
       const pers = sala.modoInfo.personajes;
       if (pers) {
-        // Modos con personajes (fútbol): elegir futbolista y ofrecerse de portero
         const elegido = pers.find((p) => p.id === yo.personaje);
-        extra = `<div class="fila-chips"><span class="etiqueta">Futbolista</span>
-            <button class="chip ${!yo.personaje ? 'sel' : ''}" data-personaje="">Al azar</button>
-            ${pers.map((p) => `<button class="chip ${p.id === yo.personaje ? 'sel' : ''}" data-personaje="${p.id}">${esc(p.nombre)}</button>`).join('')}
-          </div>
+        h += `<h4>Tu futbolista</h4><div class="v-opciones">${op(!yo.personaje, 'data-personaje=""', 'Al azar')}${pers.map((p) => op(p.id === yo.personaje, `data-personaje="${p.id}"`, esc(p.nombre))).join('')}</div>
           <p class="ayuda izq">${elegido ? `<b>${esc(elegido.poder)}:</b> ${esc(elegido.desc)}` : 'Te tocará uno al azar.'}</p>
-          <div class="fila-chips"><span class="etiqueta">Portero (en partidos de más de 1 contra 1)</span>
-            <button class="chip ${yo.portero ? 'sel' : ''}" id="v-portero">${yo.portero ? '¡Quiero ser portero! (quitar)' : 'Quiero ser portero'}</button>
-          </div>`;
+          <div class="v-opciones">${op(yo.portero, 'data-portero="1"', yo.portero ? '🧤 Quiero ser portero (quitar)' : '🧤 Quiero ser portero')}</div>`;
       }
-      // Emotes: 4 favoritos de la colección (los que salen directos en la partida)
-      const favs = this.emotesPend || yo.emotes || [];
-      const filaEmotes = `<div class="fila-chips"><span class="etiqueta">Tus emotes (elige 4: ${favs.length}/4) · los demás salen en «Más»</span>
-          ${EMOTES.map((e) => {
-            const n = favs.indexOf(e.id);
-            return `<button class="chip emote-chip ${n >= 0 ? 'sel' : ''}" data-emote="${e.id}">${n >= 0 ? `<b>${n + 1}</b> ` : ''}${e.id === '67' ? '67' : `${e.emoji} ${e.nombre}`}</button>`;
-          }).join('')}
+    }
+    const scroll = panel.scrollTop;
+    panel.innerHTML = h;
+    panel.scrollTop = scroll;
+    panel.classList.remove('oculto');
+    const on = (sel, f) => panel.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => { f(b); sonido.clic(); }));
+    on('[data-em]', (b) => this.socket.emit('emote', b.dataset.em));
+    on('[data-fav]', (b) => {
+      const id = b.dataset.fav;
+      const lista = [...(this.emotesPend || yo.emotes || [])];
+      const n = lista.indexOf(id);
+      if (n >= 0) lista.splice(n, 1); else if (lista.length < 4) lista.push(id);
+      if (lista.length === 4) { this.emotesPend = null; this.socket.emit('emotes', lista); } else this.emotesPend = lista;
+      this.pintarDesp();
+    });
+    on('[data-baile]', (b) => this.socket.emit('baile', { valor: b.dataset.baile || null }));
+    on('[data-quien]', (b) => this.socket.emit('quien', { valor: b.dataset.quien || null }));
+    on('[data-color]', (b) => this.socket.emit('color', { valor: b.dataset.color }));
+    on('[data-tipo]', (b) => this.socket.emit('accesorio', { tipo: b.dataset.tipo, valor: b.dataset.valor }));
+    on('[data-traje]', (b) => this.socket.emit('traje', { valor: b.dataset.traje || null }));
+    on('[data-personaje]', (b) => this.socket.emit('personaje', { id: b.dataset.personaje || null }));
+    on('[data-portero]', () => this.socket.emit('portero', { quiere: !yo.portero }));
+  }
+
+  // ---------- jugadores por equipos (muñecos 3D pequeños) ----------
+  pintarEquipos() {
+    const sala = this.sala, admin = this.soyAdmin();
+    const equipos = sala.modoInfo.equipos.length ? sala.modoInfo.equipos : [{ id: null, nombre: 'Jugadores', color: '#ffffff' }];
+    const nombreModo = (id) => corto(sala.catalogo.find((m) => m.id === id)?.nombre);
+    const clave = JSON.stringify([equipos.map((e) => [e.id, e.nombre, e.color]), sala.adminId, admin,
+      sala.jugadores.map((j) => [j.id, j.nombre, j.equipo, j.listo, j.voto, j.conectado])]);
+    if (clave === this.claveEquipos) return;
+    this.claveEquipos = clave;
+    const caja = $('v-equipos');
+    caja.innerHTML = equipos.map((e) => {
+      const js = sala.jugadores.filter((j) => (e.id === null ? true : j.equipo === e.id));
+      return `<div class="v-equipo" data-equipo="${e.id ?? ''}" style="background:${e.id === null ? 'rgba(255,255,255,0.05)' : e.color + '26'}">
+        <h4 style="color:${e.color}">${esc(e.nombre)}</h4>
+        <div class="v-fichas">${js.map((j) => `
+          <div class="v-ficha ${j.conectado ? '' : 'desconectado'}" data-id="${j.id}">
+            <div class="v-mini" data-mini="${j.id}"></div>
+            <button class="v-ficha-nombre ${admin && j.id !== this.app.miId ? 'admin-puede' : ''}" data-id="${j.id}">
+              ${j.id === sala.adminId ? '<span class="v-corona" title="Admin">♛</span>' : ''}<span>${esc(j.nombre)}</span>${j.listo ? TICK : ''}
+            </button>
+            ${j.voto ? `<span class="v-ficha-pide">Quiere ${esc(nombreModo(j.voto))}</span>` : ''}
+            ${!j.conectado ? '<span class="v-ficha-pide" style="color:#b9b9e0">sin conexión</span>' : ''}
+          </div>`).join('')}</div>
+      </div>`;
+    }).join('');
+    caja.querySelectorAll('[data-mini]').forEach((el) => this.visor.atar(el, el.dataset.mini));
+    caja.querySelectorAll('.v-ficha-nombre.admin-puede').forEach((b) => b.addEventListener('click', (e) => this.menuJugador(b.dataset.id, b)));
+    this.ajustarFichas();
+  }
+
+  // Reparte el sitio: cuántas columnas y qué alto tienen los muñecos para que quepan todos
+  ajustarFichas() {
+    requestAnimationFrame(() => {
+      const vertical = window.matchMedia('(max-aspect-ratio: 1/1)').matches;
+      this.pantalla.querySelectorAll('.v-equipo').forEach((eq) => {
+        const n = eq.querySelectorAll('.v-ficha').length || 1;
+        const W = eq.clientWidth - 8, H = (vertical ? 9999 : eq.clientHeight) - (eq.querySelector('h4')?.offsetHeight || 20) - 8;
+        let mejor = { cols: 1, alto: 60 };
+        if (vertical) {
+          const cols = Math.max(1, Math.min(n, Math.floor(W / 80) || 1));
+          mejor = { cols, alto: Math.min(150, (W / cols) * 1.35) };
+        } else {
+          for (let cols = 1; cols <= Math.min(n, 5); cols++) {
+            const filas = Math.ceil(n / cols), ancho = W / cols;
+            if (cols > 1 && ancho < 74) break;          // que quepa el nombre
+            const alto = Math.min(ancho * 1.5, (H / filas) - 34, 170);
+            if (alto >= mejor.alto - 2 || cols === 1) mejor = { cols, alto: Math.max(alto, 44) };
+          }
+        }
+        eq.style.setProperty('--cols', mejor.cols);
+        eq.style.setProperty('--alto-mini', Math.round(mejor.alto) + 'px');
+      });
+    });
+  }
+
+  menuJugador(id, boton) {
+    const sala = this.sala, j = sala.jugadores.find((x) => x.id === id);
+    if (!j) return;
+    const menu = $('v-menu-jugador');
+    const otros = sala.modoInfo.equipos.filter((e) => e.id !== j.equipo);
+    menu.innerHTML = `<b>${esc(j.nombre)}</b>${otros.map((e) => `<button data-eq="${e.id}">Pasar a <span style="color:${e.color}">${esc(e.nombre)}</span></button>`).join('')}<button class="rojo" data-echar="1">Echar de la sala</button>`;
+    menu.classList.remove('oculto');
+    const r = boton.getBoundingClientRect();
+    menu.style.left = Math.min(window.innerWidth - 200, Math.max(6, r.left - 40)) + 'px';
+    menu.style.top = Math.max(6, Math.min(window.innerHeight - menu.offsetHeight - 6, r.bottom + 4)) + 'px';
+    menu.querySelectorAll('[data-eq]').forEach((b) => b.addEventListener('click', () => { this.socket.emit('admin:equipo', { id, equipo: b.dataset.eq }); menu.classList.add('oculto'); sonido.clic(); }));
+    menu.querySelector('[data-echar]').addEventListener('click', () => { menu.classList.add('oculto'); if (confirm(`¿Echar a ${j.nombre} de la sala?`)) this.socket.emit('admin:expulsar', { id }); });
+  }
+
+  // ---------- el modo elegido (abajo a la izquierda) ----------
+  nombreMapa(sala) {
+    const cat = sala.catalogo.find((m) => m.id === sala.modo);
+    if (!cat || !cat.mapas) return 'Se adapta a los jugadores';
+    const v = sala.ajustes[cat.mapas.clave];
+    return (cat.mapas.opciones.find((o) => o.v === v) || { t: '?' }).t;
+  }
+  pintarElegido() {
+    const sala = this.sala, cat = sala.catalogo.find((m) => m.id === sala.modo);
+    $('v-elegido-nombre').textContent = corto(cat ? cat.nombre : sala.modoInfo.nombre);
+    $('v-elegido-mapa').textContent = 'Mapa: ' + this.nombreMapa(sala);
+    $('v-elegido-pista').textContent = this.soyAdmin() ? 'Toca para cambiar el modo o el mapa' : 'Solo el admin lo cambia · toca para pedir otro';
+  }
+
+  // ---------- ajustes del modo (abajo a la derecha) ----------
+  pintarAjustes() {
+    const sala = this.sala, admin = this.soyAdmin();
+    const cat = sala.catalogo.find((m) => m.id === sala.modo);
+    const claveMapa = cat && cat.mapas ? cat.mapas.clave : null;
+    const lista = sala.modoInfo.ajustes.filter((a) => a.clave !== claveMapa);
+    $('v-ajustes-nota').textContent = admin ? '' : 'Solo el admin los cambia';
+    if (!lista.length) { $('v-ajustes').innerHTML = '<p class="ayuda izq">Este modo no tiene ajustes.</p>'; return; }
+    $('v-ajustes').innerHTML = lista.map((a) => {
+      const ops = a.tipo === 'interruptor' ? [{ v: true, t: 'Sí' }, { v: false, t: 'No' }] : a.opciones;
+      const k = Math.max(0, ops.findIndex((o) => o.v === sala.ajustes[a.clave]));
+      return `<div class="v-aj"><small title="${esc(a.nombre)}">${esc(a.nombre)}</small><div class="v-aj-valor">
+        <button data-clave="${a.clave}" data-paso="-1" ${admin ? '' : 'disabled'} aria-label="Anterior">‹</button>
+        <span>${esc(ops[k].t)}</span>
+        <button data-clave="${a.clave}" data-paso="1" ${admin ? '' : 'disabled'} aria-label="Siguiente">›</button></div></div>`;
+    }).join('');
+    $('v-ajustes').querySelectorAll('button[data-clave]').forEach((b) => b.addEventListener('click', () => {
+      const a = lista.find((x) => x.clave === b.dataset.clave);
+      const ops = a.tipo === 'interruptor' ? [{ v: true }, { v: false }] : a.opciones;
+      const k = Math.max(0, ops.findIndex((o) => o.v === this.sala.ajustes[a.clave]));
+      const nk = (k + Number(b.dataset.paso) + ops.length) % ops.length;
+      this.socket.emit('admin:ajuste', { clave: a.clave, valor: ops[nk].v });
+      sonido.clic();
+    }));
+  }
+
+  // ---------- ¡TODO LISTO! ----------
+  pintarListo() {
+    if (!this.sala) return;
+    const yo = this.yo(); if (!yo) return;
+    const con = this.sala.jugadores.filter((j) => j.conectado);
+    const n = con.filter((j) => j.listo).length;
+    const b = $('v-listo');
+    b.classList.toggle('si', !!yo.listo);
+    let sub;
+    if (this.finCuenta) {
+      const s = Math.max(1, Math.ceil((this.finCuenta - performance.now()) / 1000));
+      sub = `¡Todos listos! Empieza en ${s}…`;
+      b.classList.add('cuenta');
+    } else {
+      b.classList.remove('cuenta');
+      sub = n === con.length ? '¡Todos listos!' : `Empieza cuando estén todos listos (${n}/${con.length})`;
+      if (yo.listo && n < con.length) sub += ' · toca para cancelar';
+    }
+    $('v-listo-txt').textContent = yo.listo ? '✓ ¡ESTOY LISTO!' : '¡TODO LISTO!';
+    if ($('v-listo-sub').textContent !== sub) $('v-listo-sub').textContent = sub;
+  }
+
+  // ============================================================
+  //  Ventanas
+  // ============================================================
+  abrirCapa(id) {
+    this.cerrarCapa();
+    this.cerrarDesp();
+    this.capa = id;
+    $(id).classList.remove('oculto');
+    this.pantalla.classList.add('capa-abierta');
+    sonido.clic();
+  }
+  cerrarCapa() {
+    if (!this.capa) return;
+    $(this.capa).classList.add('oculto');
+    this.capa = null;
+    this.infoModo = null;
+    $('m-info').classList.add('oculto');
+    this.pantalla.classList.remove('capa-abierta');
+  }
+
+  abrirModos() { this.vistaModos = 'lista'; this.abrirCapa('capa-modos'); this.pintarModos(); }
+
+  // Dibujo de cada modo (el mismo de la explicación), hecho una vez como "foto"
+  fotoModo(id) {
+    if (this.fotos.has(id)) return this.fotos.get(id);
+    const cv = document.createElement('canvas'); cv.width = 320; cv.height = 272;
+    const ctx = cv.getContext('2d');
+    let url = '';
+    try {
+      for (let k = 0; k < 70; k++) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 320, 272); dibujarIlustracion(id, ctx, 320, 272, k / 60, 1 / 60); }
+      url = cv.toDataURL('image/jpeg', 0.82);
+    } catch { url = ''; }
+    this.fotos.set(id, url);
+    return url;
+  }
+
+  pintarModos() {
+    const sala = this.sala, admin = this.soyAdmin(), yo = this.yo();
+    const car = $('m-carrusel');
+    $('m-info').classList.add('oculto');
+    if (this.vistaModos === 'lista') {
+      $('m-titulo').textContent = 'Minijuegos';
+      $('m-sub').textContent = admin ? 'Toca uno para elegirlo (y luego su mapa)' : 'Solo el admin elige: toca uno para pedírselo';
+      $('m-volver').classList.add('oculto');
+      car.innerHTML = sala.catalogo.map((m) => {
+        const piden = sala.jugadores.filter((j) => j.voto === m.id);
+        const foto = this.fotoModo(m.id);
+        return `<div class="m-carta ${m.id === sala.modo ? 'sel' : ''}">
+          <button class="m-elegir" data-modo="${m.id}" ${m.disponible ? '' : 'disabled'}>
+            ${foto ? `<img src="${foto}" alt="">` : '<div class="m-foto"></div>'}
+            <span class="m-nombre">${esc(corto(m.nombre))}</span>
+            <span class="m-marcas">${m.id === sala.modo ? '<em class="m-marca">ELEGIDO</em>' : ''}${yo.voto === m.id ? '<em class="m-marca verde">LO PIDES</em>' : ''}${!m.disponible ? '<em class="m-marca">PRÓXIMAMENTE</em>' : ''}
+              ${piden.map((j) => `<i class="m-pide" style="background:${j.color}" title="${esc(j.nombre)} lo pide"></i>`).join('')}</span>
+          </button>
+          <button class="m-interroga" data-info="${m.id}" aria-label="¿De qué va ${esc(corto(m.nombre))}?">?</button>
         </div>`;
-      const filaQuien = sala.carasPandilla && PANDILLA.length ? `<div class="fila-chips"><span class="etiqueta">¿Quién eres? (tu cara sale en el muñeco)</span>
-          ${PANDILLA.map((p) => `<button class="chip chip-cara ${p.id === yo.quien ? 'sel' : ''}" data-quien="${p.id}"><img src="caras/${p.id}.png" alt="">${esc(p.nombre)}</button>`).join('')}
-          <button class="chip ${!yo.quien ? 'sel' : ''}" data-quien="">Ninguno</button>
-        </div>` : '';
-      const TRAJES_V = [['samurai', '⚔️ Samurái'], ['rey', '👑 Rey'], ['superheroe', '🦸 Superhéroe'], ['monje', '🧘 Monje galáctico'], ['vikingo', '🪓 Vikingo'], ['pirata', '🏴‍☠️ Pirata'], ['astronauta', '🚀 Astronauta'], ['ninja', '🥷 Ninja'], ['mago', '🧙 Mago'], ['gladiador', '🛡️ Gladiador'], ['vaquero', '🤠 Vaquero']];
-      const filaTraje = sala.modo === 'bandera' ? `<div class="fila-chips"><span class="etiqueta">Tu traje en Captura la bandera</span>
-          <button class="chip ${!yo.traje ? 'sel' : ''}" data-traje="">🎲 Al azar</button>
-          ${TRAJES_V.map(([id, t]) => `<button class="chip ${id === yo.traje ? 'sel' : ''}" data-traje="${id}">${t}</button>`).join('')}
-        </div>` : '';
-      $('v-accesorios').innerHTML = filaQuien + filaTraje + extra + fila('sombrero', SOMBREROS, yo.sombrero) + fila('cara', CARAS, yo.cara) + filaEmotes;
-      $('v-accesorios').querySelectorAll('[data-traje]').forEach((b) => b.addEventListener('click', () => {
-        this.socket.emit('traje', { valor: b.dataset.traje || null }); sonido.clic();
-      }));
-      $('v-accesorios').querySelectorAll('[data-quien]').forEach((b) => b.addEventListener('click', () => {
-        this.socket.emit('quien', { valor: b.dataset.quien || null }); sonido.clic();
-      }));
-      this.ventanaQuien(sala, yo);
-      $('v-accesorios').querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => {
-        const id = b.dataset.emote;
-        const lista = [...(this.emotesPend || yo.emotes || [])];
-        const k = lista.indexOf(id);
-        if (k >= 0) lista.splice(k, 1); else if (lista.length < 4) lista.push(id);
-        this.emotePrueba = { id, t0: performance.now() };   // tu personaje lo hace para que lo veas
-        sonido.clic();
-        if (lista.length === 4) { this.emotesPend = null; this.socket.emit('emotes', lista); }
-        else this.emotesPend = lista;
-        this.render(this.sala);
-      }));
-      $('v-accesorios').querySelectorAll('[data-personaje]').forEach((b) => b.addEventListener('click', () => {
-        this.socket.emit('personaje', { id: b.dataset.personaje || null });
-        sonido.clic();
-      }));
-      $('v-portero')?.addEventListener('click', () => { this.socket.emit('portero', { quiere: !yo.portero }); sonido.clic(); });
-      $('v-accesorios').querySelectorAll('.chip[data-tipo]').forEach((b) => b.addEventListener('click', () => {
-        this.socket.emit('accesorio', { tipo: b.dataset.tipo, valor: b.dataset.valor });
+      }).join('');
+      car.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => this.tocarModo(b.dataset.modo)));
+    } else {
+      const m = sala.catalogo.find((x) => x.id === this.vistaModos);
+      const actual = sala.modo === m.id ? sala.ajustes[m.mapas.clave] : undefined;
+      $('m-titulo').textContent = 'Mapas · ' + corto(m.nombre);
+      $('m-sub').textContent = 'Elige el mapa';
+      $('m-volver').classList.remove('oculto');
+      const foto = this.fotoModo(m.id);
+      car.innerHTML = m.mapas.opciones.map((o, i) => `<div class="m-carta ${o.v === actual ? 'sel' : ''}">
+          <button class="m-elegir" data-mapa="${i}">
+            ${foto ? `<img src="${foto}" alt="" style="filter:hue-rotate(${i * 55}deg) saturate(1.2)">` : '<div class="m-foto"></div>'}
+            <span class="m-mapa-nombre">${/azar/.test(String(o.v)) ? '🎲' : ''}</span>
+            <span class="m-nombre">${esc(o.t)}</span>
+            <span class="m-marcas">${o.v === actual ? '<em class="m-marca">ELEGIDO</em>' : ''}</span>
+          </button></div>`).join('');
+      car.querySelectorAll('[data-mapa]').forEach((b) => b.addEventListener('click', () => {
+        const o = m.mapas.opciones[Number(b.dataset.mapa)];
+        this.elegirModo(m.id, () => this.socket.emit('admin:ajuste', { clave: m.mapas.clave, valor: o.v }));
+        this.cerrarCapa();
         sonido.clic();
       }));
     }
-
-    // --- jugadores por equipos ---
-    const equipos = sala.modoInfo.equipos.length
-      ? sala.modoInfo.equipos
-      : [{ id: null, nombre: 'Jugadores', color: '#ffffff' }];
-    $('v-equipos').innerHTML = equipos.map((e) => `
-      <div class="equipo" data-equipo="${e.id ?? ''}" style="background: ${e.color}22">
-        <h4 style="color:${e.color}">${esc(e.nombre)}</h4>
-        ${sala.jugadores.filter((j) => (e.id === null ? true : j.equipo === e.id)).map((j) => this.htmlJugador(j, admin)).join('')}
-      </div>`).join('');
-    $('v-equipos').querySelectorAll('.jugador').forEach((el) => {
-      const j = sala.jugadores.find((x) => x.id === el.dataset.id);
-      retrato(el.querySelector('canvas'), { ...j, ...this.extrasFutbol(j) });
-      if (admin && sala.modoInfo.equipos.length) {
-        el.addEventListener('pointerdown', (e) => this.empezarArrastre(e, el));
-      }
-    });
-    $('v-equipos').querySelectorAll('.expulsar').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const j = sala.jugadores.find((x) => x.id === b.dataset.id);
-      if (j && confirm(`¿Expulsar a ${j.nombre}?`)) this.socket.emit('admin:expulsar', { id: j.id });
-    }));
-    $('v-ayuda-equipos').textContent = admin && sala.modoInfo.equipos.length
-      ? 'Arrastra a un jugador para cambiarlo de equipo' : '';
-    $('v-aleatorio').classList.toggle('oculto', !admin || !sala.modoInfo.equipos.length);
-    $('v-caras').classList.toggle('oculto', !admin);
-    $('v-caras').textContent = sala.carasPandilla ? '📸 Caras de la pandilla: SÍ' : '📸 Caras de la pandilla: NO';
-    $('v-caras').classList.toggle('gris', !sala.carasPandilla);
-
-    // --- modos: lista + explicación del que está abierto ---
-    if (!this.modoAbierto) this.modoAbierto = sala.modo;
-    this.renderModos();
-
-    // --- ajustes ---
-    $('v-ajustes').innerHTML = sala.modoInfo.ajustes.map((a) => {
-      const actual = sala.ajustes[a.clave];
-      const opciones = a.tipo === 'interruptor'
-        ? [{ v: true, t: 'Sí' }, { v: false, t: 'No' }]
-        : a.opciones;
-      return `<div class="fila-chips"><span class="etiqueta">${esc(a.nombre)}</span>
-        ${opciones.map((o) => `<button class="chip ${o.v === actual ? 'sel' : ''}" ${admin ? '' : 'disabled'}
-           data-clave="${a.clave}" data-valor='${JSON.stringify(o.v)}'>${esc(o.t)}</button>`).join('')}
-      </div>`;
-    }).join('');
-    $('v-ajustes').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
-      this.socket.emit('admin:ajuste', { clave: b.dataset.clave, valor: JSON.parse(b.dataset.valor) });
-    }));
-
-    // --- pie ---
-    $('v-empezar').classList.toggle('oculto', !admin);
-    $('v-espera').classList.toggle('oculto', admin);
+    car.querySelectorAll('[data-info]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.verInfo(b.dataset.info); }));
   }
 
-  renderModos() {
-    const sala = this.sala;
-    const admin = this.soyAdmin();
-    const yo = this.yo();
-    const quienPide = (id) => sala.jugadores.filter((j) => j.voto === id);
+  tocarModo(id) {
+    const sala = this.sala, m = sala.catalogo.find((x) => x.id === id);
+    if (!m || !m.disponible) return;
+    sonido.clic();
+    if (this.soyAdmin()) {
+      if (m.mapas) { this.vistaModos = id; this.pintarModos(); $('m-carrusel').scrollLeft = 0; return; }
+      this.elegirModo(id);
+      this.cerrarCapa();
+      this.app.toast(`Modo: ${corto(m.nombre)}`);
+    } else {
+      const yo = this.yo();
+      this.socket.emit('votar', { modo: id });
+      this.cerrarCapa();
+      this.app.toast(yo.voto === id ? 'Ya no lo pides' : `Le has pedido al admin: ${corto(m.nombre)}`);
+    }
+  }
 
-    $('v-modos').innerHTML = sala.catalogo.map((m) => {
-      const piden = quienPide(m.id);
-      const info = INFO_MODOS[m.id] || { resumen: '' };
-      return `<button class="modo ${m.id === sala.modo ? 'sel' : ''} ${m.id === this.modoAbierto ? 'abierto' : ''}" data-modo="${m.id}">
-        <b>${esc(m.nombre)}</b>
-        ${m.id === sala.modo ? '<em class="marca">ELEGIDO</em>' : ''}
-        ${!m.disponible ? '<em class="marca gris">PRÓXIMAMENTE</em>' : ''}
-        <span>${esc(info.resumen)}</span>
-        ${piden.length ? `<span class="piden">${piden.map((j) => `<i style="background:${j.color}"></i>`).join('')}
-          ${piden.length === 1 ? `${esc(piden[0].nombre)} lo pide` : `${piden.length} lo piden`}</span>` : ''}
-      </button>`;
-    }).join('');
-    $('v-modos').querySelectorAll('.modo').forEach((b) => b.addEventListener('click', () => {
-      this.modoAbierto = b.dataset.modo;
-      sonido.clic();
-      this.renderModos();
-    }));
+  elegirModo(id, despues) {
+    if (this.sala.modo === id) { if (despues) despues(); return; }
+    this.socket.emit('admin:modo', { modo: id }, (r) => {
+      if (r && !r.ok) { this.app.toast(r.error); return; }
+      if (despues) despues();
+    });
+  }
 
-    // Detalle del modo abierto
-    const m = sala.catalogo.find((x) => x.id === this.modoAbierto) || sala.catalogo[0];
-    const info = INFO_MODOS[m.id] || { puntos: [] };
-    const pedido = yo && yo.voto === m.id;
-    const piden = quienPide(m.id);
-    $('v-detalle').innerHTML = `
-      <canvas id="v-ilustracion" class="ilustracion"></canvas>
-      <h3>${esc(m.nombre)}</h3>
-      <ul>${info.puntos.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
-      ${piden.length ? `<p class="ayuda">Lo piden: ${piden.map((j) => esc(j.nombre)).join(', ')}</p>` : ''}
-      <div class="acciones">
-        ${!m.disponible ? '<p class="ayuda">Este modo llegará en una próxima fase.</p>' : `
-          <button class="btn peq ${pedido ? 'gris' : ''}" id="v-pedir">${pedido ? 'Ya lo has pedido (quitar)' : '¡Quiero jugar a este!'}</button>
-          ${admin && m.id !== sala.modo ? '<button class="btn peq" id="v-elegir">Elegir este modo</button>' : ''}`}
-      </div>`;
-    $('v-pedir')?.addEventListener('click', () => { this.socket.emit('votar', { modo: m.id }); sonido.clic(); });
-    $('v-elegir')?.addEventListener('click', () => { this.socket.emit('admin:modo', { modo: m.id }); sonido.clic(); });
+  verInfo(id) {
+    const sala = this.sala, m = sala.catalogo.find((x) => x.id === id);
+    const info = INFO_MODOS[id] || { resumen: m.desc || '', puntos: [] };
+    const caja = $('m-info');
+    caja.innerHTML = `<div class="m-info-caja">
+      <div class="capa-cab"><h3>${esc(corto(m.nombre))}</h3><button class="v-btn-icono" data-cerrar-info aria-label="Cerrar">✕</button></div>
+      <canvas id="m-info-ilus"></canvas>
+      <p>${esc(info.resumen)}</p>
+      ${info.puntos && info.puntos.length ? `<ul>${info.puntos.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+    </div>`;
+    caja.classList.remove('oculto');
+    this.infoModo = id;
+    caja.querySelector('[data-cerrar-info]').addEventListener('click', () => { caja.classList.add('oculto'); this.infoModo = null; });
+    caja.addEventListener('click', (e) => { if (e.target === caja) { caja.classList.add('oculto'); this.infoModo = null; } }, { once: true });
+    sonido.clic();
+  }
+
+  // ---------- la ilustración animada del modo elegido (y la de la explicación) ----------
+  animar(ahora) {
+    if (!this.visible) return;
+    requestAnimationFrame((t) => this.animar(t));
+    const dt = Math.min(0.05, (ahora - this.ultimo) / 1000);
+    this.ultimo = ahora;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pinta = (c, modo) => {
+      if (!c || !modo) return;
+      const w = c.clientWidth, h = c.clientHeight;
+      if (!w || !h) return;
+      if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+      const ctx = c.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      try { dibujarIlustracion(modo, ctx, w, h, ahora / 1000, dt); } catch { /* nada */ }
+    };
+    if (this.sala && !this.capa) pinta($('v-ilustracion'), this.sala.modo);
+    if (this.infoModo) pinta($('m-info-ilus'), this.infoModo);
   }
 
   // Cuando el admin activa las caras, a cada uno le sale una ventana para elegir quién es
@@ -320,78 +533,5 @@ export class Vestibulo {
       else this.quienCerrado = true;
       sonido.clic(); capa.remove();
     }));
-  }
-
-  htmlJugador(j, admin) {
-    const esAdmin = j.id === this.sala.adminId;
-    const yo = j.id === this.app.miId;
-    const clases = ['jugador'];
-    if (!j.conectado) clases.push('desconectado');
-    if (yo) clases.push('yo');
-    if (admin && this.sala.modoInfo.equipos.length) clases.push('arrastrable');
-    return `<div class="${clases.join(' ')}" data-id="${j.id}">
-      <canvas></canvas>
-      <span class="nombre" style="color:${j.color}">${esc(j.nombre)}</span>
-      ${esAdmin ? '<span class="corona" title="Admin">♛</span>' : ''}
-      ${j.portero && this.sala.modoInfo.personajes ? '<small title="Quiere ser portero">🧤</small>' : ''}
-      ${!j.conectado ? '<small>sin conexión</small>' : ''}
-      ${admin && !yo ? `<button class="expulsar" data-id="${j.id}">✕</button>` : ''}
-    </div>`;
-  }
-
-  // ---------- arrastrar jugadores entre equipos (con el dedo) ----------
-  empezarArrastre(e, el) {
-    if (e.target.closest('.expulsar')) return;
-    this.arrastrando = { id: el.dataset.id, el, x0: e.clientX, y0: e.clientY, activo: false, fantasma: null, pointerId: e.pointerId };
-  }
-
-  moverArrastre(e) {
-    const a = this.arrastrando;
-    if (!a || e.pointerId !== a.pointerId) return;
-    if (!a.activo) {
-      if (Math.hypot(e.clientX - a.x0, e.clientY - a.y0) < 8) return;
-      a.activo = true;
-      a.fantasma = a.el.cloneNode(true);
-      a.fantasma.classList.add('fantasma-arrastre');
-      a.fantasma.style.width = a.el.offsetWidth + 'px';
-      // el canvas clonado sale vacío: copiamos el dibujo
-      const origen = a.el.querySelector('canvas'), copia = a.fantasma.querySelector('canvas');
-      copia.width = origen.width; copia.height = origen.height;
-      copia.getContext('2d').drawImage(origen, 0, 0);
-      document.body.appendChild(a.fantasma);
-      a.el.style.opacity = '0.3';
-    }
-    a.fantasma.style.left = e.clientX + 'px';
-    a.fantasma.style.top = e.clientY + 'px';
-    document.querySelectorAll('.equipo.destino').forEach((x) => x.classList.remove('destino'));
-    this.equipoBajo(e.clientX, e.clientY)?.classList.add('destino');
-  }
-
-  equipoBajo(x, y) {
-    const el = document.elementFromPoint(x, y);
-    return el && el.closest ? el.closest('.equipo') : null;
-  }
-
-  soltarArrastre(e) {
-    const a = this.arrastrando;
-    if (!a || e.pointerId !== a.pointerId) return;
-    if (a.activo) {
-      const destino = this.equipoBajo(e.clientX, e.clientY);
-      if (destino && destino.dataset.equipo) {
-        this.socket.emit('admin:equipo', { id: a.id, equipo: destino.dataset.equipo });
-        sonido.clic();
-      }
-    }
-    this.cancelarArrastre();
-  }
-
-  cancelarArrastre() {
-    const a = this.arrastrando;
-    if (!a) return;
-    a.fantasma?.remove();
-    a.el.style.opacity = '';
-    document.querySelectorAll('.equipo.destino').forEach((x) => x.classList.remove('destino'));
-    this.arrastrando = null;
-    if (this.renderPendiente) { this.renderPendiente = false; this.render(this.sala); }
   }
 }

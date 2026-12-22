@@ -164,6 +164,7 @@ function modeloCoche(vista, id, poli) {
   // el conductor (con su cara) sentado
   const piloto = M.crearPersonaje(poli ? '#1f3a6e' : info.color, info.nombre, poli ? '#8fb8ff' : '#ffffff', info.quien);
   if (poli) M.vestir(piloto, 'policia', { acento: info.color });
+  else if (info.traje) M.vestir(piloto, info.traje, { acento: info.color, tinte: 0.6 });   // su outfit del vestíbulo
   piloto.userData.piernas.forEach((p) => { p.visible = false; });
   piloto.scale.setScalar(0.75); piloto.position.set(-0.3, 0.35, 0);
   carro.add(piloto);

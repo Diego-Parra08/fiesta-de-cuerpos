@@ -190,7 +190,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
       g = M.crearPersonaje(info.color, info.nombre, COLOR[d.eq], info.quien);
       // cada uno con un traje distinto (según su puesto en la sala), con detalles del color de su equipo
       const puesto = Math.max(0, [...vista.jugadoresSala.keys()].indexOf(p.id));
-      M.vestir(g, M.TRAJES.includes(info.traje) ? info.traje : M.TRAJES[puesto % M.TRAJES.length], { acento: COLOR[d.eq] });
+      M.vestir(g, M.TRAJES.includes(info.traje) ? info.traje : M.TRAJES[puesto % M.TRAJES.length], { acento: COLOR[d.eq], tinte: 0.6 });
       E.mundo.add(g); B.modelos.set(p.id, g);
     }
     g.visible = !d.m;

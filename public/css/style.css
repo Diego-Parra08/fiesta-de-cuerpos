@@ -503,3 +503,197 @@ button, input { font-family: inherit; }
 .rejilla-quien button { background: #4a4a85; border: 2px solid #1b1b2f; border-radius: 14px; color: white; padding: 6px; font: inherit; font-weight: bold; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
 .rejilla-quien button:active { transform: scale(0.95); }
 .rejilla-quien img { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #ffd23f; }
+
+/* ============================================================
+   VESTÍBULO (v4): repartido por zonas
+   --u = una "unidad" que crece con la pantalla (diseño a 1280×720)
+   ============================================================ */
+#pantalla-vestibulo {
+  --u: min(0.13889vh, 0.078125vw);
+  --t1: max(11px, calc(13 * var(--u)));    /* texto pequeño */
+  --t2: max(12px, calc(16 * var(--u)));    /* texto normal */
+  --t3: max(15px, calc(26 * var(--u)));    /* títulos */
+  --carta: #24243d; --carta2: #2b2b4a; --borde: #3a3a5c;
+  background: radial-gradient(ellipse at 30% 20%, #262646 0%, #1b1b2f 60%);
+}
+.v-rejilla {
+  height: 100%; box-sizing: border-box;
+  padding: max(6px, calc(14 * var(--u))) max(8px, calc(16 * var(--u)));
+  padding-top: max(max(6px, calc(14 * var(--u))), env(safe-area-inset-top));
+  padding-left: max(max(8px, calc(16 * var(--u))), env(safe-area-inset-left));
+  padding-right: max(max(8px, calc(16 * var(--u))), env(safe-area-inset-right));
+  padding-bottom: max(max(6px, calc(14 * var(--u))), env(safe-area-inset-bottom));
+  display: grid; gap: max(6px, calc(14 * var(--u)));
+  grid-template-columns: max(56px, calc(104 * var(--u))) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: max(36px, calc(56 * var(--u))) minmax(0, 1fr) max(96px, calc(200 * var(--u)));
+  grid-template-areas: "codigo codigo botones" "modos personaje jugadores" "modos elegido ajustes";
+}
+.v-tarjeta { background: var(--carta); border-radius: max(12px, calc(20 * var(--u))); position: relative; min-width: 0; min-height: 0; }
+.v-zona-codigo { grid-area: codigo; display: flex; align-items: center; gap: max(8px, calc(12 * var(--u))); }
+.v-codigo-caja { background: var(--carta2); border-radius: 14px; padding: 4px max(10px, calc(18 * var(--u))); display: flex; align-items: baseline; gap: 10px; }
+.v-codigo-caja small { font-size: var(--t1); color: var(--suave); letter-spacing: 1px; }
+.v-codigo-caja b { font-size: max(20px, calc(30 * var(--u))); letter-spacing: 4px; color: var(--amarillo); }
+.v-btn-suave { border: none; background: var(--carta2); color: var(--texto); border-radius: 12px; padding: max(6px, calc(10 * var(--u))) max(10px, calc(16 * var(--u))); font-size: var(--t2); font-weight: bold; cursor: pointer; touch-action: manipulation; }
+.v-btn-suave:active, .v-btn-icono:active { transform: scale(0.95); }
+.v-zona-botones { grid-area: botones; display: flex; justify-content: flex-end; align-items: center; gap: max(6px, calc(10 * var(--u))); }
+.v-btn-icono { position: relative; width: max(40px, calc(52 * var(--u))); height: max(40px, calc(52 * var(--u))); border-radius: 14px; border: none; background: var(--carta2); color: var(--texto); font-size: max(18px, calc(24 * var(--u))); display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; flex: none; }
+.v-btn-icono svg { width: 58%; height: 58%; }
+.v-btn-icono i { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #ff4d6d; }
+.v-zona-modos { grid-area: modos; border: none; border-radius: max(12px, calc(20 * var(--u))); background: var(--amarillo); color: var(--linea); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: max(8px, calc(14 * var(--u))); cursor: pointer; touch-action: manipulation; box-shadow: inset 0 -5px 0 rgba(0,0,0,0.18); }
+.v-zona-modos svg { width: max(24px, calc(34 * var(--u))); height: max(24px, calc(34 * var(--u))); }
+.v-zona-modos span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: max(20px, calc(34 * var(--u))); font-weight: 900; letter-spacing: 6px; }
+.v-zona-modos:active { transform: scale(0.97); }
+
+/* ---- tu personaje ---- */
+.v-zona-personaje { grid-area: personaje; display: flex; flex-direction: column; padding: max(8px, calc(14 * var(--u))) max(8px, calc(16 * var(--u))); gap: 4px; }
+.v-mi-nombre { display: flex; align-items: center; gap: 8px; font-size: var(--t3); position: relative; z-index: 4; }
+.v-etiqueta { font-size: var(--t1); background: var(--amarillo); color: var(--linea); border-radius: 6px; padding: 1px 6px; font-weight: bold; }
+.v-etiqueta.gris { background: #8d8db8; }
+.v-pers-fila { flex: 1; min-height: 0; display: flex; align-items: center; gap: max(6px, calc(12 * var(--u))); }
+.v-desp-col { width: max(104px, calc(150 * var(--u))); flex: none; display: flex; flex-direction: column; justify-content: center; gap: max(6px, calc(12 * var(--u))); position: relative; z-index: 4; }
+.v-yo { flex: 1; align-self: stretch; min-width: 0; transition: transform 0.3s ease; touch-action: none; cursor: grab; }
+.v-desp { border: 2px solid var(--borde); background: var(--fondo); color: var(--texto); border-radius: 12px; padding: max(5px, calc(8 * var(--u))) max(7px, calc(10 * var(--u))); text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 4px; min-height: max(40px, calc(60 * var(--u))); cursor: pointer; touch-action: manipulation; width: 100%; }
+.v-desp.abierto { border-color: var(--amarillo); }
+.v-desp b { display: block; font-size: var(--t2); line-height: 1.1; }
+.v-desp small { display: block; font-size: var(--t1); color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.v-desp > span:first-child { min-width: 0; }
+.v-panel-desp {
+  position: absolute; z-index: 6; top: max(40px, calc(54 * var(--u))); bottom: max(8px, calc(12 * var(--u)));
+  width: min(48%, max(200px, calc(300 * var(--u)))); overflow-y: auto; background: #2f2f52; border: 2px solid var(--amarillo);
+  border-radius: 14px; padding: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); overscroll-behavior: contain;
+}
+.v-panel-desp.izq { left: calc(max(8px, calc(16 * var(--u))) + max(104px, calc(150 * var(--u))) + max(6px, calc(12 * var(--u)))); }
+.v-panel-desp.der { right: calc(max(8px, calc(16 * var(--u))) + max(104px, calc(150 * var(--u))) + max(6px, calc(12 * var(--u)))); }
+.v-panel-desp h4 { margin: 8px 0 6px; font-size: var(--t1); color: var(--suave); letter-spacing: 0.5px; text-transform: uppercase; }
+.v-panel-desp h4:first-child { margin-top: 0; }
+.v-opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.v-op { border: none; border-radius: 10px; padding: 8px 6px; font-size: var(--t1); background: var(--carta2); color: var(--texto); cursor: pointer; touch-action: manipulation; position: relative; text-align: center; min-height: 36px; }
+.v-op.sel { background: var(--amarillo); color: var(--linea); font-weight: bold; }
+.v-op:disabled { opacity: 0.35; }
+.v-op .fav { position: absolute; top: 2px; right: 4px; font-size: 13px; }
+.v-op img { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; margin-right: 4px; }
+.v-colores { display: flex; flex-wrap: wrap; gap: 8px; }
+.v-color { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+.v-color.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--linea); }
+.v-color:disabled { opacity: 0.2; cursor: default; }
+.v-panel-desp .ayuda { font-size: var(--t1); margin: 4px 0; }
+
+/* ---- jugadores por equipos ---- */
+.v-zona-jugadores { grid-area: jugadores; display: flex; flex-direction: column; padding: max(8px, calc(14 * var(--u))) max(8px, calc(16 * var(--u))); gap: max(4px, calc(8 * var(--u))); }
+.v-cabecera { display: flex; align-items: center; gap: 8px; font-size: var(--t1); color: var(--suave); letter-spacing: 1px; }
+.v-cabecera > span:first-child { flex: 1; }
+.v-btn-mini { border: none; border-radius: 8px; background: var(--carta2); color: var(--texto); font-size: var(--t1); padding: 3px 8px; cursor: pointer; }
+.v-equipos { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: max(6px, calc(12 * var(--u))); overflow-y: auto; }
+.v-equipo { border-radius: 14px; padding: max(4px, calc(8 * var(--u))); display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.v-equipo h4 { margin: 0 0 2px; font-size: var(--t2); }
+.v-fichas { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 2px; align-content: start; }
+.v-ficha { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.v-ficha.desconectado { opacity: 0.4; }
+.v-mini { width: 100%; height: var(--alto-mini, 90px); touch-action: none; cursor: grab; }
+.v-ficha-nombre { display: flex; align-items: center; gap: 3px; font-size: var(--t1); font-weight: bold; max-width: 100%; border: none; background: none; color: inherit; padding: 0; cursor: default; }
+.v-ficha-nombre.admin-puede { cursor: pointer; text-decoration: underline dotted; }
+.v-ficha-nombre > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-ficha-nombre svg { width: 1.1em; height: 1.1em; flex: none; }
+.v-ficha-pide { font-size: max(10px, calc(11 * var(--u))); line-height: 1.15; color: var(--amarillo); text-align: center; }
+.v-corona { color: var(--amarillo); }
+
+/* ---- modo elegido ---- */
+.v-zona-elegido { grid-area: elegido; border: none; display: flex; gap: max(8px, calc(16 * var(--u))); padding: max(6px, calc(14 * var(--u))); color: var(--texto); text-align: left; cursor: pointer; background: var(--carta2); align-items: stretch; touch-action: manipulation; }
+.v-ilus { width: 42%; max-width: max(120px, calc(240 * var(--u))); height: 100%; border-radius: 12px; display: block; flex: none; background: #1b1b2f; }
+.v-elegido-txt { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
+.v-elegido-txt small { font-size: var(--t1); color: var(--suave); letter-spacing: 1px; }
+.v-elegido-txt b { font-size: max(15px, calc(26 * var(--u))); line-height: 1.1; }
+.v-elegido-txt em { font-style: normal; font-size: var(--t2); color: var(--amarillo); }
+.v-elegido-txt i { font-style: normal; font-size: var(--t1); color: var(--suave); }
+
+/* ---- ajustes del modo + TODO LISTO ---- */
+.v-zona-ajustes { grid-area: ajustes; display: flex; flex-direction: column; gap: max(4px, calc(10 * var(--u))); padding: max(6px, calc(14 * var(--u))) max(8px, calc(18 * var(--u))); background: var(--carta2); }
+.v-ajustes-fila { display: flex; gap: max(6px, calc(10 * var(--u))); overflow-x: auto; flex: 1; min-height: 0; padding-bottom: 2px; scrollbar-width: thin; }
+.v-aj { flex: none; min-width: max(96px, calc(150 * var(--u))); background: var(--fondo); border-radius: 12px; padding: 4px 8px; display: flex; flex-direction: column; justify-content: center; }
+.v-aj small { font-size: var(--t1); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: max(140px, calc(200 * var(--u))); }
+.v-aj-valor { display: flex; align-items: center; gap: 4px; font-size: var(--t2); font-weight: bold; }
+.v-aj-valor button { border: none; background: var(--carta2); color: var(--texto); border-radius: 8px; width: 30px; height: 30px; font-size: 16px; cursor: pointer; flex: none; touch-action: manipulation; }
+.v-aj-valor button:disabled { opacity: 0.25; }
+.v-aj-valor span { flex: 1; text-align: center; white-space: nowrap; }
+.v-listo { border: none; border-radius: 14px; background: #b9f5d0; color: #0f2a1a; padding: max(5px, calc(8 * var(--u))); display: flex; flex-direction: column; align-items: center; cursor: pointer; touch-action: manipulation; box-shadow: inset 0 -4px 0 rgba(0,0,0,0.15); }
+.v-listo b { font-size: max(16px, calc(24 * var(--u))); }
+.v-listo small { font-size: var(--t1); }
+.v-listo.si { background: #3ddc84; }
+.v-listo.cuenta { animation: latido 0.5s ease-in-out infinite alternate; }
+@keyframes latido { from { transform: scale(1); } to { transform: scale(1.03); } }
+.v-listo:active { transform: scale(0.98); }
+
+/* ---- los muñecos 3D ---- */
+#visor3d { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+
+/* ---- ventanas (modos, ajustes, marcador, chat) ---- */
+.capa-v { position: fixed; inset: 0; z-index: 20; background: rgba(10, 10, 20, 0.86); display: flex; align-items: center; justify-content: center; padding: max(8px, calc(20 * var(--u))); }
+.capa-caja { width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: var(--carta); border-radius: 22px; padding: max(12px, calc(22 * var(--u))); display: flex; flex-direction: column; gap: 10px; position: relative; }
+.capa-caja.ancha { width: min(1120px, 100%); }
+.capa-cab { display: flex; align-items: center; gap: 12px; }
+.capa-cab > div, .capa-cab > h2 { flex: 1; min-width: 0; }
+.capa-cab h2 { margin: 0; font-size: var(--t3); }
+.capa-cab .ayuda { margin: 2px 0 0; }
+.ayuda.izq { text-align: left; }
+.lista-ajustes { display: flex; flex-direction: column; gap: 8px; }
+.fila-ajuste { border: none; background: var(--fondo); color: var(--texto); border-radius: 12px; padding: 14px 16px; font-size: 17px; text-align: left; cursor: pointer; font-weight: bold; touch-action: manipulation; }
+.fila-ajuste.rojo { color: #ff8fa3; }
+.fila-ajuste.gris { opacity: 0.7; }
+
+.m-carrusel { display: flex; gap: max(10px, calc(16 * var(--u))); overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.m-carta { flex: none; width: max(170px, calc(240 * var(--u))); position: relative; scroll-snap-align: start; }
+.m-carta > button.m-elegir { width: 100%; border: 3px solid var(--carta2); background: var(--fondo); color: var(--texto); border-radius: 18px; padding: 0; overflow: hidden; display: flex; flex-direction: column; text-align: left; cursor: pointer; touch-action: manipulation; }
+.m-carta.sel > button.m-elegir { border-color: var(--amarillo); }
+.m-carta img, .m-carta .m-foto { width: 100%; aspect-ratio: 4 / 3.4; object-fit: cover; display: block; background: #2b2b4a; }
+.m-carta .m-nombre { padding: 10px 12px 4px; font-size: max(15px, calc(20 * var(--u))); font-weight: bold; line-height: 1.15; min-height: 2.4em; }
+.m-carta .m-marcas { padding: 0 12px 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 26px; font-size: var(--t1); }
+.m-marca { background: var(--amarillo); color: var(--linea); border-radius: 6px; padding: 1px 6px; font-weight: bold; }
+.m-marca.verde { background: var(--verde); }
+.m-pide { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--linea); display: inline-block; }
+.m-interroga { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--linea); background: #fdfdff; color: var(--linea); font-size: 22px; font-weight: 900; cursor: pointer; z-index: 2; touch-action: manipulation; }
+.m-mapa-nombre { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 4 / 3.4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; font-size: 42px; text-shadow: 0 2px 8px rgba(0,0,0,0.6); pointer-events: none; }
+.m-info { position: absolute; inset: 0; background: rgba(10,10,20,0.75); border-radius: 22px; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
+.m-info-caja { width: min(520px, 100%); max-height: 100%; overflow-y: auto; background: #fdfdff; color: var(--linea); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.m-info-caja h3 { margin: 0; font-size: 24px; flex: 1; }
+.m-info-caja canvas { width: 100%; height: 160px; border-radius: 14px; background: #1b1b2f; }
+.m-info-caja ul { margin: 0; padding-left: 18px; font-size: 15px; line-height: 1.35; }
+.m-info-caja p { margin: 0; font-size: 16px; line-height: 1.4; }
+.m-info-caja .v-btn-icono { background: var(--linea); color: #fff; }
+
+.v-menu-jugador { position: fixed; z-index: 25; background: #2f2f52; border: 2px solid var(--amarillo); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 190px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+.v-menu-jugador b { padding: 2px 6px; }
+.v-menu-jugador button { border: none; border-radius: 10px; padding: 10px 12px; background: var(--carta2); color: var(--texto); font-size: 15px; text-align: left; cursor: pointer; }
+.v-menu-jugador button.rojo { color: #ff8fa3; }
+#capa-chat .chat-lista { max-height: 50vh; min-height: 120px; }
+
+/* ---- móvil en vertical: todo en columna (se desliza hacia abajo) ---- */
+/* ---- móvil en horizontal (poca altura): el botón de listo va al lado de los ajustes ---- */
+@media (min-aspect-ratio: 1/1) and (max-height: 560px) {
+  .v-rejilla { grid-template-rows: max(36px, calc(56 * var(--u))) minmax(0, 1fr) 104px; }
+  .v-zona-ajustes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 38%); grid-template-rows: auto minmax(0, 1fr); gap: 4px 8px; }
+  .v-zona-ajustes .v-cabecera { grid-column: 1; grid-row: 1; }
+  .v-zona-ajustes .v-ajustes-fila { grid-column: 1; grid-row: 2; }
+  .v-zona-ajustes .v-listo { grid-column: 2; grid-row: 1 / 3; justify-content: center; }
+  .v-aj { padding: 2px 6px; min-width: 104px; }
+  .v-aj-valor button { width: 26px; height: 26px; }
+  .v-zona-elegido { padding: 6px; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #pantalla-vestibulo { --u: calc(100vw / 640); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .v-rejilla {
+    height: auto; min-height: 100%; flex: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(340px, 52vh) auto auto auto;
+    grid-template-areas: "codigo botones" "modos modos" "personaje personaje" "jugadores jugadores" "elegido elegido" "ajustes ajustes";
+    align-content: start;
+  }
+  .v-zona-modos { flex-direction: row; padding: 12px; }
+  .v-zona-modos span { writing-mode: horizontal-tb; transform: none; font-size: 24px; }
+  .v-tarjeta { min-height: auto; }
+  .v-zona-jugadores { min-height: 260px; }
+  .v-zona-personaje { min-height: 340px; }
+  .v-equipos { overflow: visible; flex: none; }
+  .v-zona-elegido { height: 130px; }
+  .v-zona-ajustes { min-height: 150px; }
+  .v-ajustes-fila { flex: none; }
+}
