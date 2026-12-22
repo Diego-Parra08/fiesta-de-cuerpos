@@ -186,10 +186,24 @@ $('v-invitar').addEventListener('click', async () => {
   } catch { toast(`Código: ${app.sala.codigo}`); }
 });
 
-$('v-completa').addEventListener('click', () => { desbloquearAudio(); pantallaCompleta(); });
-// En iPhone no existe la pantalla completa para páginas web: escondemos el botón
-if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) {
-  $('v-completa').classList.add('oculto');
+// En iPhone no existe la pantalla completa para páginas web: la única forma es
+// instalar el juego como app ("Añadir a pantalla de inicio"). Allí el botón
+// explica cómo hacerlo, y si ya está instalado lo escondemos.
+const esIOS = /iPhone|iPod/.test(navigator.userAgent) ||
+  (/iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !document.documentElement.requestFullscreen);
+const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const sinPantallaCompleta = !document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen;
+function avisoIOS() { $('capa-ios').classList.remove('oculto'); }
+$('ios-cerrar').addEventListener('click', () => $('capa-ios').classList.add('oculto'));
+$('v-completa').addEventListener('click', () => {
+  desbloquearAudio();
+  if (esIOS) avisoIOS(); else pantallaCompleta();
+});
+if (instalada || (sinPantallaCompleta && !esIOS)) $('v-completa').classList.add('oculto');
+// La primera vez que se abre en el navegador de un iPhone, lo explicamos solos
+if (esIOS && !instalada) {
+  let visto = false; try { visto = localStorage.getItem('fiesta-aviso-ios') === '1'; localStorage.setItem('fiesta-aviso-ios', '1'); } catch { /* sin almacenamiento */ }
+  if (!visto) setTimeout(avisoIOS, 800);
 }
 // Tocar el aviso de "gira el móvil" intenta ponerlo en horizontal (en Android funciona)
 $('capa-girar').addEventListener('click', () => { desbloquearAudio(); pantallaCompleta(); });

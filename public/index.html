@@ -10,7 +10,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="iconos/icono-192.png">
+  <link rel="apple-touch-icon" href="iconos/icono-180.png">
+  <meta name="apple-mobile-web-app-title" content="Fiesta">
   <title>Fiesta de Cuerpos</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -181,5 +183,18 @@
   <!-- Socket.IO lo sirve el propio servidor en esta ruta -->
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="js/main.js"></script>
+  <!-- ============ AVISO: INSTALAR EN IPHONE (pantalla completa) ============ -->
+  <div id="capa-ios" class="capa oculto">
+    <div class="caja-ios">
+      <h2>Pantalla completa en iPhone</h2>
+      <p>Safari no deja poner una web a pantalla completa, pero puedes instalar el juego como una app:</p>
+      <ol>
+        <li>Pulsa el botón <b>Compartir</b> <span class="ico-compartir">⬆︎</span> de Safari (abajo, o en el menú <b>···</b>).</li>
+        <li>Elige <b>«Añadir a pantalla de inicio»</b> (si sale, deja activado <b>«Abrir como app web»</b>).</li>
+        <li>Abre el juego desde el icono nuevo 🎉: se verá sin la barra de Safari.</li>
+      </ol>
+      <button id="ios-cerrar" class="btn">Entendido</button>
+    </div>
+  </div>
 </body>
 </html>

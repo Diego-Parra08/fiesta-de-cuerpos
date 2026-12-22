@@ -438,3 +438,12 @@ button, input { font-family: inherit; }
 .btn-emote.peq { width: 50px; height: 50px; font-size: 24px; }
 .btn-emote:active { transform: scale(0.9); background: #ffd23f; }
 .emote-chip b { color: #1b1b2f; background: #ffd23f; border-radius: 6px; padding: 0 4px; }
+
+/* ---------- Aviso para instalar en iPhone ---------- */
+#capa-ios { position: fixed; inset: 0; z-index: 90; background: rgba(10,10,25,.82); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#capa-ios.oculto { display: none; }
+.caja-ios { background: #2a2850; color: #fff; border-radius: 16px; padding: 16px 20px; max-width: 460px; max-height: 92vh; overflow: auto; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.caja-ios h2 { margin: 0 0 6px; font-size: 1.15em; }
+.caja-ios p, .caja-ios li { font-size: .92em; line-height: 1.4; }
+.caja-ios ol { padding-left: 20px; margin: 8px 0 12px; }
+.ico-compartir { display: inline-block; border: 1.5px solid #8fd0ff; border-radius: 4px; padding: 0 4px; color: #8fd0ff; }
