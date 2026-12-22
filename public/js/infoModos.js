@@ -93,6 +93,18 @@ export const INFO_MODOS = {
       'Puntos por puesto (10, 8, 6…) + 1 por moneda. Gana quien sume más al final.',
     ],
   },
+  bandera: {
+    resumen: 'En PRIMERA PERSONA (3D): roba la bandera del otro equipo y llévala a tu base.',
+    puntos: [
+      'Joystick a la izquierda para moverte; arrastra el dedo por la derecha para mirar (también desde DISPARAR).',
+      'Armas: rifle, minigun, sniper, escopeta, pistolas dobles, subfusil y ballesta. Todas tienen su punto fuerte.',
+      'CUCHILLO: quita 70 (y mata por la espalda), pero hay que acercarse. CAMBIAR: segunda arma.',
+      'Si te matan con la bandera, cae al suelo: si la coge un rival la sigue llevando; si la toca uno de su equipo, vuelve a su base (y a los 5 s vuelve sola).',
+      'El que lleva la bandera sale remarcado en el radar de todos. Toca el mapa para verlo en grande.',
+      'Potenciadores: marcar, velocidad x2, disparo x2, radar, escudo, curación, invisible, munición infinita, minas, pegamento y huellas.',
+      '4 mapas: bosque, laberinto, castillo y ciudad en ruinas. Gana quien llegue a 3 capturas (o más a los 5 min).',
+    ],
+  },
 };
 
 // ------------------------------------------------------------
@@ -107,7 +119,7 @@ function personajes(clave, n) {
 export function dibujarIlustracion(modo, ctx, w, h, t, dt) {
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0, 0, w, h, 14); ctx.clip();
-  const f = { pruebas, futbol, nave, marioneta, sumo, infectado, carrera }[modo];
+  const f = { pruebas, futbol, nave, marioneta, sumo, infectado, carrera, bandera }[modo];
   if (f) f(ctx, w, h, t, dt);
   ctx.restore();
 }
@@ -391,4 +403,24 @@ function carrera(ctx, w, h, t, dt) {
   coche(x1, h * 0.58, '#ff5a5f', false, a);
   ctx.fillStyle = `rgba(255,${140 + Math.random() * 90},50,0.9)`; ctx.beginPath(); ctx.moveTo(x1 - 34 * s, h * 0.56); ctx.lineTo(x1 - 60 * s - Math.random() * 10 * s, h * 0.58); ctx.lineTo(x1 - 34 * s, h * 0.6); ctx.fill();
   coche(x2, h * 0.76, '#3ec1ff', true, b);
+}
+
+// --- Captura la bandera: vista en primera persona con la bandera al fondo ---
+function bandera(ctx, w, h, t, dt) {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#9ad1f5'); g.addColorStop(0.55, '#d8f0ff'); g.addColorStop(0.55, '#5a9e4b'); g.addColorStop(1, '#3f7a35');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // árboles
+  for (let k = 0; k < 7; k++) { const x = ((k * 97 + t * 10) % (w + 60)) - 30, s = 0.6 + (k % 3) * 0.25; ctx.fillStyle = '#2d6a4f'; ctx.beginPath(); ctx.moveTo(x, h * 0.55 - 70 * s); ctx.lineTo(x + 22 * s, h * 0.55); ctx.lineTo(x - 22 * s, h * 0.55); ctx.fill(); }
+  // bandera azul al fondo ondeando
+  const bx = w * 0.62, by = h * 0.55;
+  ctx.strokeStyle = '#ddd'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 60); ctx.stroke();
+  ctx.fillStyle = '#4cc9f0'; ctx.beginPath(); ctx.moveTo(bx, by - 60);
+  for (let i = 0; i <= 10; i++) ctx.lineTo(bx + i * 4, by - 60 + Math.sin(t * 5 + i * 0.6) * 3);
+  ctx.lineTo(bx + 40, by - 36); for (let i = 10; i >= 0; i--) ctx.lineTo(bx + i * 4, by - 36 + Math.sin(t * 5 + i * 0.6) * 3); ctx.fill();
+  // arma en primera persona y mirilla
+  ctx.fillStyle = '#3a3a3a'; ctx.beginPath(); ctx.moveTo(w * 0.62, h); ctx.lineTo(w * 0.7, h * 0.72); ctx.lineTo(w * 0.78, h * 0.74); ctx.lineTo(w * 0.8, h); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; const cx = w / 2, cy = h * 0.45;
+  ctx.beginPath(); ctx.moveTo(cx - 12, cy); ctx.lineTo(cx - 4, cy); ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + 12, cy); ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy - 4); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 12); ctx.stroke();
+  if (Math.floor(t * 4) % 3 === 0) { ctx.fillStyle = 'rgba(255,220,100,0.9)'; ctx.beginPath(); ctx.arc(w * 0.705, h * 0.715, 8, 0, 7); ctx.fill(); }
 }

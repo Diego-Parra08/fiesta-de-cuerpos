@@ -33,8 +33,9 @@ import * as modoMarioneta from './modos/marioneta.js';
 import * as modoSumo from './modos/sumo.js';
 import * as modoInfectado from './modos/infectado.js';
 import * as modoCarrera from './modos/carrera.js';
+import * as modoBandera from './modos/bandera.js';
 
-const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera };
+const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera };
 const RETRASO = 80;          // ms de interpolación para los demás
 const PASO_MS = 1000 / 60;   // la predicción va a 60 pasos/s, como el servidor
 
@@ -72,6 +73,9 @@ export class VistaJuego {
     this.historial = [];          // dónde predije que estaba en cada momento
     this.acumulado = 0;
     this.ultimaFoto = null;
+    // la capa 3D solo la enseñan los modos en primera persona
+    document.getElementById('lienzo3d')?.classList.add('oculto');
+    window.soltarMirar3d?.();
     this.modo.iniciar?.(this);
     // "generación": si se empieza otra partida, el bucle viejo se para solo
     this.generacion = (this.generacion || 0) + 1;

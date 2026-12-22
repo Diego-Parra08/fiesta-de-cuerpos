@@ -230,7 +230,9 @@ button, input { font-family: inherit; }
   touch-action: none;    /* en la partida: nada de scroll ni zoom */
   overflow: hidden;
 }
-#lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+#lienzo3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+#lienzo3d.oculto { display: none; }
 
 #hud {
   position: absolute; top: 0; left: 0; right: 0;
@@ -477,3 +479,16 @@ button, input { font-family: inherit; }
 .tc-pie { display: flex; align-items: center; gap: 12px; padding-top: 6px; }
 .tc-pie .btn { padding: 8px 22px; }
 .tc-pie span { color: #80ed99; font-size: 12px; }
+
+/* ---------- Elegir arma (Captura la bandera) ---------- */
+#elegir-arma { position: absolute; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 8; width: min(640px, 72vw);
+  background: rgba(16,16,36,0.93); color: #fff; border-radius: 12px; padding: 8px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+#elegir-arma.oculto { display: none; }
+.ea-tit { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #ffd23f; margin-bottom: 6px; }
+.ea-tit button { background: #444; color: #fff; border: 0; border-radius: 6px; padding: 2px 8px; }
+.ea-lista { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.ea-lista button { background: #2c2b52; color: #fff; border: 2px solid transparent; border-radius: 8px; padding: 4px; text-align: left; font-size: 11px; line-height: 1.15; }
+.ea-lista button b { display: block; font-size: 12px; }
+.ea-lista button small { color: #ccc; font-size: 9.5px; }
+.ea-lista button.sel { border-color: #ffd23f; background: #4a3f7a; }
+.ea-pie { margin-top: 5px; color: #bbb; font-size: 11px; }

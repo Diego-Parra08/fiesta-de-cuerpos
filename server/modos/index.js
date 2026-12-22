@@ -14,6 +14,7 @@ const marioneta = require('./marioneta');
 const sumo = require('./sumo');
 const infectado = require('./infectado');
 const carrera = require('./carrera');
+const bandera = require('./bandera');
 
 const MODOS = {
   pruebas,
@@ -23,6 +24,7 @@ const MODOS = {
   sumo,
   infectado,
   carrera,
+  bandera,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -41,6 +43,8 @@ const CATALOGO = [
     desc: 'Un laberinto a oscuras. Si el infectado te toca, te contagia. ¡Sobrevive!' },
   { id: 'carrera', nombre: 'Subasta y carrera', disponible: true,
     desc: 'Compra trampas y poderes, elige vehículo… ¡y a correr!' },
+  { id: 'bandera', nombre: 'Captura la bandera (3D)', disponible: true,
+    desc: 'En primera persona: roba la bandera rival y llévala a tu base.' },
 ];
 
 module.exports = { MODOS, CATALOGO };

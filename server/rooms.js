@@ -582,6 +582,9 @@ class GestorSalas {
       s.juego.entrada(socket.data.jugadorId, {
         x: num(e.x), y: num(e.y),
         a: !!b.a, b: !!b.b, c: !!b.c, d: !!b.d, e: !!b.e, f: !!b.f,
+        // modos en 3D: hacia dónde mira (ángulos en radianes)
+        r: typeof e.r === 'number' && isFinite(e.r) ? e.r : 0,
+        p: typeof e.p === 'number' && isFinite(e.p) ? Math.max(-1.2, Math.min(1.2, e.p)) : 0,
       });
     });
 

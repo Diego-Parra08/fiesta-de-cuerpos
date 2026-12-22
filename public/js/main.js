@@ -33,7 +33,8 @@ const podioNoche = new Podio($('cn-podio'));
 const vista = new VistaJuego($('lienzo'));
 const controles = new Controles($('controles'), enviarEntrada);
 vista.entrada = controles.estado;   // la predicción lee los mandos directamente
-vista.enviarAccion = (datos) => socket.emit('accion', datos); // acciones especiales (elegir lado del penalti)
+vista.enviarAccion = (datos) => socket.emit('accion', datos);
+vista.enviarEntradaAhora = () => enviarEntrada();   // los modos 3D mandan al momento hacia dónde miras
 window.vista = vista;               // para curiosear desde la consola (F12): escribe vista
 
 // ============================================================
@@ -432,7 +433,8 @@ function enviarEntrada(estado) {
   const mandar = () => {
     ultimoEnvio = performance.now();
     envioPendiente = null;
-    socket.emit('entrada', { x: controles.estado.x, y: controles.estado.y, b: { ...controles.estado.b } });
+    // los modos en 3D añaden hacia dónde miras (r = giro, p = inclinación)
+    socket.emit('entrada', { x: controles.estado.x, y: controles.estado.y, b: { ...controles.estado.b }, ...(vista.extraEntrada || {}) });
   };
   if (ahora - ultimoEnvio > 33) mandar();
   else if (!envioPendiente) envioPendiente = setTimeout(mandar, 33 - (ahora - ultimoEnvio));
