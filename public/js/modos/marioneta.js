@@ -94,6 +94,7 @@ export function dibujarEspecial(ctx, vista, _estado, dt, W, H) {
   const cx = mr.cam.x, cy = mr.cam.y;
 
   dibujarCielo(ctx, C, cx, W, H, s);
+  dibujarTema(ctx, C, cx, W, H, s, H * 0.55 + (C.sueloY - cy) * s);
 
   ctx.save();
   ctx.translate(W / 2, H * 0.55);
@@ -184,6 +185,110 @@ function dibujarCielo(ctx, C, cx, W, H, s) {
   }
   ctx.lineTo(W, H); ctx.fill();
   ctx.globalAlpha = 1;
+}
+
+// decorado de fondo propio de cada circuito (parallax 0.5): patio, cocina o castillo
+function idFondo(C) {
+  return FONDOS[C.id] ? C.id : (Object.keys(FONDOS).find((k) => (C.nombre || '').toLowerCase().includes(k)) || 'patio');
+}
+function dibujarTema(ctx, C, cx, W, H, s, suelo) {
+  const id = idFondo(C);
+  const P = 0.5, base = Math.min(H, suelo + 4);   // el decorado se apoya en el suelo
+  const paso = (id === 'cocina' ? 300 : 360) * s;
+  const desp = ((cx * P * s) % paso + paso) % paso;
+  ctx.save();
+  if (id === 'cocina') {
+    // azulejos en la pared
+    ctx.strokeStyle = 'rgba(160,110,60,0.18)'; ctx.lineWidth = 1;
+    const az = 34 * s, oy = ((cx * P * s) % az + az) % az;
+    for (let x = -oy; x < W; x += az) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, base); ctx.stroke(); }
+    for (let y = 0; y < base; y += az) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  }
+  for (let k = -1; k * paso - desp < W + paso; k++) {
+    const x = k * paso - desp, n = Math.floor((cx * P * s + x) / paso + 1000) % 4;
+    if (id === 'patio') dibujarPatio(ctx, x, base, s, n);
+    else if (id === 'cocina') dibujarCocina(ctx, x, base, s, n);
+    else dibujarCastillo(ctx, x, base, s, n);
+  }
+  ctx.restore();
+}
+function dibujarPatio(ctx, x, b, s, n) {
+  if (n === 0 || n === 2) {                     // árbol
+    ctx.fillStyle = '#7a5230'; ctx.fillRect(x + 60 * s, b - 120 * s, 16 * s, 120 * s);
+    ctx.fillStyle = n ? '#4f9d4a' : '#5aad52';
+    for (const [dx, dy, r] of [[68, -150, 52], [36, -128, 38], [102, -126, 40], [70, -190, 36]]) {
+      ctx.beginPath(); ctx.arc(x + dx * s, b + dy * s, r * s, 0, 7); ctx.fill();
+    }
+  } else if (n === 1) {                         // columpio
+    ctx.strokeStyle = '#d9534f'; ctx.lineWidth = 7 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 20 * s, b); ctx.lineTo(x + 60 * s, b - 150 * s); ctx.lineTo(x + 100 * s, b);
+    ctx.moveTo(x + 160 * s, b); ctx.lineTo(x + 200 * s, b - 150 * s); ctx.lineTo(x + 240 * s, b);
+    ctx.moveTo(x + 60 * s, b - 150 * s); ctx.lineTo(x + 200 * s, b - 150 * s); ctx.stroke();
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 2 * s;
+    for (const sx of [100, 160]) { ctx.beginPath(); ctx.moveTo(x + (sx - 12) * s, b - 150 * s); ctx.lineTo(x + (sx - 12) * s, b - 50 * s); ctx.moveTo(x + (sx + 12) * s, b - 150 * s); ctx.lineTo(x + (sx + 12) * s, b - 50 * s); ctx.stroke(); }
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(x + 82 * s, b - 52 * s, 36 * s, 7 * s); ctx.fillRect(x + 142 * s, b - 52 * s, 36 * s, 7 * s);
+  } else {                                      // tobogán
+    ctx.fillStyle = '#3a86ff'; ctx.fillRect(x + 40 * s, b - 120 * s, 12 * s, 120 * s); ctx.fillRect(x + 90 * s, b - 120 * s, 12 * s, 120 * s);
+    ctx.fillStyle = '#ffbe0b'; ctx.fillRect(x + 36 * s, b - 126 * s, 70 * s, 10 * s);
+    ctx.strokeStyle = '#fb5607'; ctx.lineWidth = 14 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 100 * s, b - 120 * s); ctx.quadraticCurveTo(x + 170 * s, b - 90 * s, x + 220 * s, b - 6 * s); ctx.stroke();
+    ctx.strokeStyle = '#3a86ff'; ctx.lineWidth = 3 * s;
+    for (let y = 0; y < 120; y += 22) { ctx.beginPath(); ctx.moveTo(x + 46 * s, b - y * s); ctx.lineTo(x + 96 * s, b - y * s); ctx.stroke(); }
+  }
+}
+function dibujarCocina(ctx, x, b, s, n) {
+  // encimera y armarios bajos
+  ctx.fillStyle = '#b5835a'; ctx.fillRect(x, b - 70 * s, 300 * s, 70 * s);
+  ctx.fillStyle = '#e8e2d6'; ctx.fillRect(x - 2 * s, b - 78 * s, 304 * s, 10 * s);
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2 * s;
+  for (let i = 0; i < 3; i++) { ctx.strokeRect(x + (10 + i * 98) * s, b - 62 * s, 86 * s, 56 * s); ctx.fillStyle = '#6d4c41'; ctx.fillRect(x + (48 + i * 98) * s, b - 40 * s, 12 * s, 4 * s); }
+  if (n === 0) {                                // nevera
+    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x + 200 * s, b - 230 * s, 90 * s, 230 * s);
+    ctx.strokeStyle = '#aab'; ctx.strokeRect(x + 200 * s, b - 230 * s, 90 * s, 230 * s);
+    ctx.beginPath(); ctx.moveTo(x + 200 * s, b - 150 * s); ctx.lineTo(x + 290 * s, b - 150 * s); ctx.stroke();
+    ctx.fillStyle = '#aab'; ctx.fillRect(x + 210 * s, b - 140 * s, 5 * s, 40 * s);
+  } else if (n === 1) {                         // fogones con olla y sartén
+    ctx.fillStyle = '#333'; ctx.beginPath(); ctx.ellipse(x + 80 * s, b - 80 * s, 30 * s, 5 * s, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#9aa3ad'; ctx.fillRect(x + 55 * s, b - 128 * s, 50 * s, 46 * s); ctx.fillRect(x + 48 * s, b - 132 * s, 64 * s, 6 * s);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + (70 + i * 10) * s, b - (150 + i * 14) * s, 7 * s, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.ellipse(x + 190 * s, b - 84 * s, 34 * s, 7 * s, 0, 0, 7); ctx.fill(); ctx.fillRect(x + 222 * s, b - 88 * s, 50 * s, 6 * s);
+  } else if (n === 2) {                         // ventana con cortinas
+    ctx.fillStyle = '#9fd8ff'; ctx.fillRect(x + 80 * s, b - 250 * s, 130 * s, 110 * s);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 8 * s; ctx.strokeRect(x + 80 * s, b - 250 * s, 130 * s, 110 * s);
+    ctx.beginPath(); ctx.moveTo(x + 145 * s, b - 250 * s); ctx.lineTo(x + 145 * s, b - 140 * s); ctx.stroke();
+    ctx.fillStyle = '#e76f51'; ctx.fillRect(x + 66 * s, b - 262 * s, 30 * s, 130 * s); ctx.fillRect(x + 194 * s, b - 262 * s, 30 * s, 130 * s);
+  } else {                                      // estante con tarros y utensilios colgados
+    ctx.fillStyle = '#8d5524'; ctx.fillRect(x + 40 * s, b - 200 * s, 220 * s, 8 * s);
+    const col = ['#f4a261', '#2a9d8f', '#e9c46a', '#e76f51'];
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = col[i]; ctx.fillRect(x + (55 + i * 50) * s, b - 240 * s, 32 * s, 40 * s); ctx.fillStyle = '#6d4c41'; ctx.fillRect(x + (53 + i * 50) * s, b - 246 * s, 36 * s, 8 * s); }
+    ctx.strokeStyle = '#777'; ctx.lineWidth = 4 * s;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(x + (90 + i * 60) * s, b - 180 * s); ctx.lineTo(x + (90 + i * 60) * s, b - 120 * s); ctx.stroke(); }
+  }
+}
+function dibujarCastillo(ctx, x, b, s, n) {
+  ctx.fillStyle = '#4a3f78';
+  const muro = (x0, w, h) => {
+    ctx.fillRect(x0, b - h, w, h);
+    for (let i = 0; i < w; i += 28 * s) ctx.fillRect(x0 + i, b - h - 16 * s, 16 * s, 16 * s);
+  };
+  muro(x, 360 * s, 120 * s);
+  if (n % 2 === 0) {                            // torre con tejado y bandera
+    ctx.fillStyle = '#54488a'; muro(x + 120 * s, 100 * s, 270 * s);
+    ctx.fillStyle = '#7a2e5a'; ctx.beginPath(); ctx.moveTo(x + 110 * s, b - 286 * s); ctx.lineTo(x + 170 * s, b - 370 * s); ctx.lineTo(x + 230 * s, b - 286 * s); ctx.fill();
+    ctx.strokeStyle = '#ddd'; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(x + 170 * s, b - 370 * s); ctx.lineTo(x + 170 * s, b - 420 * s); ctx.stroke();
+    ctx.fillStyle = n ? '#ffd23f' : '#ef476f'; ctx.beginPath(); ctx.moveTo(x + 170 * s, b - 420 * s); ctx.lineTo(x + 210 * s, b - 408 * s); ctx.lineTo(x + 170 * s, b - 396 * s); ctx.fill();
+    ctx.fillStyle = '#ffcf5c'; ctx.beginPath(); ctx.arc(x + 170 * s, b - 200 * s, 12 * s, Math.PI, 0); ctx.fillRect(x + 158 * s, b - 200 * s, 24 * s, 30 * s); ctx.fill();
+  } else {                                      // estandartes y antorchas
+    for (const dx of [70, 250]) {
+      ctx.fillStyle = dx > 100 ? '#ef476f' : '#06d6a0';
+      ctx.beginPath(); ctx.moveTo(x + dx * s, b - 120 * s); ctx.lineTo(x + (dx + 40) * s, b - 120 * s); ctx.lineTo(x + (dx + 40) * s, b - 50 * s); ctx.lineTo(x + (dx + 20) * s, b - 64 * s); ctx.lineTo(x + dx * s, b - 50 * s); ctx.fill();
+    }
+    for (const dx of [40, 180, 330]) {
+      ctx.fillStyle = '#6d4c41'; ctx.fillRect(x + dx * s, b - 90 * s, 6 * s, 24 * s);
+      ctx.fillStyle = '#ffb703'; ctx.beginPath(); ctx.ellipse(x + (dx + 3) * s, b - 98 * s, 7 * s, 11 * s, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,183,3,0.18)'; ctx.beginPath(); ctx.arc(x + (dx + 3) * s, b - 98 * s, 30 * s, 0, 7); ctx.fill();
+    }
+  }
 }
 
 function dibujarDecorFondo(ctx, C, yo, v) {

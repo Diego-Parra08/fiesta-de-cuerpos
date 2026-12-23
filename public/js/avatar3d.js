@@ -34,6 +34,10 @@ export const OUTFITS = [
   { id: 'chef', nombre: 'Chef' }, { id: 'esqueleto', nombre: 'Esqueleto' },
   { id: 'dinosaurio', nombre: 'Disfraz de dino' }, { id: 'gigante', nombre: 'Gigante verde' },
   { id: 'superheroe', nombre: 'Superhéroe' }, { id: 'monje', nombre: 'Monje galáctico' },
+  { id: 'fantasma', nombre: 'Fantasma' }, { id: 'futbolista', nombre: 'Futbolista' },
+  { id: 'chica', nombre: 'Chica de fiesta' }, { id: 'hombrelobo', nombre: 'Hombre lobo' },
+  { id: 'payaso', nombre: 'Payaso' }, { id: 'robot', nombre: 'Robot' },
+  { id: 'zombi', nombre: 'Zombi' }, { id: 'bombero', nombre: 'Bombero' },
 ];
 export const BAILES = [
   { id: null, nombre: 'Ninguno' },
@@ -42,6 +46,11 @@ export const BAILES = [
   { id: 'lateral', nombre: 'Pasito lateral' }, { id: 'molinillo', nombre: 'El molinillo' },
   { id: 'aspersor', nombre: 'El aspersor' }, { id: 'fideo', nombre: 'Brazos de fideo' },
   { id: 'conga', nombre: 'La conga' }, { id: 'mareo', nombre: 'El mareo' },
+  { id: 'macarena', nombre: 'La Macarena' }, { id: 'disco', nombre: 'Fiebre del sábado noche' },
+  { id: 'griddy', nombre: 'El Griddy' }, { id: 'floss', nombre: 'El Floss' },
+  { id: 'caballito', nombre: 'El caballito' }, { id: 'dab', nombre: 'El Dab' },
+  { id: 'ymca', nombre: 'Y.M.C.A.' }, { id: 'twist', nombre: 'El Twist' },
+  { id: 'moonwalk', nombre: 'El Moonwalk' },
 ];
 
 // ------------------------------------------------------------
@@ -130,31 +139,21 @@ const ESTILOS_PELO = ['corto', 'rizado', 'tupe', 'largo', 'rapado', 'cresta'];
 function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 // ------------------------------------------------------------
-//  Fotos de la pandilla (caras/<id>.png)
+//  Caras de la pandilla para el 3D (caras3d/<id>.png): la cara de cada
+//  uno colocada siempre igual (ojos y boca en el mismo sitio) con los
+//  bordes difuminados, y su tono de piel y de pelo (caras3d/tonos.json)
 // ------------------------------------------------------------
 const texCaras = new Map();
-const pielDeFoto = new Map();
-function texturaCara(id, alCargar) {
+let TONOS = null;
+const tonosListos = fetch('caras3d/tonos.json').then((r) => r.json()).then((d) => { TONOS = d; }).catch(() => { TONOS = {}; });
+function texturaCara(id) {
   if (!texCaras.has(id)) {
-    const t = new THREE.TextureLoader().load(`caras/${id}.png`, (tx) => {
-      // el tono de piel del muñeco se saca de la propia foto (mejillas)
-      try {
-        const im = tx.image, cv = document.createElement('canvas'); cv.width = cv.height = 32;
-        const c = cv.getContext('2d'); c.drawImage(im, 0, 0, 32, 32);
-        const d = c.getImageData(8, 15, 16, 8).data; let r = 0, g = 0, b = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
-        if (n) pielDeFoto.set(id, new THREE.Color(r / n / 255, g / n / 255, b / n / 255).convertSRGBToLinear());
-      } catch { /* sin acceso al dibujo: da igual */ }
-      for (const f of t.userData.esperando || []) f();
-      t.userData.esperando = null;
-    });
+    const t = new THREE.TextureLoader().load(`caras3d/${id}.png`);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.userData.esperando = [];
+    t.anisotropy = 4;
     texCaras.set(id, t);
   }
-  const t = texCaras.get(id);
-  if (alCargar) { if (t.userData.esperando) t.userData.esperando.push(alCargar); else alCargar(); }
-  return t;
+  return texCaras.get(id);
 }
 
 // ------------------------------------------------------------
@@ -205,6 +204,8 @@ export function crearAvatar(op = {}) {
   };
   // lo que tenía cada material al nacer (para quitar un outfit)
   const base = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.color.getHex()]));
+  const baseMetal = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.metalness ?? 0]));
+  const baseRug = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.roughness ?? 1]));
 
   // ---- esqueleto (grupos que se giran) ----
   const J = {};
@@ -262,13 +263,13 @@ export function crearAvatar(op = {}) {
   for (const s of [-1, 1]) pieza(craneo, esfera(10), m.piel, -0.005, 0.0, s * 0.15, 0.018, 0.036, 0.013);   // orejas
   const cara = new THREE.Group(); craneo.add(cara);        // todo lo de la cara (se quita si hay foto)
   const u = {
-    J, m, base, calidad, semilla, color, cara, craneo, cinturon,
+    J, m, base, baseMetal, baseRug, calidad, semilla, color, cara, craneo, cinturon,
     conFoto: !!op.quien, quien: op.quien || null, fase: 0, t: Math.random() * 10,
     parpados: [], boca: null, cejas: [], estiloPelo: ESTILOS_PELO[(semilla >>> 7) % ESTILOS_PELO.length],
   };
   g.userData = u;
 
-  if (op.quien) ponerFoto(g, op.quien);
+  if (op.quien) { u.estiloPelo = (TONOS && TONOS[op.quien] && TONOS[op.quien].estilo) || 'corto'; ponerFoto(g, op.quien); }
   else hacerCara(g);
   hacerPelo(g);
 
@@ -317,45 +318,43 @@ function hacerCara(g) {
   u.boca = pieza(c, geo('boca', () => new THREE.TorusGeometry(0.028, 0.0055, 6, 14, Math.PI * 0.85)), m.boca, 0.142, -0.07, 0, 1, 1, 1, 0, Math.PI / 2, Math.PI * 1.075);
 }
 
-// ---------- foto de la pandilla pegada a la cara ----------
-let mascara = null;
-function mascaraCara() {
-  if (mascara) return mascara;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-  const c = cv.getContext('2d'); const im = c.createImageData(128, 128);
-  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
-    const dx = (x - 64) / 64, dy = (y - 60) / 66, d = Math.sqrt(dx * dx + dy * dy);
-    const a = Math.max(0, Math.min(1, (1 - d) / 0.28)) * 255;
-    const i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = a; im.data[i + 3] = 255;
-  }
-  c.putImageData(im, 0, 0);
-  mascara = new THREE.CanvasTexture(cv);
-  return mascara;
-}
+// ---------- la cara real de la pandilla ----------
+// La foto se pone sobre una "máscara" con la forma de la cara (frente, nariz,
+// pómulos, barbilla) que sigue la curva de la cabeza: así la iluminación le da
+// volumen y parece su cara, no una pegatina. Los ojos y la boca de la foto
+// caen justo donde estarían los del muñeco.
+const U_OJO = 0.18, V_OJO = 0.42, V_BOCA = 0.79, Y_OJO = 0.03, Y_BOCA = -0.07;
+const KU = U_OJO / Math.asin(0.054 / 0.155);          // u por radián
+const KV = (V_BOCA - V_OJO) / (Y_OJO - Y_BOCA);        // v por metro
 export function ponerFoto(g, quien) {
   const u = g.userData;
-  const tex = texturaCara(quien, () => {
-    const p = pielDeFoto.get(quien);
-    if (p) for (const k of ['piel', 'manos']) if (u.m[k].color.getHex() === u.base[k]) { u.m[k].color.copy(p); }
-    for (const k of ['piel', 'manos']) u.base[k] = u.m[k].color.getHex();
-  });
-  // la foto se funde con la piel por los bordes (máscara ovalada)
-  const mat = u.calidad === 'alta'
-    ? new THREE.MeshStandardMaterial({ map: tex, alphaMap: mascaraCara(), transparent: true, roughness: 0.85, envMapIntensity: 0.25, depthWrite: false })
-    : new THREE.MeshBasicMaterial({ map: tex, alphaMap: mascaraCara(), transparent: true, depthWrite: false });
-  // malla que se pega a la forma de la cabeza (de la frente a la barbilla)
-  const decal = new THREE.Mesh(geo('decal', () => {
-    const NU = 24, NV = 22, A = 1.05, yA = 0.135, yB = -0.168;
+  const tex = texturaCara(quien);
+  const alta = u.calidad === 'alta';
+  const mat = alta
+    ? new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.62, metalness: 0, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.22, envMapIntensity: 0.35, depthWrite: false })
+    : new THREE.MeshLambertMaterial({ map: tex, transparent: true, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.25, depthWrite: false });
+  const decal = new THREE.Mesh(geo('mascaraCara' + (alta ? 'A' : 'J'), () => {
+    const NU = alta ? 40 : 22, NV = alta ? 40 : 22;
     const pos = [], uv = [], idx = [];
+    const relieve = (uu, vv) => {
+      const g2 = (x, y, sx, sy) => Math.exp(-(((uu - x) / sx) ** 2) - (((vv - y) / sy) ** 2));
+      return 0.019 * g2(0.5, 0.6, 0.06, 0.11)          // nariz
+        + 0.008 * g2(0.5, 0.67, 0.09, 0.05)            // punta y aletas de la nariz
+        + 0.005 * g2(0.5, 0.3, 0.3, 0.05)              // cejas / frente
+        + 0.004 * (g2(0.3, 0.62, 0.08, 0.08) + g2(0.7, 0.62, 0.08, 0.08))   // pómulos
+        + 0.004 * g2(0.5, 0.95, 0.12, 0.06)            // barbilla
+        - 0.004 * (g2(0.32, 0.42, 0.06, 0.04) + g2(0.68, 0.42, 0.06, 0.04)); // cuencas de los ojos
+    };
     for (let j = 0; j <= NV; j++) {
-      const v = j / NV, y = yA + (yB - yA) * v, r = radioCabeza(y) * 1.012 + 0.0015;
+      const v = j / NV, y = Y_OJO - (v - V_OJO) / KV;
       for (let i = 0; i <= NU; i++) {
-        const uu = i / NU, a = (uu - 0.5) * 2 * A;
+        const uu = i / NU, a = (0.5 - uu) / KU;
+        const r = radioCabeza(Math.max(-0.168, Math.min(0.165, y))) * 1.012 + 0.0012 + relieve(uu, v);
         pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
-        uv.push(0.13 + 0.74 * (1 - uu), 1 - (0.07 + 0.86 * v));
+        uv.push(uu, 1 - v);
       }
     }
-    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + NU + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + NU + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -364,9 +363,20 @@ export function ponerFoto(g, quien) {
   }), mat);
   decal.renderOrder = 1; decal.userData.noFusionar = true;
   u.craneo.add(decal); u.decal = decal;
+  // tono de piel y de pelo de la propia persona
+  const aplicar = () => {
+    const tono = TONOS && TONOS[quien];
+    if (!tono) return;
+    if (tono.estilo && tono.estilo !== u.estiloPelo) { u.estiloPelo = tono.estilo; if (u.pelo) { hacerPelo(g); fusionarTodo(g); } }
+    for (const k of ['piel', 'manos', 'antebrazo']) if (u.m[k].color.getHex() === u.base[k]) { u.m[k].color.set(tono.piel); u.base[k] = u.m[k].color.getHex(); }
+    if (u.m.pelo.color.getHex() === u.base.pelo) { u.m.pelo.color.set(tono.pelo); u.base.pelo = u.m.pelo.color.getHex(); }
+  };
+  if (TONOS) aplicar(); else tonosListos.then(aplicar);
 }
 
 // ---------- pelo ----------
+// Un casquete inclinado hacia atrás (deja la frente por delante y baja por la
+// nuca) y encima el peinado: corto, flequillo, rizos, tupé, melena, rapado o cresta.
 function hacerPelo(g) {
   const u = g.userData, m = u.m;
   if (u.pelo) { u.craneo.remove(u.pelo); }
@@ -374,32 +384,56 @@ function hacerPelo(g) {
   // "arriba" se esconde cuando lleva sombrero o casco; "abajo" (nuca, melena) se queda
   const arriba = new THREE.Group(), abajo = new THREE.Group(); p.add(arriba, abajo); u.peloArriba = arriba;
   const est = u.estiloPelo;
-  // casquete: la parte de arriba y la de atrás de la cabeza
-  const casq = (phiL = Math.PI * 2, thL = 1.25) => pieza(arriba, geo('casq' + phiL.toFixed(2) + thL, () => new THREE.SphereGeometry(0.163, 22, 14, 0, phiL, 0, thL)), m.pelo);
-  if (est === 'rapado') { casq(Math.PI * 2, 1.05).scale.setScalar(0.985); return; }
-  if (est === 'cresta') {
-    casq(Math.PI * 2, 0.95).scale.setScalar(0.98);
-    for (let k = 0; k < 6; k++) { const a = -0.9 + k * 0.38; pieza(arriba, geo('pincho', () => new THREE.ConeGeometry(0.03, 0.1, 6)), m.pelo, Math.cos(a + Math.PI / 2) * 0.15, Math.sin(a + Math.PI / 2) * 0.15 + 0.01, 0, 1, 1, 1, 0, 0, a); }
-    return;
-  }
-  casq();
-  // nuca
-  pieza(abajo, esfera(14), m.pelo, -0.05, -0.02, 0, 0.13, 0.13, 0.155);
+  const foto = u.conFoto;
+  // casquete con la forma de la cabeza: por delante llega hasta la frente, por
+  // los lados hasta encima de las orejas y por detrás baja hasta la nuca
+  const grosor = est === 'rapado' || est === 'cresta' ? 0.004 : 0.011;
+  const yDelante = foto ? 0.118 : 0.1, yDetras = -0.075;
+  pieza(arriba, geo(`casco${grosor}|${foto}|${S(28)}`, () => {
+    const NP = S(30), NT = S(12), pos = [], idx = [];
+    const yTop = 0.17;
+    for (let j = 0; j <= NT; j++) {
+      const tt = j / NT;
+      for (let i = 0; i <= NP; i++) {
+        const ph = i / NP * Math.PI * 2;
+        const delante = Math.pow((Math.cos(ph) + 1) / 2, 1.6);
+        const yLim = yDetras + (yDelante - yDetras) * delante;
+        const y = yTop - tt * (yTop - yLim);
+        const r = Math.max(0.0, radioCabeza(Math.min(0.169, y))) + grosor * (1 - 0.6 * tt) + (tt < 0.5 ? 0.006 * (1 - tt * 2) : 0);
+        pos.push(Math.cos(ph) * r, y + (j === 0 ? grosor : 0), Math.sin(ph) * r);
+      }
+    }
+    for (let j = 0; j < NT; j++) for (let i = 0; i < NP; i++) { const a = j * (NP + 1) + i, b = a + NP + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    gg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+    gg.setIndex(idx); gg.computeVertexNormals();
+    return gg;
+  }), m.pelo).material.side = THREE.DoubleSide;
+  // nuca y patillas
+  pieza(abajo, esfera(14), m.pelo, -0.065, -0.05, 0, 0.1, 0.09, 0.13);
+  if (!foto) for (const s of [-1, 1]) pieza(abajo, esfera(8), m.pelo, 0.03, -0.01, s * 0.145, 0.03, 0.05, 0.015);
+  const sobre = (x, y, z, r, grupo = arriba) => pieza(grupo, esfera(8), m.pelo, x, y, z, r);
   if (est === 'rizado') {
-    for (let k = 0; k < 26; k++) {
-      const a = (k * 2.4) % (Math.PI * 2), b = 0.15 + (k % 6) * 0.17;
+    for (let k = 0; k < 40; k++) {
+      const a = k * 2.399, b = 0.12 + (k / 40) * 1.55;
       const x = Math.cos(a) * Math.sin(b), y = Math.cos(b), z = Math.sin(a) * Math.sin(b);
-      if (x > 0.55 && y < 0.75) continue;
-      pieza(y > 0.3 ? arriba : abajo, esfera(8), m.pelo, x * 0.162, y * 0.162, z * 0.162, 0.045);
+      if (x > 0.35 && y < 0.6) continue;             // la frente libre
+      if (x > 0 && y < 0.2) continue;
+      const yy = y * 0.16, rr = radioCabeza(yy) + 0.014, h = Math.hypot(x, z) || 1;
+      sobre(x / h * rr, yy + 0.008, z / h * rr, 0.034 + (k % 3) * 0.006, y > 0.25 ? arriba : abajo);
     }
   } else if (est === 'tupe') {
-    pieza(arriba, esfera(14), m.pelo, 0.08, 0.13, 0, 0.09, 0.06, 0.12, 0, 0, -0.4);
+    pieza(arriba, esfera(14), m.pelo, 0.085, 0.135, 0, 0.09, 0.06, 0.12, 0, 0, -0.45);
   } else if (est === 'largo') {
-    pieza(abajo, esfera(14), m.pelo, -0.07, -0.1, 0, 0.11, 0.17, 0.165);
-    for (const s of [-1, 1]) pieza(abajo, esfera(12), m.pelo, 0.0, -0.06, s * 0.13, 0.07, 0.13, 0.05);
-  } else {
-    // corto: un flequillo
-    pieza(arriba, esfera(12), m.pelo, 0.1, 0.11, 0.03, 0.07, 0.04, 0.1, 0.3, 0, -0.5);
+    pieza(abajo, esfera(14), m.pelo, -0.075, -0.11, 0, 0.1, 0.17, 0.16);
+    for (const s of [-1, 1]) pieza(abajo, esfera(12), m.pelo, -0.035, -0.08, s * 0.125, 0.07, 0.13, 0.05);
+  } else if (est === 'cresta') {
+    for (let k = 0; k < 6; k++) { const a = -0.9 + k * 0.38; pieza(arriba, geo('pincho', () => new THREE.ConeGeometry(0.03, 0.1, 6)), m.pelo, Math.cos(a + Math.PI / 2) * 0.15, Math.sin(a + Math.PI / 2) * 0.15 + 0.01, 0, 1, 1, 1, 0, 0, a); }
+  } else if (est !== 'rapado') {
+    // corto: un poco de volumen arriba y, sin foto, flequillo
+    pieza(arriba, esfera(14), m.pelo, 0.0, 0.12, 0, 0.13, 0.06, 0.135);
+    if (!foto) pieza(arriba, esfera(12), m.pelo, 0.1, 0.11, 0.03, 0.07, 0.04, 0.1, 0.3, 0, -0.5);
   }
 }
 
@@ -414,6 +448,8 @@ export function vestirAvatar(g, traje, op = {}) {
   for (const o of u.ropa || []) o.parent && o.parent.remove(o);
   u.ropa = [];
   for (const [k, v] of Object.entries(u.base)) u.m[k].color.setHex(v);
+  for (const k of Object.keys(u.m)) if (u.m[k].isMeshStandardMaterial) { u.m[k].metalness = u.baseMetal?.[k] ?? 0; u.m[k].roughness = u.baseRug?.[k] ?? u.m[k].roughness; }
+  if (u.decal) { u.decal.material.color.setHex(0xffffff); u.decal.position.x = 0; u.decal.scale.setScalar(1); }
   for (const k of Object.keys(u.m)) { const mt = u.m[k]; if (mt.map && mt.userData.mapaTraje) { mt.map = null; mt.needsUpdate = true; } }
   if (u.cara) u.cara.visible = !u.conFoto;
   if (u.pelo) { u.pelo.visible = true; u.peloArriba.visible = true; }
@@ -895,6 +931,127 @@ const BAILAR = {
       J.raiz.position.set(0, 0.16 * k, -0.9 * k * k);
       brazo(J, 0, 1.5 * k, 0.4, 0.8 * k); brazo(J, 1, 1.5 * k, 0.4, 0.8 * k);
       pierna(J, 0, 1.4 * k, 0.1, 2.0 * k); pierna(J, 1, 0.3 * k, 0.1, 0.3 * k);
+    }
+  },
+
+  // LA MACARENA: brazo a brazo, y al final cadera y salto de un cuarto de vuelta
+  macarena(J, t, u) {
+    const b = Math.floor(t * 2.2) % 16, f = (t * 2.2) % 1, ciclo = Math.floor(t * 2.2 / 16);
+    // posturas de cada brazo: [adelante, fuera, codo, giro]
+    const P = [[1.5, 0.1, 0.05, 0], [1.5, 0.1, 0.05, 1.6], [1.2, -0.55, 2.1, 0], [2.7, 0.7, 2.5, 0], [0.45, -0.25, 1.7, 0], [-0.4, 0.25, 1.8, 0]];
+    const pos = (i) => { let k = -1; for (let n = i; n <= Math.min(b, 11); n += 2) k++; return k; };
+    for (let i = 0; i < 2; i++) {
+      const k = b >= 12 ? 5 : pos(i === 1 ? 0 : 1);
+      if (k < 0) brazo(J, i, 0.05, 0.1, 0.15);
+      else { const [a, fu, c, gi] = P[k]; brazo(J, i, a, fu, c, (i ? 1 : -1) * gi); }
+    }
+    const meneo = b >= 12 ? Math.sin(t * 2.2 * Math.PI) * 0.22 : Math.sin(t * 2.2 * Math.PI) * 0.06;
+    J.cadera.rotation.x = meneo; J.pecho.rotation.x = -meneo * 0.6;
+    J.raiz.rotation.y = ciclo * Math.PI / 2 + (b === 15 ? f * Math.PI / 2 : 0);
+    J.raiz.position.y = b === 15 ? Math.sin(f * Math.PI) * 0.12 : -0.02 * Math.abs(Math.sin(t * 4.4 * Math.PI / 2));
+    pierna(J, 0, 0, 0.06, 0.12 + Math.max(0, meneo) * 0.6); pierna(J, 1, 0, 0.06, 0.12 + Math.max(0, -meneo) * 0.6);
+  },
+  // FIEBRE DEL SÁBADO NOCHE: el dedo arriba en diagonal y abajo cruzando el cuerpo
+  disco(J, t) {
+    const k = (Math.sin(t * Math.PI * 2.2) + 1) / 2;
+    brazo(J, 1, lerp(0.4, 2.55, k), lerp(-0.25, 0.75, k), 0.08);
+    J.munecaD.rotation.z = 0.3;
+    brazo(J, 0, -0.3, 0.55, 1.9);
+    J.cadera.rotation.x = (k - 0.5) * 0.3; J.pecho.rotation.x = -(k - 0.5) * 0.35;
+    J.cabeza.rotation.x = -(k - 0.5) * 0.25; J.cabeza.rotation.z = 0.1 + k * 0.1;
+    pierna(J, 0, 0.05, 0.12, 0.15 + (1 - k) * 0.35); pierna(J, 1, 0.05, 0.12, 0.15 + k * 0.35);
+    J.raiz.position.y = -0.03 * Math.abs(Math.sin(t * Math.PI * 2.2));
+  },
+  // EL GRIDDY: rodillas arriba a saltitos y los brazos como gafas
+  griddy(J, t) {
+    const b = t * 3.4, fase = b % 1, lado = Math.floor(b) % 2, k = Math.sin(fase * Math.PI);
+    pierna(J, lado, 1.25 * k, 0.05, 1.7 * k, -0.3 * k); pierna(J, 1 - lado, -0.15, 0.05, 0.25);
+    J.raiz.position.y = 0.05 * k - 0.04;
+    const gafas = Math.floor(b / 8) % 2 === 1;
+    if (gafas) { brazo(J, 0, 2.2, -0.45, 2.6); brazo(J, 1, 2.2, -0.45, 2.6); J.cabeza.rotation.y = Math.sin(t * 6) * 0.3; }
+    else { const s = Math.sin(b * Math.PI); brazo(J, 0, s * 0.9, 0.15, 1.3); brazo(J, 1, -s * 0.9, 0.15, 1.3); }
+    J.pecho.rotation.z = -0.15; J.torso.rotation.y = Math.sin(b * Math.PI) * 0.15;
+  },
+  // EL FLOSS: brazos estirados de un lado a otro, delante y detrás, y la cadera al revés
+  floss(J, t) {
+    const b = t * 3.6, s = Math.sin(b * Math.PI), delante = Math.cos(b * Math.PI / 2) > 0 ? 1 : -1;
+    brazo(J, 0, 0.35 * delante, 0.15 - s * 0.45, 0.05);
+    brazo(J, 1, -0.35 * delante, 0.15 + s * 0.45, 0.05);
+    J.cadera.rotation.x = s * 0.22; J.raiz.position.z = -s * 0.07;
+    J.pecho.rotation.x = -s * 0.12;
+    pierna(J, 0, 0, 0.08 + Math.max(0, -s) * 0.1, 0.1); pierna(J, 1, 0, 0.08 + Math.max(0, s) * 0.1, 0.1);
+  },
+  // EL CABALLITO: saltitos como si montara a caballo, con las riendas (y a veces el lazo)
+  caballito(J, t) {
+    const b = t * 3.6, fase = b % 1, lado = Math.floor(b) % 2, k = Math.sin(fase * Math.PI);
+    pierna(J, lado, 0.5 * k, 0.12, 0.8 * k); pierna(J, 1 - lado, 0.0, 0.12, 0.25);
+    J.raiz.position.y = 0.06 * k - 0.05;
+    const lazo = Math.floor(b / 8) % 2 === 1;
+    brazo(J, 0, 1.15 + k * 0.15, -0.3, 1.4);
+    if (lazo) { J.hombroD.rotation.set(-0.3, t * 9, 2.7); J.codoD.rotation.z = 0.4; }
+    else brazo(J, 1, 1.15 + k * 0.15, -0.3, 1.4);
+    J.cabeza.rotation.z = k * 0.08; J.pecho.rotation.z = -0.1;
+  },
+  // EL DAB: la cara en un codo y el otro brazo estirado hacia arriba (a un lado y al otro)
+  dab(J, t) {
+    const c = t % 3, lado = c < 1.5 ? 1 : 0, k = Math.min(1, (c % 1.5) / 0.2) * Math.min(1, (1.5 - c % 1.5) / 0.2);
+    const otro = 1 - lado;
+    brazo(J, otro, 1.35 * k, -0.75 * k, 2.4 * k);
+    brazo(J, lado, 2.15 * k, 1.0 * k, 0.05);
+    J.cabeza.rotation.set(-(otro ? -1 : 1) * 0.4 * k, 0, -0.45 * k);
+    J.pecho.rotation.z = -0.15 * k;
+    J.raiz.position.y = -0.03 * k;
+    pierna(J, 0, 0, 0.1, 0.15 * k); pierna(J, 1, 0, 0.1, 0.15 * k);
+  },
+  // Y.M.C.A.: las cuatro letras con los brazos y dos palmadas
+  ymca(J, t) {
+    const b = Math.floor(t * 1.8) % 6, f = Math.min(1, ((t * 1.8) % 1) / 0.25);
+    const P = {
+      0: [[0.25, 2.5, 0.05], [0.25, 2.5, 0.05]],        // Y
+      1: [[1.6, 1.4, 2.5], [1.6, 1.4, 2.5]],            // M (manos en la cabeza)
+      2: [[1.9, -0.1, 1.0], [0.6, 1.0, 1.2]],           // C (los dos hacia un lado)
+      3: [[2.75, 0.35, 0.2], [2.75, 0.35, 0.2]],        // A (manos juntas arriba)
+    };
+    if (b < 4) {
+      for (let i = 0; i < 2; i++) { const [a, fu, c] = P[b][i]; brazo(J, i, a * f + 0.05 * (1 - f), fu * f + 0.1 * (1 - f), c * f + 0.15 * (1 - f)); }
+      J.pecho.rotation.x = b === 2 ? 0.25 * f : 0;
+    } else {
+      const s = Math.abs(Math.sin(t * 1.8 * Math.PI * 2));
+      brazo(J, 0, 2.4, -0.1 - s * 0.35, 0.5); brazo(J, 1, 2.4, -0.1 - s * 0.35, 0.5);
+    }
+    const m = Math.sin(t * 1.8 * Math.PI);
+    J.raiz.position.y = -0.03 * Math.abs(m); pierna(J, 0, 0, 0.12, 0.15 + Math.abs(m) * 0.15); pierna(J, 1, 0, 0.12, 0.15 + Math.abs(m) * 0.15);
+  },
+  // EL TWIST: rodillas dobladas y la cadera girando a un lado y al otro
+  twist(J, t) {
+    const s = Math.sin(t * Math.PI * 3), baja = (Math.sin(t * 0.9) + 1) / 2;
+    J.raiz.position.y = -0.08 - baja * 0.18;
+    pierna(J, 0, 0.35 + baja * 0.4, 0.15, 0.7 + baja * 0.8, -0.2); pierna(J, 1, 0.35 + baja * 0.4, 0.15, 0.7 + baja * 0.8, -0.2);
+    J.cadera.rotation.y = s * 0.5; J.torso.rotation.y = -s * 0.35; J.pecho.rotation.y = -s * 0.25;
+    J.cadera.rotation.z = -0.35 - baja * 0.3; J.pecho.rotation.z = 0.25 + baja * 0.2;
+    brazo(J, 0, 0.7 + s * 0.35, 0.45, 1.6); brazo(J, 1, 0.7 - s * 0.35, 0.45, 1.6);
+  },
+  // EL MOONWALK: parece que anda hacia delante… pero se desliza hacia atrás
+  moonwalk(J, t, u) {
+    const c = t % 5;
+    if (c < 3.6) {
+      const p = c / 3.6;
+      J.raiz.position.x = 0.5 - p * 1.0;
+      const paso = (c * 1.9) % 1, lado = Math.floor(c * 1.9) % 2;
+      // un pie plano que resbala hacia atrás, el otro de puntillas
+      pierna(J, lado, -0.25 * paso, 0.05, 0.05);
+      pierna(J, 1 - lado, 0.1, 0.05, 0.75, 0.7);
+      J.raiz.position.y = -0.04;
+      brazo(J, 1, 0.5, 0.15, 1.4); brazo(J, 0, -0.2, 0.15, 0.4);
+      J.cabeza.rotation.x = Math.sin(c * 6) * 0.06;
+      J.pecho.rotation.z = -0.05;
+    } else {
+      const p = (c - 3.6) / 1.4, e = p * p * (3 - 2 * p);
+      J.raiz.position.x = -0.5 + e * 1.0;
+      J.raiz.rotation.y = e * Math.PI * 2;
+      J.raiz.position.y = Math.sin(p * Math.PI) * 0.05;
+      brazo(J, 1, 2.4 * Math.sin(p * Math.PI), 0.4, 0.4); brazo(J, 0, 0.1, 0.5, 0.3);
+      pierna(J, 0, 0, 0.05, 0.1); pierna(J, 1, 0.2 * Math.sin(p * Math.PI), 0.05, 0.6 * Math.sin(p * Math.PI), 0.5);
     }
   },
 };

@@ -45,6 +45,9 @@
         <button id="v-invitar" class="v-btn-suave">Invitar</button>
       </header>
       <div class="v-zona-botones">
+        <button id="v-btn-completa" class="v-btn-icono" aria-label="Pantalla completa" title="Pantalla completa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
+        </button>
         <button id="v-btn-noche" class="v-btn-icono" aria-label="Marcador de la noche" title="Marcador de la noche">🏆</button>
         <button id="v-btn-chat" class="v-btn-icono" aria-label="Chat" title="Chat">💬<i id="v-chat-aviso" class="oculto"></i></button>
         <button id="v-btn-ajustes" class="v-btn-icono" aria-label="Ajustes de la sala" title="Ajustes de la sala">
@@ -62,8 +65,8 @@
           <div id="v-yo" class="v-yo"></div>
           <div class="v-desp-col" id="v-desp-der"></div>
         </div>
-        <div id="v-panel-desp" class="v-panel-desp oculto"></div>
       </section>
+      <div id="v-panel-desp" class="v-panel-desp oculto"></div>
       <section class="v-zona-jugadores v-tarjeta">
         <div class="v-cabecera"><span>JUGADORES</span><span id="v-num"></span>
           <button id="v-aleatorio" class="v-btn-mini oculto" title="Equipos aleatorios">🔀 Mezclar</button></div>
@@ -132,6 +135,17 @@
             <button class="btn peq" type="submit">Enviar</button>
           </form>
         </div>
+      </div>
+    </div>
+
+    <!-- En el móvil en vertical: mejor en horizontal y a pantalla completa -->
+    <div id="capa-girar-v" class="capa-v oculto">
+      <div class="capa-caja girar-v">
+        <div class="movil-girando"></div>
+        <h2>Gira el móvil</h2>
+        <p class="ayuda">El juego se ve mejor en horizontal y a pantalla completa</p>
+        <button id="gv-completa" class="btn grande">⛶ Pantalla completa</button>
+        <button id="gv-seguir" class="v-btn-suave">Seguir en vertical</button>
       </div>
     </div>
 

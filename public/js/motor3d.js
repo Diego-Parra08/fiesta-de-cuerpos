@@ -49,6 +49,7 @@ export function escena3d() {
   const mano = new THREE.Group();     // arma en primera persona (va pegada a la cámara)
   camera.add(mano);
   unica = { canvas, renderer, scene, camera, mundo, mano, efectos: [], ancho: 0, alto: 0 };
+  window.__escena3d = unica;   // (para las pruebas automáticas y las fotos de los mapas)
   return unica;
 }
 

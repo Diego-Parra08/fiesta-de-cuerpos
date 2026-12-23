@@ -22,9 +22,11 @@ const SOMBREROS = ['ninguno', 'copa', 'gorra', 'corona', 'fiesta', 'peluca', 'vi
 const CARAS = ['ninguno', 'bigote', 'gafas', 'nariz', 'barba', 'monoculo', 'parche', 'gafas3d'];
 // Outfits (trajes) de los personajes 3D; los modelos están en public/js/avatar3d.js
 const TRAJES = ['policia', 'ladron', 'pirata', 'papanoel', 'samurai', 'rey', 'vikingo', 'ninja', 'astronauta', 'mago',
-                'vaquero', 'gladiador', 'chef', 'esqueleto', 'dinosaurio', 'gigante', 'superheroe', 'monje'];
+                'vaquero', 'gladiador', 'chef', 'esqueleto', 'dinosaurio', 'gigante', 'superheroe', 'monje',
+                'fantasma', 'futbolista', 'chica', 'hombrelobo', 'payaso', 'robot', 'zombi', 'bombero'];
 // Bailes del vestíbulo (public/js/avatar3d.js)
-const BAILES = ['robot', 'gallina', 'gusano', 'rana', 'lateral', 'molinillo', 'aspersor', 'fideo', 'conga', 'mareo'];
+const BAILES = ['robot', 'gallina', 'gusano', 'rana', 'lateral', 'molinillo', 'aspersor', 'fideo', 'conga', 'mareo',
+                'macarena', 'disco', 'griddy', 'floss', 'caballito', 'dab', 'ymca', 'twist', 'moonwalk'];
 const CUENTA_ATRAS_MS = 3000;   // cuando todos están listos, la partida empieza a los 3 s
 // La pandilla: fotos de las caras en public/caras (las elige cada uno si el admin lo activa)
 const PANDILLA = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../public/caras/pandilla.json'), 'utf8')).map((p) => p.id);
@@ -107,7 +109,8 @@ class Sala {
       jugadores: this.jugadores.map((j) => ({
         id: j.id, nombre: j.nombre, color: j.color,
         sombrero: j.sombrero, cara: j.cara, emotes: j.emotes,
-        quien: this.carasPandilla ? j.quien || null : null,
+        quien: j.conCara ? j.quien || null : null,   // la cara que sale en el muñeco
+        quienElegido: j.quien || null, conCara: !!j.conCara,
         traje: j.traje || null,
         baile: j.baile || null,
         listo: !!j.listo,
@@ -185,6 +188,7 @@ class Sala {
       sombrero: 'ninguno',
       cara: 'ninguno',
       quien: null,               // quién es de la pandilla (para ponerle su cara)
+      conCara: false,            // ¿quiere que salga su cara real en el muñeco?
       traje: null,               // outfit en los modos 3D (null = ropa normal / el que toque)
       baile: null,               // baile que hace en el vestíbulo
       listo: false,              // ha dado a "¡TODO LISTO!"
@@ -561,6 +565,16 @@ class GestorSalas {
       const j = s.jugador(socket.data.jugadorId);
       if (!j) return;
       j.quien = PANDILLA.includes(datos.valor) ? datos.valor : null;
+      j.conCara = !!j.quien;
+      s.enviarSala();
+    });
+
+    // ---- poner o quitar tu cara real en el muñeco ----
+    socket.on('caraReal', (datos) => {
+      const s = this.salaDe(socket);
+      const j = s && s.jugador(socket.data.jugadorId);
+      if (!j || !datos) return;
+      j.conCara = !!datos.valor && !!j.quien;
       s.enviarSala();
     });
 
@@ -739,7 +753,7 @@ class GestorSalas {
       j.equipo = d.equipo;
     }));
 
-    socket.on('admin:caras', comoAdmin((s, d) => { s.carasPandilla = !!d.activo; }));
+    socket.on('admin:caras', comoAdmin((s, d) => { s.carasPandilla = !!d.activo; for (const j of s.jugadores) j.conCara = s.carasPandilla && !!j.quien; }));
     socket.on('admin:aleatorio', comoAdmin((s) => { s.equiposAleatorios(); }));
     socket.on('admin:empezar', comoAdmin((s) => s.empezar()));
     socket.on('admin:pausa', comoAdmin((s, d) => { if (s.fase === 'partida') s.pausa = !!d.pausa; }));

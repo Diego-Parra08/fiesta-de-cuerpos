@@ -1,0 +1,62 @@
+{
+ "pol": {
+  "piel": "#c58670",
+  "pelo": "#292020",
+  "estilo": "corto"
+ },
+ "bosquillo": {
+  "piel": "#884d3c",
+  "pelo": "#2d2018",
+  "estilo": "corto"
+ },
+ "eduardinho": {
+  "piel": "#c57864",
+  "pelo": "#432e2c",
+  "estilo": "corto"
+ },
+ "millergo": {
+  "piel": "#926d6b",
+  "pelo": "#2a292f",
+  "estilo": "corto"
+ },
+ "pozino": {
+  "piel": "#a3695c",
+  "pelo": "#3a2c22",
+  "estilo": "rizado"
+ },
+ "enano": {
+  "piel": "#715345",
+  "pelo": "#181712",
+  "estilo": "rizado"
+ },
+ "yayo": {
+  "piel": "#b5846c",
+  "pelo": "#514038",
+  "estilo": "rizado"
+ },
+ "diegoat": {
+  "piel": "#bb958c",
+  "pelo": "#282124",
+  "estilo": "corto"
+ },
+ "nako": {
+  "piel": "#96737b",
+  "pelo": "#231d22",
+  "estilo": "corto"
+ },
+ "yago": {
+  "piel": "#bc745c",
+  "pelo": "#160e0b",
+  "estilo": "rizado"
+ },
+ "martinez": {
+  "piel": "#9a7869",
+  "pelo": "#2d2018",
+  "estilo": "corto"
+ },
+ "choi": {
+  "piel": "#8a6b73",
+  "pelo": "#1c1a1f",
+  "estilo": "corto"
+ }
+}

@@ -466,6 +466,16 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 4.1 — Más outfits, bailes famosos, tu cara y fotos de los mapas
+
+- **Pantalla completa y horizontal desde el vestíbulo**: botón ⛶ arriba; en Android se pone sola al primer toque. En el móvil en vertical sale un aviso para girarlo (en iPhone, instala el juego como app desde Safari).
+- **Los desplegables (Emotes, Bailes, Color, Outfits) salen al lado**, en la zona de jugadores, y el muñeco se sigue viendo entero.
+- **Outfits nuevos**: Fantasma, Futbolista, Chica de fiesta, Hombre lobo, Payaso, Robot, Zombi y Bombero. Gladiador y Gigante verde con músculos esculpidos (pectorales, abdominales, bíceps…). Pirata rehecho (garfio, tricornio con calavera, parche con cinta, loro, sable). La máscara del superhéroe ya no tapa los ojos.
+- **Bailes famosos**: La Macarena, Fiebre del sábado noche, Griddy, Floss, Caballito, Dab, Y.M.C.A., Twist y Moonwalk (solo los movimientos, sin canciones).
+- **Emotes en una sola lista**: al tocar uno, el muñeco lo hace y pasa a tus 4 de la partida.
+- **Tu cara real, si quieres**: en *Color y accesorios* eliges quién eres y si sale tu cara. La cara va sobre una máscara con relieve (nariz, cejas, pómulos) y el muñeco toma tu tono de piel, color de pelo y peinado.
+- **Fotos reales de cada modo y mapa** (`public/modos/*.jpg`): bosque, laberinto, castillo, ciudad, playa, volcán, nieve… La Marioneta tiene ahora decorado propio en cada circuito (columpios y árboles, cocina con nevera y fogones, castillo con torres y antorchas).
+
 ## Versión 4.0 — Vestíbulo nuevo y personajes 3D
 
 - **Vestíbulo por zonas:** código de la sala arriba a la izquierda; marcador, chat y ajustes de la sala (engranaje) arriba a la derecha; **MODOS** a la izquierda del todo; tu personaje en el centro; los jugadores por equipos a la derecha; abajo, el modo elegido (con su dibujo y su mapa) y sus ajustes.

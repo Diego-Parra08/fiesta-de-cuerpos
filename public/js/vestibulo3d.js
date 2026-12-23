@@ -162,7 +162,7 @@ export class Visor3D {
   atar(el, id, op = {}) {
     if (!this.ok) return;
     const viejo = this.huecos.get(el);
-    this.huecos.set(el, { id, grande: !!op.grande });
+    this.huecos.set(el, { id, grande: !!op.grande, cara: !!op.cara });
     if (viejo) return;
     el.classList.add('hueco3d');
     el.addEventListener('pointerdown', (e) => {
@@ -246,10 +246,20 @@ export class Visor3D {
       if (x1 - x0 < 2 || y1 - y0 < 2) continue;
       // si hay una ventana encima (modos, ajustes…), no se dibuja
       if (this.padre.classList.contains('capa-abierta') && !el.closest('.capa-v')) continue;
+      // los jugadores quedan debajo del desplegable abierto: no hace falta dibujarlos
+      if (this.padre.classList.contains('desp-abierto') && el.closest('.v-zona-jugadores')) continue;
       // cámara que encuadra el cuerpo entero dentro del rectángulo del hueco
       // (si se tumba o se mueve bailando, la cámara le sigue y se aleja)
       const asp = r.width / r.height;
       const f = a.encuadre;
+      if (h.cara) {   // primer plano de la cara (para revisar las caras)
+        this.camara.aspect = r.width / r.height; this.camara.updateProjectionMatrix();
+        const cz0 = a.holder.position.z;
+        this.camara.position.set(1.45, 1.74, cz0 + 0.25); this.camara.lookAt(0, 1.68, cz0);
+        R.setViewport(r.left, H - r.bottom, r.width, r.height); R.setScissor(x0, H - y1, x1 - x0, y1 - y0);
+        R.render(this.escena, this.camara);
+        continue;
+      }
       const extra = a.emote ? 0.6 : 0;      // sitio para el bocadillo del emote
       const altoM = Math.max(h.grande ? 2.35 : 2.45, f.alto + 0.35) + extra, anchoM = Math.max(1.2, f.ancho + 0.35);
       const tg = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2));

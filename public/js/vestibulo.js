@@ -35,6 +35,8 @@ const NOMBRE_COLOR = { '#ff5a5f': 'Rojo', '#3ec1ff': 'Azul', '#ffd23f': 'Amarill
 // nombre corto de un modo (sin el "(3D)")
 const corto = (n) => String(n || '').replace(/\s*\(3D\)/, '');
 
+let FOTOS_REALES = null;   // claves de las fotos de modos y mapas que existen
+
 export class Vestibulo {
   constructor(socket, app) {
     this.socket = socket;
@@ -155,7 +157,11 @@ export class Vestibulo {
     $('v-desp-der').innerHTML = boton('color') + boton('outfits');
     this.pantalla.querySelectorAll('.v-desp').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.desp;
-      if (this.desp === k) this.cerrarDesp(); else { this.desp = k; this.pintarDesplegables(); this.pintarDesp(); }
+      if (this.desp === k) this.cerrarDesp();
+      else {
+        this.desp = k; this.pintarDesplegables(); this.pintarDesp(); $('v-panel-desp').scrollTop = 0;
+        if (window.matchMedia('(max-aspect-ratio: 1/1)').matches) $('v-panel-desp').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
       sonido.clic();
     }));
   }
@@ -164,8 +170,7 @@ export class Vestibulo {
     if (!this.desp) return;
     this.desp = null;
     $('v-panel-desp').classList.add('oculto');
-    $('v-yo').style.transform = '';
-    $('v-desp-izq').style.visibility = ''; $('v-desp-der').style.visibility = '';
+    this.pantalla.classList.remove('desp-abierto');
     if (this.sala) this.pintarDesplegables();
   }
 
@@ -173,30 +178,21 @@ export class Vestibulo {
   pintarDesp() {
     const k = this.desp, yo = this.yo(), sala = this.sala, panel = $('v-panel-desp');
     if (!k || !yo) return;
-    const izq = k === 'emotes' || k === 'bailes';
-    panel.className = 'v-panel-desp ' + (izq ? 'izq' : 'der');
-    // el muñeco se aparta hacia el otro lado (donde están los otros botones) para que se le siga viendo
-    $('v-desp-izq').style.visibility = izq ? '' : 'hidden';
-    $('v-desp-der').style.visibility = izq ? 'hidden' : '';
-    requestAnimationFrame(() => {
-      const yoEl = $('v-yo'), carta = yoEl.closest('.v-zona-personaje').getBoundingClientRect(), pr = panel.getBoundingClientRect();
-      const prev = yoEl.style.transform; yoEl.style.transition = 'none'; yoEl.style.transform = '';
-      const yr = yoEl.getBoundingClientRect(); yoEl.style.transform = prev; void yoEl.offsetWidth; yoEl.style.transition = '';
-      const centro = izq ? (pr.right + carta.right) / 2 : (carta.left + pr.left) / 2;
-      yoEl.style.transform = `translateX(${Math.round(centro - (yr.left + yr.right) / 2)}px)`;
-    });
+    this.pantalla.classList.add('desp-abierto');
     const op = (sel, attrs, txt, extra = '') => `<button class="v-op ${sel ? 'sel' : ''}" ${attrs}>${txt}${extra}</button>`;
     let h = '';
     if (k === 'emotes') {
       const favs = this.emotesPend || yo.emotes || [];
-      h = `<h4>Toca uno y tu muñeco lo hace</h4><div class="v-opciones">${EMOTES.map((e) => op(false, `data-em="${e.id}"`, e.id === '67' ? '<b>67</b>' : `${e.emoji} ${esc(e.nombre)}`)).join('')}</div>
-        <h4>Tus 4 de la partida (${favs.length}/4)</h4>
-        <div class="v-opciones">${EMOTES.map((e) => { const n = favs.indexOf(e.id); return op(n >= 0, `data-fav="${e.id}"`, e.id === '67' ? '67' : `${e.emoji} ${esc(e.nombre)}`, n >= 0 ? `<span class="fav">${n + 1}</span>` : ''); }).join('')}</div>`;
+      h = `<h4>Tus 4 de la partida (${favs.length}/4) · al tocarlo, tu muñeco lo hace</h4>
+        <div class="v-opciones">${EMOTES.map((e) => { const n = favs.indexOf(e.id); return op(n >= 0, `data-fav="${e.id}"`, e.id === '67' ? '<b>67</b>' : `${e.emoji} ${esc(e.nombre)}`, n >= 0 ? `<span class="fav">${n + 1}</span>` : ''); }).join('')}</div>
+        <p class="ayuda izq">Tócalo otra vez para quitarlo de tus 4.</p>`;
     } else if (k === 'bailes') {
       h = `<h4>Tu muñeco baila sin parar (todos lo ven)</h4><div class="v-opciones">${BAILES.map((b) => op((yo.baile || null) === b.id, `data-baile="${b.id || ''}"`, esc(b.nombre))).join('')}</div>`;
     } else if (k === 'color') {
-      if (sala.carasPandilla && PANDILLA.length) {
-        h += `<h4>¿Quién eres? (tu cara en el muñeco)</h4><div class="v-opciones">${PANDILLA.map((p) => op(p.id === yo.quien, `data-quien="${p.id}"`, `<img src="caras/${p.id}.png" alt="">${esc(p.nombre)}`)).join('')}${op(!yo.quien, 'data-quien=""', 'Ninguno')}</div>`;
+      if (PANDILLA.length) {
+        h += `<h4>Tu cara real en el muñeco</h4>
+          <div class="v-interruptor">${op(yo.conCara, `data-cara="1" ${yo.quienElegido ? '' : 'disabled'}`, '📸 Sí')}${op(!yo.conCara, 'data-cara="0"', 'No')}</div>
+          <h4>¿Quién eres?</h4><div class="v-opciones">${PANDILLA.map((p) => op(p.id === yo.quienElegido, `data-quien="${p.id}"`, `<img src="caras/${p.id}.png" alt="">${esc(p.nombre)}`)).join('')}${op(!yo.quienElegido, 'data-quien=""', 'Ninguno')}</div>`;
       }
       const usados = new Set(sala.jugadores.filter((j) => j.id !== yo.id).map((j) => j.color));
       h += `<h4>Color</h4><div class="v-colores">${(sala.colores || []).map((c) => `<button class="v-color ${c === yo.color ? 'sel' : ''}" style="background:${c}" data-color="${c}" ${usados.has(c) ? 'disabled' : ''} aria-label="${NOMBRE_COLOR[c] || c}"></button>`).join('')}</div>
@@ -216,14 +212,19 @@ export class Vestibulo {
           <div class="v-opciones">${op(yo.portero, 'data-portero="1"', yo.portero ? '🧤 Quiero ser portero (quitar)' : '🧤 Quiero ser portero')}</div>`;
       }
     }
+    const TIT = { emotes: 'Emotes', bailes: 'Bailes', color: 'Color y accesorios', outfits: 'Outfits' };
+    h = `<div class="v-panel-cab"><b>${TIT[k]}</b><button data-cerrar-desp aria-label="Cerrar">✕</button></div>` + h;
     const scroll = panel.scrollTop;
     panel.innerHTML = h;
+    panel.className = 'v-panel-desp';
     panel.scrollTop = scroll;
     panel.classList.remove('oculto');
     const on = (sel, f) => panel.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => { f(b); sonido.clic(); }));
-    on('[data-em]', (b) => this.socket.emit('emote', b.dataset.em));
+    on('[data-cerrar-desp]', () => this.cerrarDesp());
+    on('[data-cara]', (b) => this.socket.emit('caraReal', { valor: b.dataset.cara === '1' }));
     on('[data-fav]', (b) => {
       const id = b.dataset.fav;
+      this.socket.emit('emote', id);   // tu muñeco lo hace
       const lista = [...(this.emotesPend || yo.emotes || [])];
       const n = lista.indexOf(id);
       if (n >= 0) lista.splice(n, 1); else if (lista.length < 4) lista.push(id);
@@ -393,7 +394,18 @@ export class Vestibulo {
   abrirModos() { this.vistaModos = 'lista'; this.abrirCapa('capa-modos'); this.pintarModos(); }
 
   // Dibujo de cada modo (el mismo de la explicación), hecho una vez como "foto"
+  // Foto real del juego (public/modos/*.jpg) si la hay; si no, la ilustración
+  fotoReal(clave) {
+    if (!FOTOS_REALES) {
+      FOTOS_REALES = new Set();
+      fetch('modos/fotos.json').then((r) => r.json()).then((l) => { FOTOS_REALES = new Set(l); if (this.capa === 'capa-modos') this.pintarModos(); }).catch(() => {});
+    }
+    return FOTOS_REALES.has(clave) ? `modos/${clave}.jpg` : '';
+  }
+
   fotoModo(id) {
+    const real = this.fotoReal(id);
+    if (real) return real;
     if (this.fotos.has(id)) return this.fotos.get(id);
     const cv = document.createElement('canvas'); cv.width = 320; cv.height = 272;
     const ctx = cv.getContext('2d');
@@ -437,7 +449,7 @@ export class Vestibulo {
       const foto = this.fotoModo(m.id);
       car.innerHTML = m.mapas.opciones.map((o, i) => `<div class="m-carta ${o.v === actual ? 'sel' : ''}">
           <button class="m-elegir" data-mapa="${i}">
-            ${foto ? `<img src="${foto}" alt="" style="filter:hue-rotate(${i * 55}deg) saturate(1.2)">` : '<div class="m-foto"></div>'}
+            ${(() => { const r = this.fotoReal(`${m.id}-${o.v}`); return r ? `<img src="${r}" alt="" loading="lazy">` : foto ? `<img src="${foto}" alt="" style="filter:hue-rotate(${i * 55}deg) saturate(1.2)">` : '<div class="m-foto"></div>'; })()}
             <span class="m-mapa-nombre">${/azar/.test(String(o.v)) ? '🎲' : ''}</span>
             <span class="m-nombre">${esc(o.t)}</span>
             <span class="m-marcas">${o.v === actual ? '<em class="m-marca">ELEGIDO</em>' : ''}</span>
@@ -518,7 +530,7 @@ export class Vestibulo {
   // Cuando el admin activa las caras, a cada uno le sale una ventana para elegir quién es
   ventanaQuien(sala, yo) {
     let capa = $('capa-quien');
-    const toca = sala.carasPandilla && !yo.quien && !this.quienCerrado && PANDILLA.length;
+    const toca = sala.carasPandilla && !yo.quienElegido && !this.quienCerrado && PANDILLA.length;
     if (!sala.carasPandilla) this.quienCerrado = false;
     if (!toca) { if (capa) capa.remove(); return; }
     if (capa) return;

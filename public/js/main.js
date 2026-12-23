@@ -49,6 +49,7 @@ function mostrar(nombre) {
   pantallaActual = nombre;
   if (nombre !== 'juego') cerrarEmotes();
   if (nombre === 'vestibulo') vestibulo.mostrar(); else vestibulo.ocultar();
+  if (typeof revisarGiroVestibulo === 'function') setTimeout(revisarGiroVestibulo, 0);
   if (nombre === 'juego') { controles.activar(); vista.ajustarTamano(); pedirPantallaDespierta(); }
   else { controles.desactivar(); vista.parar(); }
   if (nombre !== 'resultados') podioResultados.parar();
@@ -201,7 +202,24 @@ $('v-completa').addEventListener('click', () => {
   desbloquearAudio();
   if (esIOS) avisoIOS(); else pantallaCompleta();
 });
-if (instalada || (sinPantallaCompleta && !esIOS)) $('v-completa').classList.add('oculto');
+if (instalada || (sinPantallaCompleta && !esIOS)) { $('v-completa').classList.add('oculto'); $('v-btn-completa').classList.add('oculto'); }
+$('v-btn-completa').addEventListener('click', () => { desbloquearAudio(); if (esIOS) avisoIOS(); else pantallaCompleta(); });
+
+// Vestíbulo en el móvil: mejor en horizontal y a pantalla completa
+const esTactil = matchMedia('(pointer: coarse)').matches;
+let seguirVertical = false;
+function revisarGiroVestibulo() {
+  const ver = pantallaActual === 'vestibulo' && esTactil && !seguirVertical && matchMedia('(orientation: portrait)').matches;
+  $('capa-girar-v').classList.toggle('oculto', !ver);
+}
+window.addEventListener('resize', revisarGiroVestibulo);
+$('gv-completa').addEventListener('click', () => { desbloquearAudio(); if (esIOS) avisoIOS(); else pantallaCompleta(); });
+$('gv-seguir').addEventListener('click', () => { seguirVertical = true; revisarGiroVestibulo(); });
+// el primer toque en el vestíbulo pone la pantalla completa (en Android; en iPhone no se puede)
+$('pantalla-vestibulo').addEventListener('pointerdown', (e) => {
+  if (!esTactil || esIOS || instalada || estaEnPantallaCompleta() || e.target.closest('#gv-seguir')) return;
+  pantallaCompleta();
+});
 // La primera vez que se abre en el navegador de un iPhone, lo explicamos solos
 if (esIOS && !instalada) {
   let visto = false; try { visto = localStorage.getItem('fiesta-aviso-ios') === '1'; localStorage.setItem('fiesta-aviso-ios', '1'); } catch { /* sin almacenamiento */ }
