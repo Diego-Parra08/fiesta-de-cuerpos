@@ -6,7 +6,12 @@
 //  usando el mismo personaje del juego.
 // ============================================================
 
-import { AnimPersonaje, dibujarPersonaje, estrella } from './personaje.js';
+import { AnimPersonaje, dibujarPersonaje as dibujarPlano, estrella } from './personaje.js';
+import { figura } from './munecos.js';
+import { dibujarTitere } from './titere.js';
+
+// Los mismos muñecos 3D del juego (y si el móvil no puede con el 3D, los dibujados)
+const dibujarPersonaje = (ctx, d) => { if (!figura(ctx, d)) dibujarPlano(ctx, d); };
 
 const LINEA = '#1b1b2f';
 
@@ -48,7 +53,7 @@ export const INFO_MODOS = {
     ],
   },
   marioneta: {
-    resumen: 'Cada equipo mueve UNA marioneta de trapo: uno lleva un brazo, otro una pierna… ¡y hay que ponerse de acuerdo!',
+    resumen: 'Cada equipo mueve UN títere de madera: uno lleva un brazo, otro una pierna… ¡y hay que ponerse de acuerdo!',
     puntos: [
       'Para andar, las piernas tienen que turnarse: si la misma pierna da dos pasos seguidos, ¡de morros al suelo!',
       'Los brazos agarran cosas: llaves, palancas, peldaños, una bandeja con un vaso…',
@@ -58,8 +63,9 @@ export const INFO_MODOS = {
     ],
   },
   sumo: {
-    resumen: 'Todos contra todos en una plataforma sobre el agua. Empuja a los demás fuera: ¡el último en pie gana la ronda!',
+    resumen: 'En 3D (te ves por detrás): sois luchadores de sumo en una plataforma sobre el mar. Empuja a los demás fuera: ¡el último en pie gana la ronda!',
     puntos: [
+      'Joystick para moverte; arrastra el dedo por la derecha para girar la cámara. El color de cada taparrabos es el que eligió cada uno en el vestíbulo.',
       'Mantén pulsado EMPUJAR para cargar y suéltalo para embestir: cuanto más cargas, más lejos los mandas.',
       'SALTAR para esquivar embestidas, plátanos y bolas.',
       'Cada ronda, una plataforma distinta: redonda, cuadrada que gira, donut, con agujeros que se mueven o que se rompe a trozos.',
@@ -70,15 +76,17 @@ export const INFO_MODOS = {
     ],
   },
   infectado: {
-    resumen: 'Un laberinto a oscuras. Uno empieza INFECTADO: si te toca, te contagia y pasas a su bando.',
+    resumen: 'En 3D (te ves por detrás): un hospital abandonado y a oscuras. Uno empieza siendo ZOMBI: si te toca, te contagia y pasas a su bando.',
     puntos: [
-      'Humanos: solo veis un poco a vuestro alrededor y el minimapa solo muestra lo explorado.',
-      'El infectado ve todo el laberinto, pero a los humanos solo de cerca… o cuando hacen RUIDO.',
+      'Quién empieza de zombi lo elige el admin en el vestíbulo, arrastrando jugadores entre «Zombis» y «Civiles». En las rondas siguientes va rotando.',
+      'Joystick para moverte; arrastra el dedo por la derecha para girar la cámara. Los civiles llevan LINTERNA.',
+      'El radar redondo enseña a quien tienes cerca: con su cara si está sano, o con un icono de zombi si está infectado.',
+      'Los zombis ven en la oscuridad, y cuando un civil hace RUIDO ven sus ondas rojas a través de las paredes.',
       'Correr hace ruido. Si mueves el joystick solo un poco, andas despacio y en silencio.',
-      'Botón PUERTA: los humanos abren y cierran puertas. El infectado las rompe a golpes (botón GOLPE).',
-      'El infectado va un poco más rápido, y aún más cuando quedan pocos humanos.',
+      'Botón PUERTA: los humanos abren y cierran puertas. Los zombis las rompen a golpes (botón GOLPE).',
+      'Los zombis van un poco más rápido, y aún más cuando quedan pocos civiles.',
       'Caos: apagones, paredes que se mueven, trampillas (toboganes) y teletransportes.',
-      'Si queda algún humano al acabar el tiempo, ganan los humanos. Laberinto nuevo en cada ronda.',
+      'Si queda algún civil al acabar el tiempo, ganan los civiles. Laberinto nuevo en cada ronda.',
     ],
   },
   carrera: {
@@ -89,6 +97,7 @@ export const INFO_MODOS = {
       '11 vehículos: kart, moto, camión, patinete, monociclo, carrito, sofá, inodoro a reacción, cama, pato hinchable y cortacésped.',
       'Objetos: turbo, aceite, imán de monedas, muro, escudo, controles al revés y misil al primero.',
       'Joystick: hacia dónde quieres ir. Los botones son tus objetos.',
+      'La pista tiene QUITAMIEDOS a los dos lados: no se puede salir ni atajar. Si te das contra él, pierdes velocidad.',
       'Circuitos: ciudad (conos), playa (charcos), volcán (lava) y nieve (hielo).',
       'Puntos por puesto (10, 8, 6…) + 1 por moneda. Gana quien sume más al final.',
     ],
@@ -110,7 +119,7 @@ export const INFO_MODOS = {
   atraco: {
     resumen: 'En PRIMERA PERSONA (3D): ladrones contra policías en un museo lleno de obras muy raras.',
     puntos: [
-      'Hay 1 policía por cada 2 ladrones, y en cada ronda cambian los papeles: todos sois policía una vez.',
+      'Hay 1 policía por cada 2 ladrones. En la primera ronda los elige el admin en el vestíbulo (arrastrando); después van rotando: todos sois policía una vez.',
       'Ladrones: COGER obras (máximo 3) y llevarlas a la furgoneta. Mantén ABRIR para forzar puertas cerradas.',
       'Cuadros (poco dinero), estatuas (mucho, pero pesan) y joyas (muchísimo, pero salta la alarma al cogerlas).',
       'Ladrones: HUMO (tapa la vista y para el taser) y DISFRAZ (los policías te ven como policía 8 s).',
@@ -135,7 +144,8 @@ export const INFO_MODOS = {
   choques: {
     resumen: 'En 3D (te ves por detrás): coches de choque. Unos son POLICÍAS y tienen que chocar contra los LADRONES.',
     puntos: [
-      'Joystick: arriba acelera, abajo marcha atrás, izquierda/derecha giras.',
+      'VOLANTE (abajo a la izquierda): ponle el dedo encima y el coche anda solo; gíralo para torcer y suéltalo para parar.',
+      'El botón de encima del volante cambia de marcha: ▲ ADELANTE o ▼ ATRÁS.',
       'TURBO: acelerón (cada 5 s). SALTO: saltito para pasar por encima del aceite o esquivar.',
       'Policía: +25 puntos por cada ladrón que pillas. Ladrón: +1 punto por cada segundo libre.',
       'Al ladrón pillado se le pone el coche a dar vueltas y luego tiene unos segundos de escudo para escapar.',
@@ -313,58 +323,18 @@ function nave(ctx, w, h, t) {
   ctx.fillText('PILOTO · RADAR · ARTILLERO · ESCUDOS · INGENIERO', 10, h - 10);
 }
 
-// --- Marioneta: muñeco de calcetín con cada extremidad de un color (de un jugador) ---
+// --- Marioneta: el títere de madera con cada extremidad del color de un jugador ---
+const memoTitere = {};
 function marioneta(ctx, w, h, t) {
-  ctx.fillStyle = '#3d2c4f'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#7a4b2a'; ctx.fillRect(0, h * 0.88, w, h * 0.12);
-  const s = h / 230;
-  const cx = w * 0.45 + Math.sin(t * 0.8) * 30 * s;
-  const cy = h * 0.5;
-  const cols = ['#ff5a5f', '#3ec1ff', '#ffd23f', '#7ae582'];
-  // cabezas de los jugadores arriba con hilos
-  const puntos = [
-    { x: cx - 38 * s + Math.sin(t * 3) * 14 * s, y: cy - 5 * s + Math.cos(t * 2.4) * 20 * s },  // mano izq
-    { x: cx + 38 * s + Math.sin(t * 2.2 + 1) * 18 * s, y: cy - 30 * s + Math.sin(t * 3.1) * 18 * s }, // mano der
-    { x: cx - 16 * s + Math.sin(t * 4) * 10 * s, y: cy + 70 * s - Math.max(0, Math.sin(t * 4)) * 14 * s }, // pie izq
-    { x: cx + 16 * s + Math.sin(t * 4 + Math.PI) * 10 * s, y: cy + 70 * s - Math.max(0, Math.sin(t * 4 + Math.PI)) * 14 * s }, // pie der
-  ];
-  const hombros = [{ x: cx - 18 * s, y: cy - 8 * s }, { x: cx + 18 * s, y: cy - 8 * s }, { x: cx - 10 * s, y: cy + 30 * s }, { x: cx + 10 * s, y: cy + 30 * s }];
-  puntos.forEach((p, i) => {
-    const jx = w * (0.15 + i * 0.22), jy = 18 * s;
-    ctx.strokeStyle = cols[i] + 'aa'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(jx, jy + 10 * s); ctx.lineTo(p.x, p.y); ctx.stroke();
-    ctx.fillStyle = cols[i]; ctx.strokeStyle = LINEA; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(jx, jy, 10 * s, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(jx - 3 * s, jy - 1, 3 * s, 0, 7); ctx.arc(jx + 3 * s, jy - 1, 3 * s, 0, 7); ctx.fill();
-  });
-  // extremidades de trapo (cada una del color de su jugador)
-  puntos.forEach((p, i) => {
-    const hmb = hombros[i];
-    ctx.strokeStyle = LINEA; ctx.lineWidth = 12 * s; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(hmb.x, hmb.y); ctx.quadraticCurveTo((hmb.x + p.x) / 2, (hmb.y + p.y) / 2 + 12 * s, p.x, p.y); ctx.stroke();
-    ctx.strokeStyle = cols[i]; ctx.lineWidth = 8 * s;
-    ctx.beginPath(); ctx.moveTo(hmb.x, hmb.y); ctx.quadraticCurveTo((hmb.x + p.x) / 2, (hmb.y + p.y) / 2 + 12 * s, p.x, p.y); ctx.stroke();
-  });
-  // cuerpo de calcetín a rayas
-  ctx.save();
-  ctx.beginPath(); ctx.roundRect(cx - 22 * s, cy - 20 * s, 44 * s, 58 * s, 14 * s);
-  ctx.fillStyle = '#e9e3d5'; ctx.fill(); ctx.clip();
-  ctx.fillStyle = '#e76f51';
-  for (let k = 0; k < 5; k++) ctx.fillRect(cx - 30 * s, cy - 18 * s + k * 13 * s, 60 * s, 5 * s);
+  const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4a2f63'); g.addColorStop(1, '#2d1f40'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#7a4b2a'; ctx.fillRect(0, h * 0.88, w, h * 0.12); ctx.fillStyle = '#936035'; ctx.fillRect(0, h * 0.88, w, 3);
+  const s = h / 230, k = s * 0.8, cx = w * 0.42 + Math.sin(t * 0.8) * 26 * s, paso = Math.sin(t * 4);
+  const cols = { bi: '#ff5a5f', bd: '#3ec1ff', pi: '#ffd23f', pd: '#7ae582' }, sube = (q) => Math.max(0, q) * 16;
+  const P = [[0, -92], [0, -58], [0, -2], [-30, -34 + Math.sin(t * 3) * 6], [-46 + Math.sin(t * 3) * 14, -12 + Math.cos(t * 2.4) * 24], [30, -38], [52 + Math.sin(t * 2.2) * 8, -62 + Math.sin(t * 3.1) * 20],
+    [-13 + paso * 8, 34 - sube(paso)], [-16 + paso * 14, 74 - sube(paso)], [13 - paso * 8, 34 - sube(-paso)], [16 - paso * 14, 74 - sube(-paso)]].map(([x, y]) => ({ x, y: y + Math.abs(paso) * 2 }));
+  ctx.save(); ctx.translate(cx, h * 0.88 - 78 * k); ctx.scale(k, k);
+  dibujarTitere(ctx, { P: (i) => P[i], color: '#ff9f1c', colorParte: (l) => cols[l], mias: new Set(), fa: 1, ag: [0, 0], cai: 0, t, conHilos: true, conSombrero: false, memo: memoTitere });
   ctx.restore();
-  ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.roundRect(cx - 22 * s, cy - 20 * s, 44 * s, 58 * s, 14 * s); ctx.stroke();
-  // cabeza con ojos de botón y costura
-  const hx = cx + Math.sin(t * 2) * 4 * s, hy = cy - 42 * s;
-  ctx.fillStyle = '#e9e3d5'; ctx.beginPath(); ctx.arc(hx, hy, 24 * s, 0, 7); ctx.fill(); ctx.stroke();
-  for (const ex of [-9, 9]) {
-    ctx.fillStyle = '#264653'; ctx.beginPath(); ctx.arc(hx + ex * s, hy - 3 * s, 6 * s, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e9e3d5';
-    ctx.beginPath(); ctx.arc(hx + ex * s - 2 * s, hy - 3 * s, 1.2 * s, 0, 7); ctx.arc(hx + ex * s + 2 * s, hy - 3 * s, 1.2 * s, 0, 7); ctx.fill();
-  }
-  ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
-  ctx.beginPath(); ctx.moveTo(hx - 10 * s, hy + 10 * s); ctx.quadraticCurveTo(hx, hy + 16 * s, hx + 10 * s, hy + 10 * s); ctx.stroke();
-  ctx.setLineDash([]);
   // misión: una campana a la derecha
   const bx = w * 0.85, by = h * 0.55;
   ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
@@ -394,10 +364,10 @@ function sumo(ctx, w, h, t, dt) {
   const ax = cx - rx * 0.45 + (golpe ? (ciclo - 1) * 4 * rx * 0.35 : ciclo >= 1.25 ? rx * 0.35 : 0);
   a.actualizar(dt, { expr: carga ? 'esfuerzo' : 'feliz', mirar: { x: 1, y: 0 } });
   if (carga) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(ax, cy, 20 * s, 8 * s, 0, -Math.PI / 2, -Math.PI / 2 + ciclo * Math.PI * 2); ctx.stroke(); }
-  ctx.save(); ctx.translate(ax, cy); dibujarPersonaje(ctx, { color: '#ff5a5f', sombrero: 'corona', anim: a, expr: carga ? 'esfuerzo' : 'feliz', escala: s * 0.7 }); ctx.restore();
+  ctx.save(); ctx.translate(ax, cy); dibujarPersonaje(ctx, { color: '#ff5a5f', traje: 'sumo', anim: a, expr: carga ? 'esfuerzo' : 'feliz', escala: s * 0.7 }); ctx.restore();
   const bx = cx + rx * 0.35 + vuela * w * 0.35, bz = vuela > 0 ? Math.sin(Math.min(1, vuela / 1.2) * Math.PI) * 60 * s - Math.max(0, vuela - 1.2) * 120 * s : 0;
   b.actualizar(dt, { expr: vuela > 0 ? 'susto' : 'feliz', mirar: { x: -1, y: 0 } });
-  if (vuela < 1.7) { ctx.save(); ctx.translate(bx, cy); dibujarPersonaje(ctx, { color: '#3ec1ff', anim: b, z: bz / (s * 0.7), expr: vuela > 0 ? 'susto' : 'feliz', escala: s * 0.7 * (vuela > 1.2 ? Math.max(0.2, 1 - (vuela - 1.2) * 1.5) : 1) }); ctx.restore(); }
+  if (vuela < 1.7) { ctx.save(); ctx.translate(bx, cy); dibujarPersonaje(ctx, { color: '#3ec1ff', traje: 'sumo', anim: b, z: bz / (s * 0.7), expr: vuela > 0 ? 'susto' : 'feliz', escala: s * 0.7 * (vuela > 1.2 ? Math.max(0.2, 1 - (vuela - 1.2) * 1.5) : 1) }); ctx.restore(); }
   if (vuela > 1.6 && vuela < 2) { ctx.strokeStyle = 'rgba(220,240,255,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(bx, cy + 20 * s, 10 * s + (vuela - 1.6) * 80 * s, 4 * s + (vuela - 1.6) * 30 * s, 0, 0, 7); ctx.stroke(); }
 }
 
@@ -413,10 +383,8 @@ function infectado(ctx, w, h, t, dt) {
   const hx = w * (0.15 + ciclo * 0.95), zx = hx - w * 0.33 + Math.sin(t * 3) * 6;
   hum.actualizar(dt, { vx: 300, expr: 'susto', mirar: { x: 1, y: 0 } });
   zom.actualizar(dt, { vx: 300, expr: 'esfuerzo', mirar: { x: 1, y: 0 } });
-  ctx.save(); ctx.translate(zx, h * 0.86); dibujarPersonaje(ctx, { color: '#7cc576', anim: zom, expr: 'esfuerzo', escala: s * 0.7 });
-  ctx.strokeStyle = '#4f8f45'; ctx.lineWidth = 7 * s; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(10 * s, -45 * s); ctx.lineTo(38 * s, -55 * s); ctx.moveTo(10 * s, -38 * s); ctx.lineTo(40 * s, -42 * s); ctx.stroke(); ctx.restore();
-  ctx.save(); ctx.translate(hx, h * 0.86); dibujarPersonaje(ctx, { color: '#ffd23f', anim: hum, expr: 'susto', escala: s * 0.7 }); ctx.restore();
+  ctx.save(); ctx.translate(zx, h * 0.86); dibujarPersonaje(ctx, { color: '#7cc576', traje: 'zombi', anim: zom, expr: 'feliz', escala: s * 0.8 }); ctx.restore();
+  ctx.save(); ctx.translate(hx, h * 0.86); dibujarPersonaje(ctx, { color: '#ffd23f', anim: hum, expr: 'feliz', escala: s * 0.8 }); ctx.restore();
   // oscuridad alrededor del humano
   const g = ctx.createRadialGradient(hx, h * 0.7, 20 * s, hx, h * 0.7, 110 * s);
   g.addColorStop(0, 'rgba(4,4,10,0)'); g.addColorStop(1, 'rgba(4,4,10,0.92)');
@@ -479,11 +447,8 @@ function atraco(ctx, w, h, t, dt) {
   const lx = w * (0.3 + ciclo * 0.8), px = lx - w * 0.35;
   lad.actualizar(dt, { vx: 300, expr: 'susto', mirar: { x: 1, y: 0 } });
   pol.actualizar(dt, { vx: 300, expr: 'esfuerzo', mirar: { x: 1, y: 0 } });
-  ctx.save(); ctx.translate(lx, h * 0.9); dibujarPersonaje(ctx, { color: '#555555', anim: lad, expr: 'susto', escala: s * 0.7 });
-  ctx.fillStyle = '#111'; ctx.fillRect(-28 * s, -78 * s, 56 * s, 10 * s);
-  ctx.fillStyle = '#8d6e63'; ctx.beginPath(); ctx.arc(-26 * s, -50 * s, 16 * s, 0, 7); ctx.fill(); ctx.restore();
-  ctx.save(); ctx.translate(px, h * 0.9); dibujarPersonaje(ctx, { color: '#2a4d9b', anim: pol, expr: 'esfuerzo', escala: s * 0.7 });
-  ctx.fillStyle = '#14213d'; ctx.fillRect(-22 * s, -104 * s, 44 * s, 12 * s); ctx.restore();
+  ctx.save(); ctx.translate(lx, h * 0.92); dibujarPersonaje(ctx, { color: '#ff9f1c', traje: 'ladron', anim: lad, expr: 'feliz', escala: s * 0.8 }); ctx.restore();
+  ctx.save(); ctx.translate(px, h * 0.92); dibujarPersonaje(ctx, { color: '#4895ef', traje: 'policia', anim: pol, expr: 'feliz', escala: s * 0.8 }); ctx.restore();
   if (Math.floor(t * 5) % 4 === 0) { ctx.strokeStyle = '#7df9ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px + 30 * s, h * 0.72); for (let k = 1; k < 6; k++) ctx.lineTo(px + 30 * s + k * (lx - px - 30 * s) / 6, h * 0.72 + (k % 2 ? -8 : 8)); ctx.stroke(); }
 }
 
@@ -498,7 +463,7 @@ function lava(ctx, w, h, t, dt) {
   ctx.fillStyle = '#8b5a2b'; ctx.fillRect(w * 0.6, h * 0.52, w * 0.3, h * 0.05); ctx.fillRect(w * 0.62, h * 0.57, w * 0.02, h * 0.22); ctx.fillRect(w * 0.86, h * 0.57, w * 0.02, h * 0.22);
   const [a] = personajes('lava', 1);
   const c = (t % 2.6) / 2.6;
-  const x = w * (0.22 + c * 0.53), y = h * (0.62 - Math.sin(Math.min(1, c * 1.1) * Math.PI) * 0.4) - (c > 0.45 && c < 0.75 ? Math.sin((c - 0.45) / 0.3 * Math.PI) * h * 0.1 : 0);
+  const x = w * (0.22 + c * 0.53), y = h * (0.62 - Math.sin(Math.min(1, c * 1.1) * Math.PI) * 0.14) - (c > 0.45 && c < 0.75 ? Math.sin((c - 0.45) / 0.3 * Math.PI) * h * 0.1 : 0);
   a.actualizar(dt, { vx: 200, expr: c > 0.3 && c < 0.8 ? 'susto' : 'celebra', mirar: { x: 1, y: 0 } });
   ctx.save(); ctx.translate(x, Math.min(y, c > 0.9 ? h * 0.52 : y)); dibujarPersonaje(ctx, { color: '#ffd23f', anim: a, expr: 'celebra', escala: s * 0.6, z: 0 }); ctx.restore();
   if (c > 0.45 && c < 0.55) { ctx.fillStyle = '#ffffff'; ctx.font = `bold ${14 * s}px sans-serif`; ctx.fillText('¡DOBLE SALTO!', x - 40 * s, y - 70 * s); }

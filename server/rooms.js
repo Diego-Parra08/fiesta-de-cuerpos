@@ -28,6 +28,7 @@ const TRAJES = ['policia', 'ladron', 'pirata', 'papanoel', 'samurai', 'rey', 'vi
 // Bailes del vestíbulo (public/js/avatar3d.js)
 const BAILES = ['robot', 'gallina', 'gusano', 'rana', 'lateral', 'molinillo', 'aspersor', 'fideo', 'conga', 'mareo',
                 'macarena', 'disco', 'griddy', 'floss', 'caballito', 'dab', 'twist', 'moonwalk'];
+const DURA_BAILE = { macarena: 9150, moonwalk: 11200 };   // ms (los demás, 10 s): que acaben en su final
 const CUENTA_ATRAS_MS = 3000;   // cuando todos están listos, la partida empieza a los 3 s
 // La pandilla: fotos de las caras en public/caras (las elige cada uno si el admin lo activa)
 const PANDILLA = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../public/caras/pandilla.json'), 'utf8')).map((p) => p.id);
@@ -52,6 +53,9 @@ const nuevoId = () => crypto.randomBytes(6).toString('hex');
 // ------------------------------------------------------------
 //  Una sala
 // ------------------------------------------------------------
+// lista en orden al azar (Fisher-Yates)
+function barajar(l) { const b = [...l]; for (let i = b.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [b[i], b[k]] = [b[k], b[i]]; } return b; }
+
 class Sala {
   constructor(gestor, codigo) {
     this.gestor = gestor;
@@ -103,6 +107,9 @@ class Sala {
       modoInfo: {
         nombre: info.nombre,
         equipos: this.equiposDelModo(),
+        // cómo se juega: 'equipos', 'roles' (zombis y civiles, policías y ladrones…), 'individual' o 'juntos'
+        tipo: info.tipo || (this.equiposDelModo().length ? 'equipos' : 'individual'),
+        pistaGrupos: info.pistaGrupos || null,
         ajustes: info.ajustes,
         minJugadores: info.minJugadores,
         personajes: info.personajes || null,
@@ -177,7 +184,7 @@ class Sala {
     this.noche = {}; this.partidasNoche = 0; this.campeonNoche = null;
   }
 
-  enviarSala() { this.io.to(this.codigo).emit('sala', this.publico()); }
+  enviarSala() { if (this.fase === 'vestibulo') this.asegurarGrupos(); this.io.to(this.codigo).emit('sala', this.publico()); }
 
   // ---------- entrar / salir ----------
   anadirJugador(nombre, socket) {
@@ -299,6 +306,13 @@ class Sala {
   colocarEnEquipo(j) {
     const equipos = this.equiposDelModo();
     if (equipos.length === 0) { j.equipo = null; return; }
+    // modos con papeles (zombis, policías…): primero se llenan las plazas y los demás, al otro grupo
+    const cupos = MODOS[this.modo].info.cupos;
+    if (cupos) {
+      const falta = equipos.find((e) => cupos[e.id] && this.jugadores.filter((x) => x.equipo === e.id).length < cupos[e.id](this.jugadores.length));
+      j.equipo = (falta || equipos.find((e) => !cupos[e.id])).id;
+      return;
+    }
     // al equipo con menos gente
     const cuenta = equipos.map((e) => this.jugadores.filter((x) => x.equipo === e.id).length);
     j.equipo = equipos[cuenta.indexOf(Math.min(...cuenta))].id;
@@ -309,17 +323,24 @@ class Sala {
     for (const j of this.jugadores) {
       if (!ids.has(j.equipo)) { j.equipo = null; }
     }
-    for (const j of this.jugadores) if (j.equipo === null) this.colocarEnEquipo(j);
+    // (en orden al azar: que no le toque siempre al admin ser el zombi)
+    for (const j of barajar(this.jugadores.filter((x) => x.equipo === null))) this.colocarEnEquipo(j);
+    this.asegurarGrupos();
+  }
+
+  // En los modos con papeles no puede quedar un grupo vacío (sin zombis o sin civiles no hay juego)
+  asegurarGrupos() {
+    const info = MODOS[this.modo].info;
+    if (!info.cupos || this.jugadores.length < 2) return;
+    const equipos = this.equiposDelModo(), de = (id) => this.jugadores.filter((j) => j.equipo === id);
+    for (const e of equipos) if (!de(e.id).length) { const otros = barajar(equipos.filter((q) => q.id !== e.id).flatMap((q) => (de(q.id).length > 1 ? de(q.id) : []))); if (otros.length) (otros.find((j) => j.conectado) || otros[0]).equipo = e.id; }
   }
 
   equiposAleatorios() {
     const equipos = this.equiposDelModo();
     if (equipos.length === 0) return;
-    const mezcla = [...this.jugadores];
-    for (let i = mezcla.length - 1; i > 0; i--) { // barajar (Fisher-Yates)
-      const k = Math.floor(Math.random() * (i + 1));
-      [mezcla[i], mezcla[k]] = [mezcla[k], mezcla[i]];
-    }
+    if (MODOS[this.modo].info.cupos) { for (const j of this.jugadores) j.equipo = null; this.revisarEquipos(); return; }
+    const mezcla = barajar(this.jugadores);
     mezcla.forEach((j, i) => { j.equipo = equipos[i % equipos.length].id; });
   }
 
@@ -433,7 +454,8 @@ class Sala {
 const CLAVES_MAPA = ['mapa', 'circuito'];
 const CATALOGO_PUBLICO = CATALOGO.map((c) => {
   const aj = MODOS[c.id] && MODOS[c.id].info.ajustes.find((a) => CLAVES_MAPA.includes(a.clave));
-  return { ...c, mapas: aj ? { clave: aj.clave, opciones: aj.opciones } : null };
+  const info = MODOS[c.id] && MODOS[c.id].info, tipo = info ? info.tipo || (info.equipos(valoresPorDefecto(info)).length ? 'equipos' : 'individual') : null;
+  return { ...c, tipo, mapas: aj ? { clave: aj.clave, opciones: aj.opciones } : null };
 });
 
 function valoresPorDefecto(info) {
@@ -596,6 +618,9 @@ class GestorSalas {
       if (!j || !datos) return;
       j.baile = BAILES.includes(datos.valor) ? datos.valor : null;
       s.enviarSala();
+      // dura unos 10 segundos y se para solo
+      clearTimeout(j.finBaile);
+      if (j.baile) j.finBaile = setTimeout(() => { j.baile = null; if (s.fase === 'vestibulo') s.enviarSala(); }, DURA_BAILE[j.baile] || 10000);
     });
 
     // ---- color del jugador (de los que no lleva nadie) ----
@@ -753,6 +778,8 @@ class GestorSalas {
     socket.on('admin:equipo', comoAdmin((s, d) => {
       const j = s.jugador(d.id);
       if (!j || !s.equiposDelModo().some((e) => e.id === d.equipo)) return 'Equipo no válido';
+      const cup = MODOS[s.modo].info.cupos;
+      if (cup && j.equipo !== d.equipo && s.jugadores.filter((x) => x.equipo === j.equipo).length < 2) return 'Tiene que quedar al menos uno en cada grupo';
       j.equipo = d.equipo;
     }));
 

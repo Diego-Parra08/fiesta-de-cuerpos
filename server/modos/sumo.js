@@ -29,7 +29,7 @@
 
 const Matter = require('matter-js');
 const { Engine, Bodies, Body, Composite, Events } = Matter;
-const { fisica, sumo } = require('../compartido');
+const { fisica, sumo, fps } = require('../compartido');
 const { MundoMapa, CAT } = require('../mapa');
 const { FIS, pasoJugador } = fisica;
 const { SUMO, pasoCarga, sobrePlataforma, losetas } = sumo;
@@ -65,6 +65,7 @@ const info = {
     { clave: 'eventos', nombre: 'Cosas raras (viento, hielo…)', tipo: 'interruptor', defecto: true },
     { clave: 'nubes', nombre: 'Los eliminados tiran plátanos', tipo: 'interruptor', defecto: true },
   ],
+  tipo: 'individual',
   equipos() { return []; },   // todos contra todos
 };
 
@@ -138,7 +139,8 @@ class Juego {
     this.jugadores.delete(id);
   }
 
-  entrada(id, e) { const j = this.jugadores.get(id); if (j) j.entrada = e; }
+  // el joystick va según la cámara de cada uno (r = hacia dónde mira): lo pasamos a direcciones del mapa
+  entrada(id, e) { const j = this.jugadores.get(id); if (j) j.entrada = { ...e, ...fps.girarEntrada(e, e.r || 0) }; }
 
   meterEnMundo(j, si) {
     if (si && !j.enMundo) Composite.add(this.motor.world, j.cuerpo);
@@ -149,10 +151,11 @@ class Juego {
   // Todos en círculo encima de la plataforma, mirando al centro
   colocar(lista) {
     const n = lista.length;
-    const rad = Math.min(this.pl.r * 0.62, 90 + n * 22);
+    // (con agujeros se empieza cerca del borde, por donde los agujeros no pasan nunca)
+    const rad = this.pl.tipo === 'agujeros' ? this.pl.r * 0.83 : Math.min(this.pl.r * 0.62, 90 + n * 22);
     lista.forEach((j, i) => {
       const a = (i / n) * Math.PI * 2 + 0.4;
-      let x = this.CX + Math.cos(a) * rad, y = this.CY + Math.sin(a) * rad * 0.9;
+      let x = this.CX + Math.cos(a) * rad, y = this.CY + Math.sin(a) * rad * (this.pl.tipo === 'agujeros' ? 1 : 0.9);
       // en el donut, en el anillo
       if (this.pl.tipo === 'donut') { x = this.CX + Math.cos(a) * this.pl.r * 0.67; y = this.CY + Math.sin(a) * this.pl.r * 0.67; }
       Body.setPosition(j.cuerpo, { x, y });

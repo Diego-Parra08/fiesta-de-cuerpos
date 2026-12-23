@@ -56,7 +56,11 @@ const info = {
     { clave: 'duracion', nombre: 'Duración de cada ronda', tipo: 'opciones', defecto: 240,
       opciones: [{ v: 180, t: '3 min' }, { v: 240, t: '4 min' }, { v: 300, t: '5 min' }] },
   ],
-  equipos() { return []; },   // los papeles los reparte el juego en cada ronda
+  // el admin elige en el vestíbulo quién empieza de policía; en las demás rondas van rotando
+  tipo: 'roles',
+  equipos() { return [{ id: 'policia', nombre: '👮 Policías', color: '#5b8dff' }, { id: 'ladron', nombre: '🦹 Ladrones', color: '#ffb84d' }]; },
+  cupos: { policia: (n) => Math.max(1, Math.round(n / 3)) },
+  pistaGrupos: 'Mantén pulsado a un jugador y arrástralo: policías a un lado, ladrones al otro (en las siguientes rondas se rota)',
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -189,7 +193,10 @@ class Juego {
     this.datos = jugadores;
     for (const d of jugadores) this.dinero.set(d.id, 0);
     const n = jugadores.length;
-    this.policiasPorRonda = Math.max(1, Math.round(n / 3));
+    // los policías de la primera ronda son los elegidos en el vestíbulo; después, el mismo número y van rotando
+    const polis = jugadores.filter((d) => d.equipo === 'policia').map((d) => d.id), hay = polis.length && polis.length < n;
+    if (hay) this.orden = [...this.orden.filter((id) => polis.includes(id)), ...this.orden.filter((id) => !polis.includes(id))];
+    this.policiasPorRonda = hay ? polis.length : Math.max(1, Math.round(n / 3));
     this.totalRondas = Math.max(2, Math.ceil(n / this.policiasPorRonda));
     this.nuevaRonda();
   }

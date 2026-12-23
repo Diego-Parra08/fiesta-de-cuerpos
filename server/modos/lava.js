@@ -28,6 +28,7 @@ const info = {
     { clave: 'rondas', nombre: 'Rondas', tipo: 'opciones', defecto: 3,
       opciones: [{ v: 3, t: '3' }, { v: 5, t: '5' }] },
   ],
+  tipo: 'individual',
   equipos() { return []; },
 };
 

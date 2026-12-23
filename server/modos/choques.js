@@ -29,6 +29,8 @@ const info = {
     { clave: 'policias', nombre: 'Policías por ronda', tipo: 'opciones', defecto: 'auto',
       opciones: [{ v: 'auto', t: 'Automático' }, { v: 1, t: '1' }, { v: 2, t: '2' }, { v: 3, t: '3' }] },
   ],
+  tipo: 'individual',
+  pistaGrupos: 'Cada uno suma sus puntos. En cada ronda les toca a unos ser policías y a otros ladrones, y se va rotando',
   equipos() { return []; },
 };
 
@@ -232,7 +234,7 @@ class Juego {
 
   datosIniciales() {
     return {
-      modo: 'choques', mapa: this.mapa, botones: info.botones, reglas: { saltar: null, empujar: null },
+      modo: 'choques', mapa: this.mapa, botones: info.botones, volante: true, reglas: { saltar: null, empujar: null },
       ronda: this.ronda, totalRondas: this.totalRondas, duracion: this.ajustes.duracion,
     };
   }

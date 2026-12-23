@@ -22,7 +22,7 @@
 
 const Matter = require('matter-js');
 const { Engine, Bodies, Body, Composite, Events } = Matter;
-const { fisica } = require('../compartido');
+const { fisica, fps } = require('../compartido');
 const { MundoMapa, CAT } = require('../mapa');
 const { FIS, pasoJugador } = fisica;
 
@@ -48,11 +48,13 @@ const info = {
       opciones: [{ v: 120, t: '2 min' }, { v: 180, t: '3 min' }, { v: 240, t: '4 min' }] },
     { clave: 'rondas', nombre: 'Rondas', tipo: 'opciones', defecto: 2,
       opciones: [{ v: 1, t: '1' }, { v: 2, t: '2' }, { v: 3, t: '3' }] },
-    { clave: 'infectados', nombre: 'Infectados al empezar', tipo: 'opciones', defecto: 0,
-      opciones: [{ v: 0, t: 'Automático' }, { v: 1, t: '1' }, { v: 2, t: '2' }] },
     { clave: 'caos', nombre: 'Caos (apagones, paredes, trampillas…)', tipo: 'interruptor', defecto: true },
   ],
-  equipos() { return []; },
+  // en el vestíbulo el admin arrastra a cada uno: quién empieza siendo zombi y quién civil
+  tipo: 'roles',
+  equipos() { return [{ id: 'zombi', nombre: '🧟 Zombis', color: '#7cc576' }, { id: 'civil', nombre: '🏃 Civiles', color: '#4cc9f0' }]; },
+  cupos: { zombi: (n) => (n >= 7 ? 2 : 1) },
+  pistaGrupos: 'Mantén pulsado a un jugador y arrástralo para elegir quién empieza siendo zombi',
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -207,9 +209,10 @@ class Juego {
 
   elegirInfectados() {
     const lista = [...this.jugadores.values()];
-    const n = this.ajustes.infectados || (lista.length >= 7 ? 2 : 1);
-    // primero los que aún no han sido paciente cero
-    const orden = lista.sort(() => Math.random() - 0.5).sort((a, b) => this.yaFueron.has(a.id) - this.yaFueron.has(b.id));
+    // primera ronda: los zombis que ha elegido el admin en el vestíbulo; en las demás, el mismo número y van rotando
+    const elegidos = new Set(this.datosJug.filter((d) => d.equipo === 'zombi').map((d) => d.id)), hay = elegidos.size && elegidos.size < lista.length;
+    const n = hay ? elegidos.size : lista.length >= 7 ? 2 : 1;
+    const orden = lista.sort(() => Math.random() - 0.5).sort((a, b) => (this.ronda === 1 && hay ? elegidos.has(b.id) - elegidos.has(a.id) : this.yaFueron.has(a.id) - this.yaFueron.has(b.id)));
     const { cols: COLS, filas: FILAS } = this.mapa;
     const mc = Math.floor(COLS / 2), mf = Math.floor(FILAS / 2);
     const libres = [];
@@ -218,7 +221,7 @@ class Juego {
     orden.forEach((j, i) => {
       if (i < Math.min(n, lista.length - 1)) {
         j.inf = true; j.stats.ceros++; this.yaFueron.add(j.id);
-        const p = centro(mc + (i ? 1 : 0), mf);
+        const p = centro(mc, mf); p.x += ((i % 3) - 1) * 62 * (n > 1 ? 1 : 0); p.y += Math.floor(i / 3) * 62 - (n > 3 ? 31 : 0);
         Body.setPosition(j.cuerpo, p);
       } else {
         const [c, f] = libres[i % libres.length];
@@ -245,7 +248,8 @@ class Juego {
     this.datosJug = this.datosJug.filter((d) => d.id !== id);
   }
 
-  entrada(id, e) { const j = this.jugadores.get(id); if (j) j.entrada = e; }
+  // el joystick va según la cámara de cada uno (r = hacia dónde mira): lo pasamos a direcciones del mapa
+  entrada(id, e) { const j = this.jugadores.get(id); if (j) j.entrada = { ...e, ...fps.girarEntrada(e, e.r || 0) }; }
 
   ponerCuerpo(o, si) {
     if (si && !o.cuerpo) {

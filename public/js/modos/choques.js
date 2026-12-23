@@ -12,6 +12,7 @@
 
 import * as M from '../motor3d.js';
 import { COCHE, pasoCoche, angMolino, posBarrera } from '../compartido/choques.mjs';
+import { mano } from '../avatar3d-gestos.js';
 import { sonido, vibrar } from '../audio.js';
 
 const { THREE } = M;
@@ -149,7 +150,9 @@ export function modeloCoche(vista, id, poli) {
   const morro = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), L(col)); morro.scale.set(1.1, 0.7, 1.1); morro.position.set(0.55, 0.48, 0); carro.add(morro);
   const resp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.45, 1.3), L(col)); resp.position.set(-0.78, 0.68, 0); carro.add(resp);
   const asiento = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.15, 0.9), L(0x222222)); asiento.position.set(-0.35, 0.55, 0); carro.add(asiento);
-  const volante = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 16), L(0x111111)); volante.position.set(0.15, 0.95, 0); volante.rotation.y = Math.PI / 2; volante.rotation.x = 0.4; carro.add(volante);
+  // volante: gira de verdad y el piloto lo lleva cogido con las dos manos
+  const columna = new THREE.Group(); columna.position.set(0.24, 1.0, 0); columna.rotation.z = 0.95; carro.add(columna);
+  const volante = new THREE.Group(); columna.add(volante); const aro = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.035, 8, 20), L(0x111111)); aro.rotation.x = Math.PI / 2; const ra = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.02, 0.4), L(0x9aa3ad)); volante.add(aro, ra);
   // pértiga y chispa
   const pertiga = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, ALTO_TECHO - 1.1, 6), L(0xbfc4cc)); pertiga.position.set(-0.85, 1.1 + (ALTO_TECHO - 1.1) / 2, 0); carro.add(pertiga);
   const chispa = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9be7ff })); chispa.position.set(-0.85, ALTO_TECHO - 0.05, 0); carro.add(chispa);
@@ -162,14 +165,28 @@ export function modeloCoche(vista, id, poli) {
     const num = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), new THREE.MeshBasicMaterial({ color: 0xffffff })); num.position.set(0.95, 0.62, 0); num.rotation.y = Math.PI / 2; carro.add(num);
   }
   // el conductor (con su cara) sentado
-  const piloto = M.crearPersonaje(poli ? '#1f3a6e' : info.color, info.nombre, poli ? '#8fb8ff' : '#ffffff', info.quien);
-  if (poli) M.vestir(piloto, 'policia', { acento: info.color });
-  else if (info.traje) M.vestir(piloto, info.traje, { acento: info.color, tinte: 0.6 });   // su outfit del vestíbulo
-  piloto.userData.piernas.forEach((p) => { p.visible = false; });
-  piloto.scale.setScalar(0.75); piloto.position.set(-0.3, 0.35, 0);
+  const piloto = M.crearPersonaje(info.color, info.nombre, poli ? '#8fb8ff' : '#ffffff', info.quien);
+  M.vestirJugador(piloto, info);   // su outfit del vestíbulo
+  piloto.scale.setScalar(0.9); piloto.position.set(-0.34, -0.03, 0);
   carro.add(piloto);
-  g.userData.carro = carro; g.userData.chispa = chispa; g.userData.piloto = piloto;
+  g.userData.carro = carro; g.userData.chispa = chispa; g.userData.piloto = piloto; g.userData.volante = volante;
   return g;
+}
+
+// El piloto sentado, con las manos en el volante y los pies en los pedales
+const _p = new THREE.Vector3();
+function sentar(u, giro, dt, t, mareo) {
+  const p = u.piloto, J = p.userData.J;
+  u.volante.rotation.y = -giro * 1.3;
+  M.animarPersonaje(p, 0, dt); J.raiz.rotation.set(0, 0, 0); J.raiz.position.y = 0;
+  if (p.userData.arma) { p.userData.arma.mano.visible = false; p.userData.arma.funda.visible = false; }
+  for (const L of ['I', 'D']) { J['muslo' + L].rotation.set(L === 'I' ? 0.12 : -0.12, 0, 1.45); J['rodilla' + L].rotation.set(0, 0, -0.75); J['tobillo' + L].rotation.z = 0.15; }
+  J.torso.rotation.x = giro * 0.12;
+  u.carro.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++) { _p.set(0, 0, i ? 0.21 : -0.21); u.volante.localToWorld(_p); J.pecho.worldToLocal(_p); mano(J, i, _p.clone(), new THREE.Vector3(-0.3, -1, i ? 0.8 : -0.8)); }
+  J.cabeza.rotation.y -= giro * 0.4;
+  if (mareo) { J.cabeza.rotation.x = Math.sin(t * 9) * 0.4; J.cabeza.rotation.z = Math.cos(t * 9) * 0.35; J.torso.rotation.x = Math.sin(t * 9) * 0.2; }
+  if (p.userData.real) p.userData.real.actualizar();
 }
 
 // ============================================================
@@ -256,7 +273,10 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     g.visible = !d.es || Math.floor(t * 10) % 2 === 0 || d.gi;
     if (u.sirena) { const on = Math.floor(t * 6) % 2; u.sirena[0].visible = !!on; u.sirena[1].visible = !on; }
     u.chispa.visible = Math.random() < 0.6; u.chispa.scale.setScalar(0.6 + Math.random() * 0.8);
-    u.piloto.rotation.z = d.gi ? Math.sin(t * 18) * 0.25 : 0;
+    // el volante gira con el mío; en los demás, según cómo tuerce el coche
+    let gv = 0; if (mio) gv = vista.entrada?.x || 0; else { let da = a - (u.antA ?? a); while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; gv = Math.max(-1, Math.min(1, da / Math.max(dt, 0.008) / COCHE.GIRO)); }
+    u.antA = a; u.gv = (u.gv || 0) + (gv - (u.gv || 0)) * Math.min(1, dt * 10);
+    sentar(u, u.gv, dt, t, d.gi);
     if (d.tu && Math.random() < 0.5) M.chispas(E, p.x - Math.cos(a) * 50, p.y - Math.sin(a) * 50, 0xff9f1c, 1, 0.4);
   }
   for (const [id, g] of C.modelos) if (!vistos.has(id)) { E.mundo.remove(g); C.modelos.delete(id); }
@@ -300,7 +320,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, ang, W, H, dt, t) {
     ctx.fillStyle = 'rgba(10,5,30,0.55)'; ctx.fillRect(0, H * 0.22, W, H * 0.4);
     M.rotulo(ctx, `Ronda ${f.rn}/${I.totalRondas}`, W / 2, H * 0.3, base * 0.05, '#ffd23f');
     M.rotulo(ctx, yoD && yoD.rol === 'p' ? '🚓 Eres POLICÍA: choca contra todos los ladrones que puedas' : '🏃 Eres LADRÓN: escapa de la policía (cada segundo libre suma)', W / 2, H * 0.42, base * 0.04);
-    M.rotulo(ctx, 'Joystick: arriba acelera, abajo marcha atrás, a los lados giras', W / 2, H * 0.49, base * 0.032, '#cccccc');
+    M.rotulo(ctx, 'Pulgar en el volante: el coche acelera y lo giras. El botón de encima cambia entre adelante y marcha atrás', W / 2, H * 0.49, base * 0.032, '#cccccc');
     M.rotulo(ctx, String(Math.max(1, Math.ceil(3.5 - f.tf))), W / 2, H * 0.58, base * 0.08);
   }
   if (f.f === 'finRonda' || f.f === 'fin') {
@@ -314,7 +334,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, ang, W, H, dt, t) {
 
 // Radar arriba a la izquierda: toda la pista con los coches
 function radar(ctx, vista, f, yo, ang, W, H, t) {
-  const map = vista.init.mapa, ancho = Math.min(200, W * 0.24), k = ancho / map.ancho, alto = map.alto * k, x0 = 10, y0 = 34;
+  const map = vista.init.mapa, ancho = Math.min(148, W * 0.17), k = ancho / map.ancho, alto = map.alto * k, x0 = 10, y0 = 34;
   ctx.save(); ctx.globalAlpha = 0.9;
   ctx.fillStyle = 'rgba(20,15,40,0.9)'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.roundRect(x0 - 4, y0 - 4, ancho + 8, alto + 8, 8); ctx.fill(); ctx.stroke();

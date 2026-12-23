@@ -104,6 +104,8 @@ const info = {
       opciones: [{ v: 'facil', t: 'Fácil' }, { v: 'normal', t: 'Normal' }, { v: 'dificil', t: 'Difícil' },
                  { v: 'muyDificil', t: 'Muy difícil' }, { v: 'hardcore', t: '💀 Hardcore' }] },
   ],
+  tipo: 'juntos',
+  pistaGrupos: 'Una sola tripulación: ganáis o perdéis todos juntos',
   equipos() { return []; },
 };
 

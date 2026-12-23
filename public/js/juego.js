@@ -23,6 +23,8 @@
 // ============================================================
 
 import { AnimPersonaje, dibujarPersonaje, estrella } from './personaje.js';
+import { hayMunecos, prepararMunecos, dibujarMuneco } from './munecos.js';
+const PPM = 82;   // unidades del mapa por metro del muñeco 3D
 import { DURACION_EMOTE } from './emotes.js';
 import { sonido, vibrar } from './audio.js';
 import { pasoJugador, moverYChocar } from './compartido/fisica.mjs';
@@ -404,6 +406,7 @@ export class VistaJuego {
     const tMapa = this.tiempoJuegoAhora();
     this.modo.dibujarFondo(ctx, this, tMapa);
 
+    if (estado) this.prepararJugadores(estado, dt, escala);
     if (estado) {
       // Todo lo que tiene "altura" se ordena por y: lo de abajo se dibuja encima
       const cosas = [];
@@ -442,25 +445,37 @@ export class VistaJuego {
     return a;
   }
 
-  dibujarJugador(ctx, p, estado, dt) {
-    const info = this.jugadoresSala.get(p.id) || { color: '#cccccc' };
-    const anim = this.animDe(p.id);
-    // ¿Hacia dónde mira? Al balón si está cerca; si no, al rival más cercano si está muy cerca
-    let mirar = null;
-    let dMin = 700;
+  // Hacia dónde mira: al balón si está cerca; si no, al rival más cercano si está muy cerca
+  miradaDe(p, estado) {
+    let mirar = null, dMin = 700;
     for (const b of estado.balones) {
       const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
       if (d < dMin && d > 1) { dMin = d; mirar = { x: dx / d, y: dy / d }; }
     }
-    if (!mirar) {
-      let cerca = null, mejor = 220;
-      for (const o of estado.jugadores) {
-        if (o.id === p.id) continue;
-        const d = Math.hypot(o.x - p.x, o.y - p.y);
-        if (d < mejor) { mejor = d; cerca = o; }
-      }
-      if (cerca) mirar = { x: (cerca.x - p.x) / mejor, y: (cerca.y - p.y) / mejor };
+    if (mirar) return mirar;
+    let cerca = null, mejor = 220;
+    for (const o of estado.jugadores) {
+      if (o.id === p.id) continue;
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (d < mejor) { mejor = d; cerca = o; }
     }
+    return cerca ? { x: (cerca.x - p.x) / mejor, y: (cerca.y - p.y) / mejor } : null;
+  }
+
+  // El muñeco 3D del vestíbulo de cada jugador (con su outfit), listo para copiarlo al dibujo
+  prepararJugadores(estado, dt, escala) {
+    this.con3d = hayMunecos();
+    if (!this.con3d) return;
+    this.con3d = prepararMunecos(estado.jugadores.map((p) => {
+      const info = this.jugadoresSala.get(p.id) || { color: '#cccccc', nombre: '?' }, op = this.modo.opcionesJugador?.(this, p, info) || {};
+      return { clave: p.id, info: { ...info, acento: this.coloresEquipo.get(info.equipo) || info.color }, vx: p.vx, vy: p.vy, z: p.z, mirar: this.miradaDe(p, estado), expr: p.c, emote: this.emoteDe(p.id), ppm: PPM * escala * this.dpr * (op.tam || 1), ...(op.muneco || {}) };
+    }), dt);
+  }
+
+  dibujarJugador(ctx, p, estado, dt) {
+    const info = this.jugadoresSala.get(p.id) || { color: '#cccccc' };
+    const anim = this.animDe(p.id);
+    const mirar = this.miradaDe(p, estado);
     // Sonido de salto de los DEMÁS (el mío suena al momento en la predicción)
     const prediciendo = p.id === this.miId && this.pred && !this.pred.siguiendoServidor;
     const ant = this.anterior.get(p.id);
@@ -471,12 +486,19 @@ export class VistaJuego {
     anim.actualizar(dt, { vx: p.vx, vy: p.vy, z: p.z, mirar, expr: p.c, emote: em ? em.id : null });
     ctx.save();
     ctx.translate(p.x, p.y);
+    const op = this.modo.opcionesJugador?.(this, p, info) || {}, equipo = this.coloresEquipo.get(info.equipo) || null;
+    if (this.con3d) {
+      // sombra y aro del equipo en el suelo; encima, el muñeco 3D
+      const fs = Math.max(0.35, 1 - p.z / 220);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 0, 34 * fs, 14 * fs, 0, 0, Math.PI * 2); ctx.fill();
+      if (equipo) { ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, 40, 18, 0, 0, Math.PI * 2); ctx.globalAlpha = 0.35; ctx.fillStyle = equipo; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 5; ctx.strokeStyle = equipo; ctx.stroke(); ctx.restore(); }
+    }
     this.modo.decorarJugador?.(ctx, this, p, 'detras');
-    dibujarPersonaje(ctx, {
+    if (this.con3d) { ctx.save(); ctx.translate(0, -p.z); dibujarMuneco(ctx, p.id, PPM * (op.tam || 1), op.transparencia ?? 1); ctx.restore(); }
+    else dibujarPersonaje(ctx, {
       color: info.color, sombrero: info.sombrero, cara: info.cara, quien: info.quien,
       expr: p.c, anim, z: p.z, escala: 1.1, emote: em ? em.id : null,
-      anillo: this.coloresEquipo.get(info.equipo) || null,
-      ...(this.modo.opcionesJugador?.(this, p, info) || {}),
+      anillo: equipo, ...op,
     });
     this.modo.decorarJugador?.(ctx, this, p, 'delante');
     ctx.restore();
@@ -493,7 +515,8 @@ export class VistaJuego {
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#1b1b2f';
     const y = p.y - p.z - 180;
-    const txt = yo ? `▼ ${info.nombre}` : info.nombre;
+    const ins = this.modo.insignia?.(this, p);   // p. ej. el poder que lleva en el fútbol
+    const txt = (yo ? `▼ ${info.nombre}` : info.nombre) + (ins ? ` ${ins}` : '');
     ctx.strokeText(txt, p.x, y);
     ctx.fillStyle = yo ? '#ffd23f' : '#ffffff';
     ctx.fillText(txt, p.x, y);

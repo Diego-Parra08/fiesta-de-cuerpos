@@ -266,7 +266,8 @@ export function crearAvatar(op = {}) {
     pieza(J['codo' + L], torno('antebrazo', [[0.047, 0.01], [0.05, -0.06], [0.043, -0.17], [0.034, -0.25]], 12), m.antebrazo);
     const mn = J['muneca' + L];
     if (calidad === 'alta') {            // mano con sus cinco dedos (en un grupo: los gestos la cambian)
-      const mg = new THREE.Group(); mn.add(mg); manoBase.push(mg); piezasMano(mg, m.manos, s);
+      mn.scale.setScalar(1.14); const mg = new THREE.Group(); mn.add(mg); manoBase.push(mg); piezasMano(mg, m.manos, s);
+      pieza(mg, geo('munequita', () => new THREE.CylinderGeometry(0.031, 0.03, 0.05, 12)), m.manos, 0, 0.008, 0);       // la muñeca, para que no quede suelta
     } else {
       pieza(mn, esfera(12), m.manos, 0, -0.048, 0, 0.049, 0.06, 0.026);              // palma
       pieza(mn, esfera(10), m.manos, 0.004, -0.105, 0, 0.045, 0.042, 0.023);         // dedos
@@ -405,10 +406,11 @@ export function ponerFoto(g, quien) {
     const tono = TONOS && TONOS[quien];
     if (!tono) return;
     if (tono.estilo && tono.estilo !== u.estiloPelo) { u.estiloPelo = tono.estilo; if (u.pelo) { hacerPelo(g); fusionarTodo(g); } }
-    for (const k of ['piel', 'manos', 'antebrazo']) if (u.m[k].color.getHex() === u.base[k]) { u.m[k].color.set(tono.piel).multiplyScalar(1.15); u.base[k] = u.m[k].color.getHex(); }
-    if (u.m.pelo.color.getHex() === u.base.pelo) { u.m.pelo.color.set(tono.pelo); u.base.pelo = u.m.pelo.color.getHex(); }
+    const cp = new THREE.Color(tono.piel).multiplyScalar(1.15).getHex(), cl = new THREE.Color(tono.pelo).getHex();
+    for (const [k, c] of [['piel', cp], ['manos', cp], ['antebrazo', cp], ['pelo', cl]]) { if (u.m[k].color.getHex() === u.base[k]) u.m[k].color.setHex(c); u.base[k] = c; }
   };
-  if (TONOS) aplicar(); else tonosListos.then(aplicar);
+  // si los tonos llegan tarde, se vuelve a vestir (hay outfits con la piel al aire: gladiador, sumo…)
+  if (TONOS) aplicar(); else tonosListos.then(() => { aplicar(); if (u.traje && u.opVestir && !u.unificado) vestirAvatar(g, u.traje, u.opVestir); });
 }
 
 // ---------- pelo ----------
@@ -482,6 +484,7 @@ export function vestirAvatar(g, traje, op = {}) {
   const u = g.userData;
   ponerCalidad(u.calidad);
   if (u.unificado) return g;   // en partida ya se juntaron los materiales: no se vuelve a vestir
+  u.opVestir = op;
   // quitar lo que llevaba
   for (const o of u.ropa || []) o.parent && o.parent.remove(o);
   u.ropa = []; u.gestoDe = undefined; u.gestoAhora = null;
@@ -497,7 +500,8 @@ export function vestirAvatar(g, traje, op = {}) {
   u.ocultos && u.ocultos.forEach((o) => { o.visible = true; });
   u.ocultos = [];
   u.posiciones && u.posiciones.forEach(([o, p]) => o.position.copy(p));
-  u.posiciones = [];
+  u.m.suela.visible = true;
+  u.posiciones = []; u.gordo = false; u.yHombro = undefined;
   if (u.craneo) u.craneo.visible = true;
   u.traje = traje || null;
   const acento = new THREE.Color(op.acento ?? u.color).getHex();
@@ -635,7 +639,7 @@ function ponerComplemento(g, id) {
 function fusionarGrupo(grupo) {
   const lotes = new Map();
   for (const o of [...grupo.children]) {
-    if (!o.isMesh || o.userData.noFusionar || Array.isArray(o.material)) continue;
+    if (!o.isMesh || o.isSkinnedMesh || o.userData.noFusionar || Array.isArray(o.material)) continue;
     if (!lotes.has(o.material)) lotes.set(o.material, []);
     lotes.get(o.material).push(o);
   }
@@ -716,7 +720,7 @@ function posturaReposo(g) {
   const J = g.userData.J;
   for (const o of Object.values(J)) o.rotation.set(0, 0, 0);
   J.raiz.position.set(0, 0, 0);
-  J.hombroI.rotation.x = 0.1; J.hombroD.rotation.x = -0.1;
+  J.hombroI.rotation.x = 0.1 + (J.abreB || 0); J.hombroD.rotation.x = -0.1 - (J.abreB || 0);
   J.codoI.rotation.z = 0.12; J.codoD.rotation.z = 0.12;
   J.munecaI.rotation.y = 0.0; J.munecaD.rotation.y = 0.0;
 }
@@ -724,12 +728,12 @@ function posturaReposo(g) {
 // brazo: adelante (flexión, + = hacia delante), fuera (separarlo del cuerpo), codo (doblar)
 function brazo(J, i, adelante, fuera, codo = 0.12, giro = 0) {
   const L = i ? 'D' : 'I', s = i ? 1 : -1;
-  const h = J['hombro' + L]; h.rotation.set(-s * fuera, giro, adelante);
+  const h = J['hombro' + L]; h.rotation.set(-s * Math.max(fuera, J.abreB ? fuera * 0.5 + J.abreB : 0), giro, adelante);
   J['codo' + L].rotation.set(0, 0, codo);
 }
 function pierna(J, i, adelante, fuera = 0, rodilla = 0, tobillo = 0) {
   const L = i ? 'D' : 'I', s = i ? 1 : -1;
-  J['muslo' + L].rotation.set(-s * fuera, 0, adelante);
+  J['muslo' + L].rotation.set(-s * (fuera + (J.abreP || 0)), 0, adelante);
   J['rodilla' + L].rotation.set(0, 0, -rodilla);
   J['tobillo' + L].rotation.set(0, 0, tobillo);
 }
@@ -754,6 +758,7 @@ export function animarAndar(g, vel, dt) {
     brazo(J, 1, 1.25, 0.15, 0.55); brazo(J, 0, 1.15, -0.35, 0.95);
   } else {
     for (let i = 0; i < 2; i++) { const sw = Math.sin(f + i * Math.PI); brazo(J, i, -sw * 0.5 * a, 0.1, 0.2 + 0.35 * a); }
+    if (u.arma?.izq) conEscudo(J, Math.sin(f) * 0.08 * a);
   }
   J.raiz.position.y = Math.abs(Math.sin(f)) * 0.045 * a - 0.02 * a;
   J.torso.rotation.y = Math.sin(f) * 0.08 * a;
@@ -765,6 +770,7 @@ export function animarAndar(g, vel, dt) {
   if (u.rotor) u.rotor.rotation.y += dt * 18;
   if (u.cola) moverCola(u, a);
   if (u.capa) u.capa.rotation.z = -(0.02 + a * 0.34 + Math.sin(u.t * 6) * 0.05 * a);
+  moverFalda(u);
   if (u.real) u.real.actualizar();
 }
 
@@ -788,6 +794,19 @@ function unificarMateriales(g) {
   if (pechoM) { pechoM.material = pechoM.material.clone(); u.mat = pechoM.material; }
 }
 
+// Túnicas largas: la tela se abre lo justo para que las piernas no la atraviesen
+const _rod = new THREE.Vector3(), _pan = new THREE.Vector3(), _qf = new THREE.Quaternion();
+function moverFalda(u) {
+  const f = u.falda; if (!f) return;
+  const R = 0.23; let del = R, atr = R, lad = 0.29;
+  for (const L of ['I', 'D']) {
+    const mu = u.J['muslo' + L]; _rod.set(0, -0.4, 0).applyQuaternion(mu.quaternion); _qf.copy(mu.quaternion).multiply(u.J['rodilla' + L].quaternion); _pan.set(0, -0.24, 0).applyQuaternion(_qf).add(_rod);
+    del = Math.max(del, _rod.x + 0.15, _pan.x + 0.1); atr = Math.max(atr, -_rod.x + 0.14, -_pan.x + 0.1); lad = Math.max(lad, Math.abs(_rod.z + mu.position.z) + 0.1);
+  }
+  if (!f.userData.base) f.userData.base = f.scale.clone();
+  f.position.x = (del - atr) / 2; f.scale.set(f.userData.base.x * (del + atr) / (2 * R), 1, f.userData.base.z * lad / 0.29);
+}
+
 function parpadear(u, dt) {
   if (!u.parpados.length) return;
   u.tParp = (u.tParp ?? 2) - dt;
@@ -802,12 +821,19 @@ function moverCola(u, a) { u.cola.forEach((c, k) => { c.rotation.y = Math.sin(u.
 export function animarAvatar(g, dt, est = {}) {
   const u = g.userData, J = u.J;
   u.t += dt;
-  const t = u.t;
+  // cada baile empieza por su principio, y al cambiar de baile, de emote o al parar se pasa
+  // suavemente de una postura a otra (sin saltos)
+  const clave = est.emote && est.tEmote < 2.6 ? 'e' + est.emote : est.baile ? 'b' + est.baile : '';
+  if (clave !== u.claveAnim) {
+    if (u.claveAnim !== undefined && !est.deGolpe) { u.desde = {}; for (const k in J) u.desde[k] = [J[k].quaternion.clone(), J[k].position.clone()]; u.tMezcla = 0.3; }
+    u.claveAnim = clave; u.tBaile = 0;
+  } else u.tBaile = (u.tBaile || 0) + dt;
+  const t = clave[0] === 'b' ? est.tBaile ?? u.tBaile : u.t;
   posturaReposo(g);
   J.raiz.rotation.set(0, 0, 0);
   // las manos y la cara vuelven a lo normal (cada gesto pone lo suyo)
   const conGesto = est.emote && est.tEmote < 2.6 ? est.emote : est.baile || null;
-  if (u.arma) { u.arma.mano.visible = !conGesto; u.arma.funda.visible = !!conGesto; if (!conGesto) gesto(u, 1, null); }
+  if (u.arma) { u.arma.mano.visible = !conGesto; u.arma.funda.visible = !!conGesto; if (!conGesto) { gesto(u, 0, null); gesto(u, 1, null); } }
   if (u.gestoDe !== conGesto) { gesto(u, 0, null); gesto(u, 1, null); u.gestoDe = conGesto; }
   if (u.expr) expresion(u, null);
   quitarAtrezo(u);
@@ -817,14 +843,22 @@ export function animarAvatar(g, dt, est = {}) {
     if (EMOTAR[est.emote]) EMOTAR[est.emote](J, te, k * k * (3 - 2 * k), u); else poseEmote(J, est.emote, te, t, u);
   } else if (est.baile && BAILAR2[est.baile]) BAILAR2[est.baile](J, t, u);
   else if (est.baile && BAILAR[est.baile]) BAILAR[est.baile](J, t, u);
-  else poseQuieto(J, t, u);
+  else { poseQuieto(J, t, u); if (u.arma?.izq) conEscudo(J, Math.sin(t * 2) * 0.02); }
+  if (u.tMezcla > 0) {
+    u.tMezcla -= dt; const f = Math.max(0, Math.min(1, 1 - u.tMezcla / 0.3)), e = f * f * (3 - 2 * f);
+    for (const k in J) { const d = u.desde[k]; J[k].quaternion.copy(d[0].clone().slerp(J[k].quaternion, e)); if (k === 'raiz') J[k].position.lerpVectors(d[1], J[k].position.clone(), e); }
+  }
   if (est.salto) J.raiz.position.y += Math.sin(Math.min(1, est.salto) * Math.PI) * 0.35;
   parpadear(u, dt);
   if (u.rotor) u.rotor.rotation.y += dt * 18;
   if (u.cola) moverCola(u, est.baile ? 1 : 0.2);
   if (u.capa) u.capa.rotation.z = -(0.02 + Math.sin(t * 2) * 0.02 + (est.baile ? Math.abs(Math.sin(t * 4)) * 0.22 : 0));
+  moverFalda(u);
   if (u.real) u.real.actualizar();      // personajes con modelo propio (copian la pose)
 }
+
+// el brazo izquierdo doblado delante, sujetando el escudo
+function conEscudo(J, m = 0) { brazo(J, 0, 0.3 + m, 0.16, 1.12); }
 
 function poseQuieto(J, t) {
   const r = Math.sin(t * 2.0);

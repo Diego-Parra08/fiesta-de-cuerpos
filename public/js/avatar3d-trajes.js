@@ -12,7 +12,7 @@
 // ============================================================
 
 import * as THREE from './lib/three.module.min.js';
-import { hacerMaterial, geo, esfera, torno, pieza, ropa, grupoRopa, escalar, radioCabeza, S } from './avatar3d.js';
+import { hacerMaterial, geo, esfera, torno, pieza, ropa, grupoRopa, escalar, moverJunta, radioCabeza, S } from './avatar3d.js';
 import { ponerReal } from './avatar3d-real.js';
 
 const EX = 0.82, EZ = 1.14;
@@ -119,6 +119,9 @@ function musculos(g, R, M, fuerza, pielHex) {
   return sup;       // superficie del pecho, para apoyar cosas encima
 }
 
+// los cuerpos gordos llevan los brazos y las piernas más separados (lo usa cada postura de avatar3d.js)
+function abre(J, brazos, piernas) { for (const [k, v] of [['abreB', brazos], ['abreP', piernas]]) Object.defineProperty(J, k, { value: v, enumerable: false, configurable: true, writable: true }); }
+
 export function ponerTraje(g, id, op) {
   const u = g.userData, J = u.J, m = u.m, cal = u.calidad;
   const ac = op.acento, tinte = op.tinte ?? 0.6, cab = !op.sinCabeza;
@@ -173,7 +176,9 @@ export function ponerTraje(g, id, op) {
   const pluma = (clave, largo, ancho, curva) => geo('pluma' + clave, () => { const n = S(26), P = [], ix = []; for (let k = 0; k <= n; k++) { const f = k / n, a = f * curva * 3, x = largo * f, y = Math.sin(a) * largo * 0.22 * f, w = Math.pow(Math.sin(Math.min(1, f * 0.93 + 0.07) * Math.PI), 0.6) * ancho * 0.5 * (1 + Math.sin(k * 2.1) * 0.12) + 0.003; P.push(x, y + w, 0.0, x, y, 0.014 * Math.sin(f * Math.PI), x - 0.02 * f, y - w, 0.0); } for (let k = 0; k < n; k++) for (const j of [0, 1]) { const i = k * 3 + j; ix.push(i, i + 1, i + 3, i + 1, i + 4, i + 3); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(P.length / 3 * 2).fill(0), 2)); q.setIndex(ix); q.computeVertexNormals(); return q; });
   // ala de sombrero doblada a mano: alto(a, r) dice cuánto sube en cada punto
   const alaSombrero = (clave, R0, alto) => geo('ala' + clave, () => { const q = new THREE.RingGeometry(0.15, R0, S(44), 6).rotateX(-Math.PI / 2), P = q.attributes.position; for (let k = 0; k < P.count; k++) { const x = P.getX(k), z = P.getZ(k), r = (Math.hypot(x, z) - 0.15) / (R0 - 0.15); P.setY(k, alto(Math.atan2(z, x), r)); } q.computeVertexNormals(); return q; });
-  u.capa = null; u.cola = null; u.arma = null;
+  // varias piezas que se enseñan y se esconden a la vez (espada y escudo)
+  const conjunto = (...gs) => ({ get visible() { return gs[0].visible; }, set visible(v) { for (const q of gs) q.visible = v; } });
+  u.capa = null; u.cola = null; u.arma = null; u.falda = null; abre(J, 0, 0);
 
   switch (id) {
     // =========================================================
@@ -184,6 +189,37 @@ export function ponerTraje(g, id, op) {
       col('camiseta', c); col('manga', u.color);
       R(J.pecho, toro(0.07, 0.014, 18), M(conEquipo ? u.color : new THREE.Color(c).multiplyScalar(0.7).getHex(), { tela: true }), 0.012, 0.318, 0, 1, 1, 1, Math.PI / 2, 0, 0.25);
       if (conEquipo) R(J.pecho, cil(0.075, 0.075, 0.012, 20), M(u.color, { tela: true }), 0.162, 0.17, 0, 1, 1, 1, 0, 0, Math.PI / 2);   // dorsal del pecho
+      break;
+    }
+    // =========================================================
+    case 'sumo': {
+      // LUCHADOR DE SUMO (solo para el modo Sumo): gordo, descalzo y con su mawashi del color de cada uno
+      const pielC = m.piel.color.getHex(), pi = M(pielC, { rugoso: 0.6 }), tela = M(ac, { tela: true, rugoso: 0.85, brillo: new THREE.Color(ac).multiplyScalar(0.12).getHex() }), telaO = M(new THREE.Color(ac).multiplyScalar(0.72).getHex(), { tela: true });
+      for (const k of ['camiseta', 'manga', 'antebrazo', 'pantalon', 'pantInf', 'zapatos', 'cint', 'manos']) col(k, pielC);
+      m.suela.visible = false; col('suela', 0x010203);      // descalzo
+      const sg = S(44);
+      // barriga enorme, con el ombligo y el pliegue de debajo
+      R(J.torso, tornoEsculpido('sumoT', [[0.27, -0.2], [0.325, -0.11], [0.352, -0.01], [0.348, 0.09], [0.32, 0.2], [0.285, 0.3]], sg, (l, y) => 0.075 * gau(l, 1.0) * gau(y + 0.0, 0.16) - 0.022 * gau(l, 0.07) * gau(y + 0.03, 0.022) + 0.02 * gau(Math.abs(l) - 1.6, 0.6) * gau(y + 0.02, 0.1)), pi, 0, 0, 0, 0.93, 1, 1.12);
+      R(J.pecho, tornoEsculpido('sumoP', [[0.29, -0.06], [0.305, 0.02], [0.3, 0.1], [0.28, 0.17], [0.22, 0.245], [0.13, 0.3], [0.0, 0.33]], sg, (l, y) => { let d = 0; for (const c of [-0.52, 0.52]) d += 0.055 * gau(l - c, 0.42) * (y > 0.055 ? gau(y - 0.055, 0.1) : gau(y - 0.055, 0.035)); return d - 0.012 * gau(l, 0.09) * gau(y - 0.08, 0.09) + 0.03 * gau(Math.abs(l) - Math.PI, 0.8) * gau(y - 0.16, 0.09); }), pi, 0, 0, 0, 0.92, 1, 1.13);
+      R(J.cadera, torno('sumoC', [[0.29, 0.1], [0.325, 0.02], [0.315, -0.07], [0.26, -0.15], [0.14, -0.2], [0, -0.21]], sg), pi, 0, 0, 0, 0.95, 1, 1.12);
+      R(J.cuello, esfera(18), pi, -0.005, 0.0, 0, 0.135, 0.075, 0.145); R(J.cabeza, esfera(16), pi, 0.03, 0.006, 0, 0.098, 0.036, 0.096);      // papada
+      moverJunta(g, J.hombroI, 0, 0.215, -0.31); moverJunta(g, J.hombroD, 0, 0.215, 0.31); moverJunta(g, J.musloI, 0, -0.05, -0.155); moverJunta(g, J.musloD, 0, -0.05, 0.155); u.yHombro = 0.215;
+      ambos((s, L) => {
+        R(J.pecho, esfera(18), pi, -0.01, 0.205, s * 0.285, 0.13, 0.125, 0.125);
+        R(J['hombro' + L], torno('sumoB', [[0.1, 0.03], [0.117, -0.05], [0.108, -0.14], [0.084, -0.24], [0.072, -0.29]], S(20)), pi); R(J['codo' + L], esfera(14), pi, 0, 0, 0, 0.077); R(J['codo' + L], torno('sumoA', [[0.075, 0.01], [0.085, -0.06], [0.07, -0.15], [0.045, -0.235], [0.036, -0.26]], S(18)), pi); R(J['muneca' + L], esfera(12), pi, 0, -0.045, 0, 0.055, 0.06, 0.034);
+        R(J['muslo' + L], torno('sumoM', [[0.16, 0.05], [0.178, -0.04], [0.172, -0.14], [0.142, -0.27], [0.105, -0.37], [0.098, -0.41]], S(24)), pi); R(J['rodilla' + L], esfera(14), pi, 0, 0, 0, 0.105); R(J['rodilla' + L], torno('sumoE', [[0.098, 0.02], [0.112, -0.08], [0.1, -0.19], [0.072, -0.32], [0.066, -0.39]], S(20)), pi);
+        // pies descalzos con sus dedos
+        R(J['tobillo' + L], esfera(16), pi, 0.055, -0.035, 0, 0.14, 0.048, 0.07); for (let k = 0; k < 5; k++) R(J['tobillo' + L], esfera(8), pi, 0.178 - Math.abs(k - (s > 0 ? 1 : 3)) * 0.013, -0.052, -0.05 + k * 0.025, 0.021, 0.018, 0.014 + (k === (s > 0 ? 0 : 4) ? 0.006 : 0));
+      });
+      // mawashi: tres vueltas de tela a la cintura, la pieza entre las piernas, el nudo detrás y los flecos (sagari)
+      R(J.cadera, torno('mawB', [[0.34, 0.115], [0.372, 0.1], [0.382, 0.04], [0.38, -0.04], [0.366, -0.095], [0.33, -0.11]], S(44)), tela, 0.012, 0, 0, 0.98, 1, 1.12);
+      for (const y of [0.045, -0.03]) R(J.cadera, toro(0.384, 0.011, 44), telaO, 0.012, y, 0, 0.98, 1.12, 1, Math.PI / 2);
+      R(J.cadera, geo('maw1', () => new THREE.SphereGeometry(1, 18, 12)), tela, 0.02, -0.165, 0, 0.29, 0.085, 0.095); R(J.cadera, caja(0.05, 0.2, 0.2), tela, 0.33, -0.12, 0, 1, 1, 1, 0, 0, 0.35); R(J.cadera, caja(0.05, 0.2, 0.17), tela, -0.31, -0.12, 0, 1, 1, 1, 0, 0, -0.35);
+      R(J.cadera, esfera(12), telaO, -0.385, 0.03, 0, 0.05, 0.085, 0.1); for (const s of [-1, 1]) R(J.cadera, caja(0.03, 0.05, 0.16), tela, -0.392, 0.055, s * 0.11, 1, 1, 1, s * 0.45, 0, 0);
+      for (let k = 0; k < 11; k++) { const z = (k - 5) * 0.042; if (Math.abs(k - 5) < 2) continue; R(J.cadera, cil(0.006, 0.006, 0.24, 6), k % 2 ? telaO : tela, 0.385 - z * z * 1.4, -0.2, z, 1, 1, 1, 0, 0, 0.06); }
+      // moño (chonmage)
+      if (cab) { col('pelo', 0x15121a); const neg = M(0x15121a, { rugoso: 0.35 }); R(J.cabeza, esfera(12), neg, -0.07, topCab, 0, 0.055, 0.045, 0.06); R(J.cabeza, geo('mono', () => new THREE.CapsuleGeometry(0.022, 0.12, 4, 8)), neg, -0.01, topCab + 0.038, 0, 1, 1, 1.35, 0, 0, Math.PI / 2 - 0.1); R(J.cabeza, toro(0.028, 0.009, 14), blancoM, -0.055, topCab + 0.036, 0, 1, 1, 1, 0, Math.PI / 2, 0); }
+      u.gordo = true; abre(J, 0.34, 0.13);
       break;
     }
     // =========================================================
@@ -501,7 +537,7 @@ export function ponerTraje(g, id, op) {
       const azul = T(0x23307a, tinte * 0.6), tun = M(azul, { tela: true, doble: true });
       col('camiseta', azul); mangaLarga(azul); pantalonLargo(new THREE.Color(azul).multiplyScalar(0.7).getHex()); col('zapatos', 0x3a2a12); col('cint', 0xe9b824);
       // túnica larga
-      R(J.cadera, torno('tunica', [[0.17, 0.08], [0.2, -0.1], [0.26, -0.35], [0.32, -0.6]], 22), tun, 0, 0, 0, EX * 1.05, 1, EZ * 0.98).material.side = THREE.DoubleSide;
+      u.falda = R(J.cadera, torno('tunica', [[0.17, 0.08], [0.2, -0.1], [0.26, -0.35], [0.32, -0.6]], 22), tun, 0, 0, 0, EX * 1.05, 1, EZ * 0.98); u.falda.material.side = THREE.DoubleSide; u.falda.userData.noFusionar = true;
       ambos((s, L) => R(J['codo' + L], cil(0.06, 0.1, 0.16, 14, true), tun, 0, -0.2, 0));     // mangas acampanadas
       for (let k = 0; k < 16; k++) { const a = k * 2.4, y = -0.05 - (k % 6) * 0.09, r = 0.2 + (-y) * 0.2; R(J.cadera, esfera(6), M(0xffd23f, { brillo: 0x553300 }), Math.cos(a) * r * EX * 1.07, y, Math.sin(a) * r * EZ, 0.012); }
       // bastón con bola brillante
@@ -572,11 +608,15 @@ export function ponerTraje(g, id, op) {
       const vaina = grupoRopa(g, J.cadera, 0.03, 0.02, -0.225); vaina.rotation.set(-0.1, 0, -1.95);
       pieza(vaina, caja(0.5, 0.075, 0.026), cueroOsc, 0.3, 0, 0); for (const x of [0.08, 0.3, 0.53]) pieza(vaina, caja(0.03, 0.082, 0.032), oro, x, 0, 0);
       const puno2 = new THREE.Group(); puno2.userData.vivo = true; vaina.add(puno2); espada(puno2); puno2.scale.set(0.96, 0.9, 0.8);
-      u.arma = { mano: enMano, funda: puno2 };
-      // escudo rectangular a la espalda
-      R(J.pecho, geo('scutum', () => { const gg = new THREE.CylinderGeometry(0.5, 0.5, 0.6, 16, 1, true, -0.45, 0.9); return gg; }), M(ac, { rugoso: 0.5, doble: true }), 0.24, 0.12, 0, 1, 1, 1, 0, -Math.PI / 2, 0).material.side = THREE.DoubleSide;
-      R(J.pecho, esfera(14), oro, -0.262, 0.12, 0, 0.035, 0.075, 0.075); for (const y of [-0.17, 0.41]) R(J.pecho, geo('bordeEsc', () => new THREE.CylinderGeometry(0.506, 0.506, 0.022, 16, 1, true, -0.45, 0.9)), oro, 0.24, y, 0, 1, 1, 1, 0, -Math.PI / 2, 0).material.side = THREE.DoubleSide;
-      for (const s of [-1, 1]) for (const v of [-1, 1]) R(J.pecho, caja(0.01, 0.17, 0.022), oro, -0.248, 0.12 + v * 0.12, s * 0.085, 1, 1, 1, s * v * 0.65, 0, 0);
+      // escudo rectangular (scutum): en el brazo izquierdo, o a la espalda cuando baila o hace gestos
+      const scutum = (gr) => {
+        pieza(gr, geo('scutum', () => new THREE.CylinderGeometry(0.5, 0.5, 0.6, 16, 1, true, -0.45, 0.9)), M(ac, { rugoso: 0.5, doble: true }), 0.24, 0, 0, 1, 1, 1, 0, -Math.PI / 2, 0).material.side = THREE.DoubleSide;
+        pieza(gr, esfera(14), oro, -0.262, 0, 0, 0.035, 0.075, 0.075); for (const y of [-0.29, 0.29]) pieza(gr, geo('bordeEsc', () => new THREE.CylinderGeometry(0.506, 0.506, 0.022, 16, 1, true, -0.45, 0.9)), oro, 0.24, y, 0, 1, 1, 1, 0, -Math.PI / 2, 0).material.side = THREE.DoubleSide;
+        for (const s of [-1, 1]) for (const v of [-1, 1]) pieza(gr, caja(0.01, 0.17, 0.022), oro, -0.248, v * 0.12, s * 0.085, 1, 1, 1, s * v * 0.65, 0, 0);
+      };
+      const escMano = grupoRopa(g, J.munecaI, 0, 0, 0); escMano.userData.vivo = true; escMano.rotation.z = -1.42; { const e = new THREE.Group(); escMano.add(e); e.rotation.y = Math.PI; e.position.set(-0.165, -0.02, -0.03); scutum(e); pieza(escMano, cil(0.012, 0.012, 0.13, 8), cueroOsc, 0.045, 0, 0); }
+      const escEsp = grupoRopa(g, J.pecho, 0, 0.12, 0); escEsp.userData.vivo = true; scutum(escEsp);
+      u.arma = { mano: conjunto(enMano, escMano), funda: conjunto(puno2, escEsp), izq: true };
       if (cab) {
         tapaPelo();
         const h = grupoRopa(g, J.cabeza, -0.008, Y0 + 0.05, 0); h.rotation.z = 0.08;
@@ -871,18 +911,29 @@ export function ponerTraje(g, id, op) {
     }
     // =========================================================
     case 'zombi': {
-      const pielZ = 0x8fae7a;
-      for (const k of ['piel', 'manos', 'antebrazo']) col(k, pielZ);
-      col('camiseta', T(0x6b6b5a, tinte * 0.4)); col('manga', T(0x6b6b5a, tinte * 0.4)); col('pantalon', 0x3a3a48); col('pantInf', 0x3a3a48); col('zapatos', 0x3a2a1a);
-      // ropa hecha jirones
-      const tela = M(T(0x6b6b5a, tinte * 0.4), { tela: true });
-      for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; R(J.torso, cono(0.03, 0.08, 3), tela, Math.cos(a) * 0.15, -0.05, Math.sin(a) * 0.18, 1, 1, 1, Math.PI, 0, 0); }
-      ambos((s, L) => { for (let k = 0; k < 4; k++) R(J['rodilla' + L], cono(0.022, 0.06, 3), M(0x3a3a48), Math.cos(k * 1.6) * 0.06, -0.12, Math.sin(k * 1.6) * 0.06, 1, 1, 1, Math.PI, 0, 0); });
-      ambos((s) => R(J.pecho, caja(0.012, 0.05, 0.008), M(0x6a1010), 0.163, 0.14 + s * 0.03, -0.05 + s * 0.01, 1, 1, 1, 0.5 * s, 0, 0));   // cicatrices
-      R(J.codoD, caja(0.012, 0.012, 0.05), M(0x6a1010), 0.045, -0.12, 0);
-      // la cara se pone verdosa (también la foto)
-      if (u.decal) u.decal.material.color.setHex(0xb6d1a2);
-      if (!conFoto) ambos((s) => R(u.craneo, esfera(10), M(0x3a4a2a, { rugoso: 1 }), 0.12, 0.025, s * 0.055, 0.012, 0.04, 0.04));   // ojeras
+      // piel verdosa con venas, ojos de zombi, ropa hecha jirones (con el color de cada uno), vendas y el cerebro asomando
+      const pielZ = 0x86ab6c, osP = 0x5d7f4b, ropaC = T(0x6b6b5a, tinte * 0.75), pantC = 0x3a3a48, pz = M(pielZ, { rugoso: 0.75 }), oscura = M(osP, { rugoso: 0.9 }), tela = M(ropaC, { tela: true, rugoso: 0.95, doble: true }), telaO = M(new THREE.Color(ropaC).multiplyScalar(0.62).getHex(), { tela: true, doble: true }), pant = M(pantC, { tela: true, doble: true }), baba = M(0xb8f04a, { brillo: 0x4a7a10, rugoso: 0.2 });
+      for (const k of ['piel', 'manos', 'antebrazo', 'pantInf']) col(k, pielZ);
+      col('camiseta', ropaC); col('manga', ropaC); col('pantalon', pantC); col('zapatos', 0x3a2a1a); col('cint', 0x2a1d12);
+      // camiseta y mangas acaban en jirones de distinto largo
+      const jiron = (clave, r1, r2, y0, l0, l1, n, sem) => geo('jir' + clave, () => { const P = [], ix = []; let z = sem; const az = () => ((z = (z * 9301 + 49297) % 233280) / 233280); for (let k = 0; k < n; k++) { const a0 = k / n * 6.2832, a1 = (k + 1) / n * 6.2832, l = l0 + az() * (l1 - l0), am = (a0 + a1) / 2 + (az() - 0.5) * 0.12, b = P.length / 3; for (const [a, r, y] of [[a0, r1, y0], [a1, r1, y0], [am + 0.07, r2, y0 - l * 0.7], [am, r2 * 1.03, y0 - l], [am - 0.06, r2, y0 - l * 0.62]]) P.push(Math.cos(a) * r, y, Math.sin(a) * r); ix.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 3, b + 4); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(P.length / 3 * 2).fill(0), 2)); q.setIndex(ix); q.computeVertexNormals(); return q; });
+      R(J.cadera, jiron('cam', 0.162, 0.185, 0.1, 0.12, 0.26, 13, 11), tela, 0, 0, 0, EX * 1.04, 1, EZ * 1.02);
+      R(J.hombroI, jiron('ma', 0.056, 0.064, -0.24, 0.05, 0.13, 7, 5), tela);
+      // la manga derecha se la han arrancado: brazo al aire con vendas
+      R(J.hombroD, torno('brazoZ', crece(BRAZO, 1.09), 12), pz); R(J.hombroD, jiron('mb', 0.074, 0.082, 0.012, 0.06, 0.11, 7, 9), tela); for (const [y, r] of [[-0.05, 0.004], [-0.085, 0.006], [-0.12, 0.003]]) R(J.codoD, cil(0.054, 0.052, 0.03, 14), M(0xe9e2cc, { tela: true }), 0, y, 0, 1, 1, 1, r * 20, 0, 0.12); R(J.codoD, caja(0.012, 0.09, 0.022), M(0xe9e2cc, { tela: true }), 0.045, -0.17, 0.02, 1, 1, 1, 0.2, 0, 0.2);
+      // pantalón roto por la rodilla
+      R(J.rodillaI, cil(0.075, 0.068, 0.27, 14), pant, 0, -0.125, 0); R(J.rodillaI, jiron('pi', 0.068, 0.078, -0.25, 0.04, 0.12, 6, 21), pant); R(J.rodillaD, jiron('pd', 0.07, 0.082, 0.03, 0.06, 0.13, 7, 33), pant); R(J.rodillaD, esfera(10), oscura, 0.052, -0.02, 0.01, 0.014, 0.03, 0.03);
+      // manchas y rasgones: baba en la pechera, costillas asomando por un roto
+      R(J.pecho, esfera(12), pz, 0.148, 0.05, -0.075, 0.022, 0.052, 0.046, 0.3, 0, 0); for (let k = 0; k < 3; k++) R(J.pecho, cil(0.006, 0.006, 0.066, 6), M(0xece6cf), 0.17, 0.075 - k * 0.024, -0.075, 1, 1, 1, Math.PI / 2 + 0.25, 0, 0); for (const [y, z, r] of [[0.21, 0.03, 0.022], [0.17, 0.045, 0.014], [0.135, 0.028, 0.009]]) R(J.pecho, esfera(8), baba, 0.166, y, z, 0.008, r, r * 0.8);
+      ambos((s, L) => { for (let k = 0; k < 4; k++) R(J['muneca' + L], cono(0.007, 0.026, 6), M(0x2a3320), 0.006, -0.155, -0.027 + k * 0.018, 1, 1, 1, Math.PI, 0, 0); });
+      // la cara (también si es una foto): verdosa, ojeras, ojos lechosos con la pupila pequeña, cicatriz con puntos
+      if (u.decal) u.decal.material.color.setHex(0x8fcf72);
+      const ojera = M(0x27331c, { rugoso: 1, transp: true, opacidad: 0.72 }), ojo = M(0xf3f6c8, { brillo: 0x7d8440, rugoso: 0.25 }), pup = M(0x7a0f0f, { brillo: 0x300000 });
+      if (!conFoto) for (const o of [u.parpados, u.cejas].flat()) if (o) o.scale.multiplyScalar(1);
+      ambos((s) => { R(u.craneo, esfera(14), ojera, 0.13, 0.026, s * 0.055, 0.034, 0.041, 0.037); R(u.craneo, esfera(14), ojo, 0.143, 0.029, s * 0.055, 0.026, s > 0 ? 0.028 : 0.023, 0.026); R(u.craneo, esfera(8), pup, 0.1665, 0.028 + s * 0.004, s * 0.053, 0.005, 0.0075, 0.0075); });
+      const cic = M(0x5a1a24, { rugoso: 0.8 }); R(u.craneo, caja(0.007, 0.075, 0.008), cic, 0.143, 0.085, -0.062, 1, 1, 1, 0.55, 0, 0.18); for (let k = 0; k < 4; k++) R(u.craneo, caja(0.007, 0.005, 0.028), cic, 0.146 - k * 0.004, 0.06 + k * 0.018, -0.048 - k * 0.0105, 1, 1, 1, 0.55, 0, 0.18);
+      R(u.craneo, geo('hiloBaba', () => new THREE.CapsuleGeometry(0.0055, 0.05, 3, 6)), baba, 0.152, -0.115, 0.022); R(u.craneo, esfera(8), baba, 0.153, -0.148, 0.022, 0.009);
+      if (cab) { const cer = M(0xe58fa8, { rugoso: 0.35 }); R(u.craneo, geo('cerebroZ', () => { const q = new THREE.SphereGeometry(1, S(26), S(18)), P = q.attributes.position; for (let k = 0; k < P.count; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k), d = 1 + 0.045 * Math.sin(x * 7 + Math.sin(z * 5) * 1.6) - 0.1 * Math.exp(-(z * z) / 0.02); P.setXYZ(k, x * d, y * d, z * d); } q.computeVertexNormals(); return q; }), cer, -0.012, 0.145, 0.045, 0.075, 0.062, 0.07); R(u.craneo, toro(0.074, 0.009, 18), M(0x6d2030), -0.012, 0.148, 0.045, 1, 0.95, 1, Math.PI / 2 - 0.25, 0, 0.0); }
       break;
     }
     // =========================================================
@@ -1125,7 +1176,13 @@ export function ponerTraje(g, id, op) {
       capa(M(0x8c1626, { tela: true }), 1.12); R(J.pecho, toro(0.165, 0.028, 26), M(0xf4f1ea, { tela: true, rugoso: 1 }), -0.012, 0.282, 0, EX * 1.02, EZ * 1.05, 1, Math.PI / 2); for (const s of [-1, 1]) R(J.pecho, cil(0.026, 0.026, 0.014, 16), oro, 0.128, 0.285, s * 0.1, 1, 1, 1, 0, 0, Math.PI / 2 - 0.3);
       // Excálibur
       const espada = (gr) => { pieza(gr, geo('hojaEx', () => { const q = new THREE.Shape(); q.moveTo(0.04, -0.027); q.lineTo(0.78, -0.019); q.lineTo(0.86, 0); q.lineTo(0.78, 0.019); q.lineTo(0.04, 0.027); return new THREE.ExtrudeGeometry(q, { depth: 0.004, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.005, bevelSegments: 1 }).translate(0, 0, -0.002); }), M(0xeaf2fa, { metal: 0.9, rugoso: 0.12, brillo: 0x1c3a5a })); pieza(gr, caja(0.62, 0.007, 0.017), M(0x9cc6ea, { metal: 0.6, rugoso: 0.2, brillo: 0x1a4a80 }), 0.36, 0, 0); pieza(gr, caja(0.03, 0.2, 0.032), oro, 0.042, 0, 0); ambos((s) => pieza(gr, esfera(10), oro, 0.046, s * 0.1, 0, 0.02)); pieza(gr, cil(0.0155, 0.0155, 0.14, 10), M(0x23407a, { rugoso: 0.6 }), -0.035, 0, 0, 1, 1, 1, 0, 0, Math.PI / 2); for (let k = 0; k < 5; k++) pieza(gr, toro(0.0162, 0.0028, 10), oro, -0.09 + k * 0.026, 0, 0, 1, 1, 1, 0, Math.PI / 2, 0); pieza(gr, esfera(14), oro, -0.12, 0, 0, 0.03, 0.03, 0.02); pieza(gr, esfera(10), M(0x3fa9ff, { rugoso: 0.05, brillo: 0x1560b0 }), 0.043, 0, 0, 0.012, 0.014, 0.022); };
-      const enM = grupoRopa(g, J.munecaD, 0.012, -0.06, -0.012); enM.userData.vivo = true; enM.rotation.z = -0.32; espada(enM); const vaina = grupoRopa(g, J.cadera, 0.03, 0.03, -0.235); vaina.rotation.set(-0.1, 0, -2.05); pieza(vaina, caja(0.76, 0.062, 0.028), M(0x23407a, { rugoso: 0.6 }), 0.44, 0, 0); for (const x of [0.09, 0.42, 0.8]) pieza(vaina, caja(0.035, 0.07, 0.034), oro, x, 0, 0); const p2 = new THREE.Group(); p2.userData.vivo = true; vaina.add(p2); espada(p2); p2.scale.set(0.95, 0.95, 0.8); u.arma = { mano: enM, funda: p2 };
+      const enM = grupoRopa(g, J.munecaD, 0.012, -0.06, -0.012); enM.userData.vivo = true; enM.rotation.z = -0.32; espada(enM); const vaina = grupoRopa(g, J.cadera, 0.03, 0.03, -0.235); vaina.rotation.set(-0.1, 0, -2.05); pieza(vaina, caja(0.76, 0.062, 0.028), M(0x23407a, { rugoso: 0.6 }), 0.44, 0, 0); for (const x of [0.09, 0.42, 0.8]) pieza(vaina, caja(0.035, 0.07, 0.034), oro, x, 0, 0); const p2 = new THREE.Group(); p2.userData.vivo = true; vaina.add(p2); espada(p2); p2.scale.set(0.95, 0.95, 0.8);
+      // su escudo, con las tres coronas
+      const escA = grupoRopa(g, J.munecaI, 0, 0, 0); escA.userData.vivo = true; escA.rotation.z = -1.42; { const e = new THREE.Group(); escA.add(e); e.position.set(0.085, -0.03, -0.02);
+        const forma = (k) => { const q = new THREE.Shape(), a = 0.2 * k, b = 0.21 * k; q.moveTo(-a, b); q.lineTo(a, b); q.lineTo(a, 0.02 * k); q.quadraticCurveTo(a * 0.92, -0.2 * k, 0, -0.33 * k); q.quadraticCurveTo(-a * 0.92, -0.2 * k, -a, 0.02 * k); return q; };
+        pieza(e, geo('escArtB', () => new THREE.ExtrudeGeometry(forma(1.09), { depth: 0.02, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 1 }).rotateY(Math.PI / 2)), oro); pieza(e, geo('escArt', () => new THREE.ExtrudeGeometry(forma(1), { depth: 0.02, bevelEnabled: false }).rotateY(Math.PI / 2)), tab, 0.011, 0, 0);
+        for (const [y, z] of [[0.1, -0.09], [0.1, 0.09], [-0.09, 0]]) { const c = new THREE.Group(); c.position.set(0.036, y, z); c.scale.setScalar(1.05); e.add(c); pieza(c, caja(0.01, 0.024, 0.09), oro); for (const k of [-1, 0, 1]) { pieza(c, cono(0.015, 0.045, 4), oro, 0, 0.032, k * 0.034, 0.4, 1, 1); pieza(c, esfera(6), oro, 0, 0.058, k * 0.034, 0.008); } } pieza(escA, cil(0.012, 0.012, 0.13, 8), cueroOsc, 0.045, 0, 0); }
+      u.arma = { mano: conjunto(enM, escA), funda: p2, izq: true };
       if (cab) {   // almófar de malla y corona
         u.pelo.visible = false; tapaPelo(); R(u.craneo, geo('almofar' + !!conFoto, () => (conFoto ? capuchaAbierta(0.92, 0.135, 0.1) : capuchaAbierta(0.86, 0.135, 0.09))), mM, -0.004, 0, 0, 1.065, 1.05, 1.05); R(J.pecho, torno('almCue', [[0.2, 0.235], [0.17, 0.29], [0.115, 0.335], [0.1, 0.38], [0.108, 0.41]], 26), mM, 0, 0, 0, 0.9, 1, 1.05);
         const c = grupoRopa(g, J.cabeza, -0.008, 0.245, 0); c.rotation.z = 0.08; pieza(c, cil(0.176, 0.176, 0.045, 30, true), M(0xe9b824, { metal: 0.85, rugoso: 0.28, doble: true })); for (const y of [-0.022, 0.022]) pieza(c, toro(0.177, 0.006, 30), oro, 0, y, 0, 1, 1, 1, Math.PI / 2);
@@ -1138,7 +1195,7 @@ export function ponerTraje(g, id, op) {
     default: {
       const marron = T(0x6b4a2f, tinte * 0.35), tun = M(marron, { tela: true });
       col('camiseta', 0xc8b08a); mangaLarga(marron); pantalonLargo(0x4a3220); col('zapatos', 0x2a1d12); col('cint', 0x2a1d12);
-      R(J.cadera, torno('tunicaM', [[0.17, 0.08], [0.2, -0.1], [0.24, -0.35], [0.28, -0.62]], 22), tun, 0, 0, 0, EX * 1.05, 1, EZ * 0.98).material.side = THREE.DoubleSide;
+      u.falda = R(J.cadera, torno('tunicaM', [[0.17, 0.08], [0.2, -0.1], [0.24, -0.35], [0.28, -0.62]], 22), tun, 0, 0, 0, EX * 1.05, 1, EZ * 0.98); u.falda.material.side = THREE.DoubleSide; u.falda.userData.noFusionar = true;
       R(J.pecho, geo('chalecoM', () => new THREE.LatheGeometry(crece(PECHO.slice(0, 6), 1.06).map(([r, y]) => new THREE.Vector2(r, y)), 20, Math.PI / 2 + 0.35, Math.PI * 2 - 0.7)), tun, 0, 0, 0, EX, 1, EZ).material.side = THREE.DoubleSide;
       R(J.pecho, toro(0.12, 0.05, 20), tun, -0.05, 0.3, 0, 1.1, 1, 1.4, Math.PI / 2 + 0.4);   // capucha bajada
       // espada de luz (la empuñadura en el cinturón)

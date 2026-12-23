@@ -302,7 +302,16 @@ button, input { font-family: inherit; }
 }
 .boton-izq { left: calc(16px + env(safe-area-inset-left)); width: 66px; height: 66px; background: #ffd23f; font-size: 13px; z-index: 2; }
 .boton-juego.apagado { opacity: 0.25; }
-#controles.sin-mandos .botonera, #controles.sin-mandos .joy-pista, #controles.sin-mandos .boton-izq { display: none; }
+/* volante y palanca de marchas (coches de choque) */
+.volante { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); width: min(172px, 44vh); height: min(172px, 44vh); touch-action: none; opacity: 0.88; filter: drop-shadow(0 6px 8px rgba(0,0,0,0.45)); }
+.volante svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+.volante.cogido { opacity: 1; }
+.palanca { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(18px + min(172px, 44vh) + env(safe-area-inset-bottom)); width: min(172px, 44vh); height: 40px; border-radius: 14px; border: 3px solid #1b1b2f; background: #2ec971; color: #0c2a18; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; touch-action: none; box-shadow: 0 4px 0 rgba(0,0,0,0.35); }
+.palanca b { font-size: 16px; }
+.palanca.atras { background: #ff5a5a; color: #38070a; }
+.palanca:active { transform: translateY(2px); }
+.joy-pista.pista-volante { left: calc(200px + env(safe-area-inset-left)); bottom: 30px; }
+#controles.sin-mandos .volante, #controles.sin-mandos .palanca, #controles.sin-mandos .botonera, #controles.sin-mandos .joy-pista, #controles.sin-mandos .boton-izq { display: none; }
 @media (hover: hover) and (pointer: fine) { .boton-izq { display: none; } }   /* con ratón no hace falta */
 .boton-juego.resaltado { animation: latido 0.8s ease-in-out infinite; }
 @keyframes latido { 50% { transform: scale(1.08); } }
@@ -611,6 +620,15 @@ button, input { font-family: inherit; }
 .v-equipos.arrastrando { overflow: visible; }
 .v-ficha.v-arrastrada { position: relative; z-index: 60; cursor: grabbing; filter: drop-shadow(0 10px 14px rgba(0,0,0,0.55)); }
 .v-equipo { transition: box-shadow 0.15s, transform 0.15s; position: relative; }
+/* todos contra todos: cada jugador en su propia casilla, con su color */
+.v-equipos[data-tipo="individual"] .v-equipo { background: repeating-linear-gradient(135deg, rgba(255,209,102,0.09) 0 14px, rgba(255,255,255,0.03) 14px 28px) !important; box-shadow: inset 0 0 0 2px rgba(255,209,102,0.35); }
+.v-equipos[data-tipo="individual"] .v-equipo > h4, .v-equipos[data-tipo="juntos"] .v-equipo > h4 { text-align: center; text-transform: uppercase; letter-spacing: 0.04em; }
+.v-equipos[data-tipo="individual"] .v-fichas { gap: max(4px, calc(7 * var(--u))); }
+.v-equipos[data-tipo="individual"] .v-ficha { border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--suyo) 12%, transparent), color-mix(in srgb, var(--suyo) 42%, transparent)); box-shadow: inset 0 0 0 2px var(--suyo); padding-bottom: 3px; }
+/* todos juntos: una sola tripulación dentro del mismo marco */
+.v-equipos[data-tipo="juntos"] .v-equipo { background: rgba(122,229,130,0.1) !important; box-shadow: inset 0 0 0 3px rgba(122,229,130,0.55); }
+.v-equipo h4 small { font-weight: normal; opacity: 0.75; }
+.m-tipo { font-size: max(11px, calc(12.5 * var(--u))); opacity: 0.85; line-height: 1.1; padding: 0 12px 6px; text-align: left; }
 .v-equipo.v-posible { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.35); }
 .v-equipo.v-posible::after { content: 'Suéltalo aquí'; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: var(--t1); font-weight: bold; background: rgba(0,0,0,0.55); padding: 3px 12px; border-radius: 99px; pointer-events: none; white-space: nowrap; }
 .v-equipo.v-destino { box-shadow: inset 0 0 0 4px #ffd166, 0 0 22px rgba(255,209,102,0.45); }

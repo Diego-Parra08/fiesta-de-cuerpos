@@ -4,7 +4,7 @@
 //  · TIENDA: una capa encima del juego (HTML) para elegir
 //    vehículo, comprar objetos y pedir en secreto un especial.
 //  · CARRERA: cámara que te sigue, carretera, peligros, monedas,
-//    vehículos dibujados con código y tu personaje encima.
+//    vehículos en 3D con tu personaje del vestíbulo conduciendo.
 //  · PODIO: tabla con los puntos de la carrera.
 // ============================================================
 
@@ -14,7 +14,7 @@ import { PISTAS, ANCHO_PISTA as ANCHO_BASE, muestras, peligros, azarSemilla } fr
 let ANCHO_PISTA = ANCHO_BASE;
 import * as M from '../motor3d.js';
 import { construirPista, camaraPista } from '../pistas3d.js';
-import { dibujarPersonaje } from '../personaje.js';
+import { modeloVehiculo, montar, animarVehiculo } from '../vehiculos3d.js';
 import { sonido, vibrar } from '../audio.js';
 
 const LINEA = '#1b1b2f';
@@ -27,7 +27,7 @@ const TEMA = {
 
 export function iniciar(vista) {
   ANCHO_PISTA = vista.init.anchoPista || ANCHO_BASE;
-  vista.car = { E: M.escena3d(), pistaHecha: null, foto: null, angulos: new Map(), cartel: null, avisos: [], miEspecial: null, decor: new Map(), tienda: null, firma: '' };
+  vista.car = { E: M.escena3d(), pistaHecha: null, foto: null, angulos: new Map(), coches: new Map(), cartel: null, avisos: [], miEspecial: null, decor: new Map(), tienda: null, firma: '' };
   crearTienda(vista);
 }
 
@@ -133,8 +133,52 @@ function pintarTienda(vista, f) {
 //  CARRERA (dibujo con cámara propia)
 // ============================================================
 function prepararPista(C, id) {
-  C.pistaHecha = id; M.limpiar(C.E); construirPista(C.E, id, ANCHO_PISTA);
+  C.pistaHecha = id; C.coches.clear(); M.limpiar(C.E); construirPista(C.E, id, ANCHO_PISTA); C.cosas = cosas3d(C.E);
 }
+
+// ------------------------------------------------------------
+//  Monedas, aceite, muros y misiles en 3D (se reutilizan siempre los mismos)
+// ------------------------------------------------------------
+const THREE = M.THREE, m = (px) => px / 40;
+// Lo que se mueve se ve un poco de lado (como desde una grúa): así se les ve la cara a los pilotos
+const LADEO = 0.78;
+function cosas3d(E) {
+  const L = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o }), oro = L(0xffcf33, { emissive: 0x5a3d00 }), can = L(0xb8860b, { emissive: 0x2a1c00 });
+  const monedas = new THREE.Group(), lista = (crear, padre = E.mundo) => { const q = []; return (n) => { while (q.length < n) { const o = crear(); padre.add(o); q.push(o); } q.forEach((o, i) => { o.visible = i < n; }); return q; }; };
+  E.mundo.add(monedas); const gm = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 22).rotateX(Math.PI / 2), g2 = new THREE.TorusGeometry(0.4, 0.06, 8, 24), g3 = new THREE.BoxGeometry(0.1, 0.4, 0.13), gs = new THREE.CircleGeometry(0.4, 16).rotateX(-Math.PI / 2), ms = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
+  const ladr = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const c = cv.getContext('2d'); c.fillStyle = '#d9c3b4'; c.fillRect(0, 0, 128, 64); for (let f = 0; f < 4; f++) for (let k = -1; k < 4; k++) { c.fillStyle = ['#b5523b', '#a8462f', '#c25f45'][(f * 2 + k + 3) % 3]; c.fillRect(k * 34 + (f % 2) * 17 + 1, f * 16 + 1, 31, 13); } const x = new THREE.CanvasTexture(cv); x.colorSpace = THREE.SRGBColorSpace; return x; })();
+  const aceiteG = (() => { const s = new THREE.CircleGeometry(1, 28), P = s.attributes.position; for (let k = 1; k < P.count; k++) { const f = 0.86 + Math.sin(k * 1.35) * 0.1 + Math.sin(k * 3.1) * 0.05; P.setXY(k, P.getX(k) * f, P.getY(k) * f); } return s.rotateX(-Math.PI / 2); })();
+  return {
+    monedas: lista(() => { const o = new THREE.Group(), g = new THREE.Group(); const s = new THREE.Mesh(gs, ms); s.position.y = 0.07; o.add(s, g); g.position.y = 0.85; g.rotation.x = -LADEO; const e = new THREE.Group(); g.add(e); e.add(new THREE.Mesh(gm, oro), new THREE.Mesh(g2, can), new THREE.Mesh(g3, can)); o.userData.e = e; return o; }, monedas),
+    aceites: lista(() => { const o = new THREE.Group(); const a = new THREE.Mesh(aceiteG, new THREE.MeshBasicMaterial({ color: 0x121016, transparent: true, opacity: 0.92, depthWrite: false })); a.scale.setScalar(1.45); a.position.y = 0.085; const b = new THREE.Mesh(aceiteG, new THREE.MeshBasicMaterial({ color: 0x7a5cff, transparent: true, opacity: 0.4, depthWrite: false })); b.scale.set(0.6, 1, 0.3); b.position.set(-0.3, 0.09, -0.3); b.rotation.y = 0.4; o.add(a, b); return o; }),
+    muros: lista(() => { const o = new THREE.Mesh(new THREE.BoxGeometry(3, 1.15, 0.9), new THREE.MeshLambertMaterial({ map: ladr })); return o; }),
+    misiles: lista(() => { const o = new THREE.Group(), r = L(0xe63946), c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.95, 14), L(0xf4f4f6)), p = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 14), r); c.rotation.z = p.rotation.z = -Math.PI / 2; p.position.x = 0.68; o.add(c, p); for (let k = 0; k < 4; k++) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.03), r); a.position.set(-0.38, Math.cos(k * Math.PI / 2) * 0.24, Math.sin(k * Math.PI / 2) * 0.24); a.rotation.x = k * Math.PI / 2; o.add(a); } const f = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.8, 10), new THREE.MeshBasicMaterial({ color: 0xffa52e })); f.rotation.z = Math.PI / 2; f.position.x = -0.85; o.add(f); o.userData.f = f; o.rotation.order = 'YXZ'; return o; }),
+  };
+}
+function pintarCosas(C, f, t) {
+  const X = C.cosas, mon = X.monedas((f.mm || []).length), ac = X.aceites((f.ac || []).length), mu = X.muros((f.mu || []).length), mi = X.misiles((f.mi || []).length);
+  (f.mm || []).forEach(([x, y], i) => { mon[i].position.set(m(x), Math.sin(t * 3 + x) * 0.05, m(y)); mon[i].userData.e.rotation.y = t * 3 + x * 0.01; });
+  (f.ac || []).forEach(([x, y], i) => ac[i].position.set(m(x), 0, m(y)));
+  (f.mu || []).forEach(([x, y, a], i) => { mu[i].position.set(m(x), 0.575, m(y)); mu[i].rotation.y = -a; });
+  (f.mi || []).forEach(([x, y, a], i) => { mi[i].position.set(m(x), 1.3, m(y)); mi[i].rotation.set(t * 8, -a, 0); mi[i].userData.f.scale.y = 0.7 + Math.random() * 0.6; });
+}
+
+let texSombra = null;
+function sombra() {
+  if (!texSombra) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 6, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.6, 'rgba(0,0,0,0.38)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); texSombra = new THREE.CanvasTexture(cv); texSombra.eterna = true; }
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texSombra, transparent: true, depthWrite: false })); o.rotation.x = -Math.PI / 2; o.position.y = 0.1; return o;
+}
+// Un coche de carreras: { base (posición), ladeo, giro, vehículo + piloto, escudo, fuego }
+function crearCoche(C, vista, id, veh) {
+  const info = vista.jugadoresSala.get(id) || { color: '#cccccc', nombre: '?' }, V = vista.init.vehiculos[veh] || { radio: 34 };
+  const base = new THREE.Group(), lad = new THREE.Group(), giro = new THREE.Group(), v = modeloVehiculo(veh, info.color), s = sombra(); s.scale.set(m(V.radio) * 3.1, m(V.radio) * 2.6, 1);
+  const pil = M.crearPersonaje(info.color, info.nombre, '#ffffff', info.quien); M.vestirJugador(pil, info); if (pil.userData.nombreSp) pil.userData.nombreSp.visible = false; montar(v, pil);
+  lad.rotation.x = -LADEO; lad.position.y = 1.05; giro.add(v); giro.scale.setScalar(1.16); lad.add(giro); base.add(s, lad); C.E.mundo.add(base);
+  const esc = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x7adcff, transparent: true, opacity: 0.28, depthWrite: false })); esc.scale.setScalar(m(V.radio) + 0.65); esc.position.y = 0.75; esc.visible = false; lad.add(esc);
+  const fu = new THREE.Group(), e = v.userData.escape; for (const [c, k] of [[0xff7b2e, 1], [0xffe27a, 0.6]]) { const o = new THREE.Mesh(new THREE.ConeGeometry(0.2 * k, 1.15 * k, 10), new THREE.MeshBasicMaterial({ color: c })); o.rotation.z = Math.PI / 2; o.position.x = -0.5 * k; fu.add(o); } fu.position.set(e[0], e[1], 0); fu.visible = false; v.add(fu);
+  return { base, lad, giro, v, esc, fu, s, veh, firma: `${veh}|${info.color}|${info.traje}|${info.quien}`, alfa: 1, antA: null, vol: 0, x: 0, y: 0 };
+}
+function transparentar(g, a) { g.traverse((o) => { if (!o.isMesh || Array.isArray(o.material)) return; const q = o.material; if (q.userData.op === undefined) { q.userData.op = q.opacity; q.userData.tr = q.transparent; } q.opacity = q.userData.op * a; const tr = q.userData.tr || a < 1; if (tr !== q.transparent) { q.transparent = tr; q.needsUpdate = true; } }); }
 
 function trazarPista(ctx, L) {
   ctx.beginPath(); ctx.moveTo(L[0].x, L[0].y);
@@ -156,32 +200,17 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   const yo = jugadores.find((q) => q.id === vista.miId) || { x: L[0].x, y: L[0].y };
 
   // cámara: te sigue, un poco por delante de hacia donde vas
-  const verAlto = 1050;
+  const verAlto = 780;
   const escala = Math.min(H / verAlto, W / (verAlto * 1.5));
   if (!C.cam) C.cam = { x: yo.x, y: yo.y };
   const angYo = C.angulos.get(vista.miId) ?? 0;
-  const ox = yo.x + Math.cos(angYo) * 140, oy = yo.y + Math.sin(angYo) * 140;
+  const ade = 60 + Math.min(150, Math.hypot(yo.vx || 0, yo.vy || 0) * 0.25), ox = yo.x + Math.cos(angYo) * ade * 1.3, oy = yo.y + Math.sin(angYo) * ade;
   C.cam.x += (ox - C.cam.x) * Math.min(1, dt * 4); C.cam.y += (oy - C.cam.y) * Math.min(1, dt * 4);
   let tx = 0, ty = 0;
   if (vista.temblor > 0) { tx = (Math.random() - 0.5) * vista.temblor; ty = (Math.random() - 0.5) * vista.temblor; vista.temblor = Math.max(0, vista.temblor - dt * 40); }
-  // el circuito en 3D, visto desde arriba, justo debajo del dibujo de los vehículos
-  camaraPista(C.E, C.cam.x - tx / escala, C.cam.y - ty / escala, H / escala);
-  M.renderizar(C.E, W, H);
-  ctx.clearRect(0, 0, W, H);
-  ctx.save();
-  ctx.translate(W / 2 + tx, H / 2 + ty);
-  ctx.scale(escala, escala);
-  ctx.translate(-C.cam.x, -C.cam.y);
-
-  // monedas, aceite, muros, misiles
-  for (const [x, y] of f.mm || []) moneda(ctx, x, y, t);
-  for (const [x, y] of f.ac || []) { ctx.fillStyle = 'rgba(20,20,25,0.85)'; ctx.beginPath(); ctx.ellipse(x, y, 58, 40, 0.3, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(160,120,255,0.35)'; ctx.beginPath(); ctx.ellipse(x - 10, y - 8, 20, 9, 0.3, 0, 7); ctx.fill(); }
-  for (const [x, y, a] of f.mu || []) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#b5523b'; ctx.strokeStyle = LINEA; ctx.lineWidth = 4; ctx.fillRect(-75, -18, 150, 36); ctx.strokeRect(-75, -18, 150, 36); ctx.strokeStyle = '#7a3324'; ctx.lineWidth = 2; for (let i = -75; i < 75; i += 25) { ctx.beginPath(); ctx.moveTo(i, -18); ctx.lineTo(i, 18); ctx.stroke(); } ctx.restore(); }
-  for (const [x, y, a] of f.mi || []) misil(ctx, x, y, a, t);
-
-  // vehículos
+  // ---- vehículos en 3D, con su piloto ----
   const datos = new Map(f.j.map((q) => [q.id, q]));
-  const lista = jugadores.map((p) => ({ p, d: datos.get(p.id) })).filter((o) => o.d).sort((a, b) => a.p.y - b.p.y);
+  const lista = jugadores.map((p) => ({ p, d: datos.get(p.id) })).filter((o) => o.d);
   for (const { p, d } of lista) {
     // ángulo suavizado (llega a 30 fotos/s)
     let a = C.angulos.get(p.id);
@@ -189,9 +218,20 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     let dif = d.an - a; while (dif > Math.PI) dif -= Math.PI * 2; while (dif < -Math.PI) dif += Math.PI * 2;
     a += dif * Math.min(1, dt * 14);
     C.angulos.set(p.id, a);
-    vehiculo(ctx, vista, p, d, a, dt, t);
+    vehiculo(C, vista, p, d, a, dif, dt, t);
   }
-  for (const { p } of lista) vista.dibujarNombre(ctx, { ...p, z: -60 });
+  for (const [id2, c] of C.coches) if (!datos.has(id2)) { C.E.mundo.remove(c.base); C.coches.delete(id2); }
+  pintarCosas(C, f, t);
+  // el circuito en 3D, visto desde arriba, justo debajo de los rótulos
+  camaraPista(C.E, C.cam.x - tx / escala, C.cam.y - ty / escala, H / escala);
+  M.renderizar(C.E, W, H);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(W / 2 + tx, H / 2 + ty);
+  ctx.scale(escala, escala);
+  ctx.translate(-C.cam.x, -C.cam.y);
+  for (const { p, d } of lista) { const ef = d.ef || {}; if (!ef.invertido && !ef.lento) continue; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ef.invertido ? '🔄' : '⚡', p.x, p.y - 125); }
+  for (const { p } of lista) vista.dibujarNombre(ctx, { ...p, z: -88 });
   vista.dibujarParticulas(ctx, dt);
   vista.dibujarTextos(ctx, dt);
   ctx.restore();
@@ -200,98 +240,20 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   return true;
 }
 
-function moneda(ctx, x, y, t) {
-  const k = Math.abs(Math.cos(t * 4 + x * 0.01));
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 18, 16, 6, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.ellipse(x, y, 18 * k + 3, 18, 0, 0, 7); ctx.fill(); ctx.stroke();
-  if (k > 0.5) { ctx.fillStyle = '#b8860b'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('€', x, y + 1); }
-}
-
-function misil(ctx, x, y, a, t) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-  ctx.fillStyle = `rgba(255,${150 + Math.random() * 80},40,0.9)`; ctx.beginPath(); ctx.moveTo(-22, -7); ctx.lineTo(-48 - Math.random() * 15, 0); ctx.lineTo(-22, 7); ctx.fill();
-  ctx.fillStyle = '#e63946'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(-24, -9); ctx.lineTo(16, -9); ctx.lineTo(30, 0); ctx.lineTo(16, 9); ctx.lineTo(-24, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.restore();
-}
-
-// ------------------------------------------------------------
-//  Vehículos (vista de arriba) con el personaje encima
-// ------------------------------------------------------------
-function vehiculo(ctx, vista, p, d, a, dt, t) {
-  const info = vista.jugadoresSala.get(p.id) || { color: '#ccc' };
-  const V = vista.init.vehiculos[d.v] || { radio: 34 };
-  const ef = d.ef || {};
-  const col = info.color;
-  ctx.save(); ctx.translate(p.x, p.y);
-  if (ef.fantasma) ctx.globalAlpha = 0.45;
-  if (ef.caido) ctx.globalAlpha = Math.max(0.1, 1 - ef.caido);
-  // sombra
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(6, 10, V.radio * 1.15, V.radio * 0.8, 0, 0, 7); ctx.fill();
-  if (ef.escudo) { ctx.strokeStyle = `rgba(120,220,255,${0.6 + Math.sin(t * 10) * 0.3})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, V.radio + 22, 0, 7); ctx.stroke(); }
-  ctx.save(); ctx.rotate(a);
-  ctx.strokeStyle = LINEA; ctx.lineWidth = 4;
-  const rueda = (x, y, w = 16, h = 9) => { ctx.fillStyle = '#222'; ctx.fillRect(x - w / 2, y - h / 2, w, h); };
-  switch (d.v) {
-    case 'moto':
-      rueda(-30, 0, 18, 10); rueda(30, 0, 18, 10);
-      ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(-26, -10, 52, 20, 8); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#555'; ctx.beginPath(); ctx.moveTo(24, -18); ctx.lineTo(24, 18); ctx.stroke(); break;
-    case 'camion':
-      for (const [x, y] of [[-36, -30], [-36, 30], [10, -30], [10, 30], [38, -30], [38, 30]]) rueda(x, y);
-      ctx.fillStyle = '#e9ecef'; ctx.fillRect(-56, -28, 70, 56); ctx.strokeRect(-56, -28, 70, 56);
-      ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(16, -26, 36, 52, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#a8dadc'; ctx.fillRect(40, -20, 8, 40); break;
-    case 'patinete':
-      rueda(-26, 0, 12, 8); rueda(26, 0, 12, 8);
-      ctx.fillStyle = col; ctx.fillRect(-28, -8, 56, 16); ctx.strokeRect(-28, -8, 56, 16);
-      ctx.strokeStyle = '#555'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(26, -20); ctx.lineTo(26, 20); ctx.stroke(); break;
-    case 'monociclo':
-      ctx.fillStyle = '#222'; ctx.fillRect(-20, -6, 40, 12);
-      ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, 0, 14, 18, 0, 0, 7); ctx.fill(); ctx.stroke(); break;
-    case 'carrito':
-      for (const [x, y] of [[-26, -24], [-26, 24], [26, -24], [26, 24]]) rueda(x, y, 10, 7);
-      ctx.fillStyle = 'rgba(200,210,220,0.5)'; ctx.strokeStyle = '#9aa5b1'; ctx.lineWidth = 3;
-      ctx.fillRect(-32, -26, 60, 52); ctx.strokeRect(-32, -26, 60, 52);
-      for (let i = -32; i < 28; i += 10) { ctx.beginPath(); ctx.moveTo(i, -26); ctx.lineTo(i, 26); ctx.stroke(); }
-      ctx.strokeStyle = col; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-40, -26); ctx.lineTo(-40, 26); ctx.stroke(); break;
-    case 'sofa':
-      ctx.fillStyle = '#8d5524'; ctx.beginPath(); ctx.roundRect(-40, -38, 80, 76, 14); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(-20, -26, 46, 52, 10); ctx.fill(); ctx.stroke(); break;
-    case 'inodoro':
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(-38, -20, 20, 40, 6); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(6, 0, 30, 24, 0, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#a8dadc'; ctx.beginPath(); ctx.ellipse(8, 0, 18, 14, 0, 0, 7); ctx.fill();
-      if (ef.turbo) { ctx.fillStyle = `rgba(255,${120 + Math.random() * 100},40,0.9)`; ctx.beginPath(); ctx.moveTo(-38, -12); ctx.lineTo(-80 - Math.random() * 20, 0); ctx.lineTo(-38, 12); ctx.fill(); } break;
-    case 'cama':
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(-50, -34, 100, 68, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = col; ctx.fillRect(-50, -34, 64, 68); ctx.strokeRect(-50, -34, 64, 68);
-      ctx.fillStyle = '#f1faee'; ctx.beginPath(); ctx.roundRect(22, -24, 22, 48, 8); ctx.fill(); ctx.stroke(); break;
-    case 'pato':
-      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.ellipse(-4, 0, 38, 30, 0, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(30, 0, 16, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ff8c42'; ctx.beginPath(); ctx.moveTo(42, -6); ctx.lineTo(58, 0); ctx.lineTo(42, 6); ctx.fill(); break;
-    case 'cesped':
-      for (const [x, y] of [[-24, -28], [-24, 28], [24, -28], [24, 28]]) rueda(x, y, 14, 9);
-      ctx.fillStyle = '#2d6a4f'; ctx.beginPath(); ctx.roundRect(-32, -26, 64, 52, 10); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-6, 0, 16, 0, 7); ctx.fill(); ctx.stroke();
-      if (Math.random() < 0.5) vista.particulasEn(p.x - Math.cos(a) * 40, p.y - Math.sin(a) * 40, 1, ['#52b788', '#95d5b2'], 80); break;
-    default: // kart
-      for (const [x, y] of [[-24, -28], [-24, 28], [24, -28], [24, 28]]) rueda(x, y);
-      ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(-34, -22, 68, 44, 14); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(20, -16, 8, 32);
-  }
-  // fuego del turbo
-  if (ef.turbo && d.v !== 'inodoro') { ctx.fillStyle = `rgba(255,${140 + Math.random() * 90},50,0.85)`; ctx.beginPath(); ctx.moveTo(-V.radio, -9); ctx.lineTo(-V.radio - 30 - Math.random() * 20, 0); ctx.lineTo(-V.radio, 9); ctx.fill(); }
-  ctx.restore();
-  // el personaje, de pie y mirando hacia donde va
-  const anim = vista.animDe(p.id);
-  anim.actualizar(dt, { vx: Math.cos(a) * 100, vy: 0, z: 0, mirar: { x: Math.cos(a), y: Math.sin(a) }, expr: p.c });
-  dibujarPersonaje(ctx, { color: col, sombrero: info.sombrero, cara: info.cara, quien: info.quien, expr: p.c, anim, z: 0, escala: 0.62 });
-  if (ef.invertido) { ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🔄', 0, -130); }
-  if (ef.lento) { ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡', 0, -130); }
-  ctx.restore();
+function vehiculo(C, vista, p, d, a, dif, dt, t) {
+  let c = C.coches.get(p.id); const info = vista.jugadoresSala.get(p.id) || { color: '#cccccc' };
+  if (!c || c.firma !== `${d.v}|${info.color}|${info.traje}|${info.quien}`) { if (c) C.E.mundo.remove(c.base); c = crearCoche(C, vista, p.id, d.v); C.coches.set(p.id, c); }
+  const ef = d.ef || {}, V = vista.init.vehiculos[d.v] || { vmax: 9.6 }, vel = Math.min(1.4, Math.hypot(p.vx, p.vy) / 60 / V.vmax);
+  // la pantalla se inclina: el fondo de la rampa cae un poco más abajo para que las ruedas pisen donde toca
+  c.base.position.set(m(p.x), 0, m(p.y) + 0.35); c.giro.rotation.y = -a;
+  const gi = Math.max(-1, Math.min(1, dif * 3.2)); c.vol += (gi - c.vol) * Math.min(1, dt * 10);
+  animarVehiculo(c.v, { vel, giro: c.vol, t: t + p.id.length + (p.id.charCodeAt(0) % 7), dt, mareo: !!ef.trompo, turbo: !!ef.turbo });
+  c.esc.visible = !!ef.escudo; if (ef.escudo) c.esc.material.opacity = 0.24 + Math.sin(t * 10) * 0.08;
+  c.fu.visible = !!ef.turbo; if (ef.turbo) c.fu.scale.set(0.8 + Math.random() * 0.7, 1, 1);
+  const al = ef.fantasma ? 0.42 : 1; if (al !== c.alfa) { transparentar(c.v, al); c.alfa = al; }
+  // caerse a la lava: se hunde dando vueltas
+  const cae = ef.caido ? Math.min(1, (1.4 - ef.caido) * 1.4) : 0; c.lad.scale.setScalar(Math.max(0.02, 1 - cae)); if (cae) c.giro.rotation.y += cae * 5; c.s.visible = !cae;
+  if (d.v === 'cesped' && vel > 0.2 && Math.random() < 0.5) vista.particulasEn(p.x - Math.cos(a) * 40, p.y - Math.sin(a) * 40, 1, ['#52b788', '#95d5b2'], 80);
 }
 
 // ------------------------------------------------------------
@@ -310,7 +272,7 @@ function pantalla(ctx, vista, f, W, H, dt, L) {
   const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
   // minimapa
   const def = PISTAS[f.pista];
-  const mw = Math.min(200, W * 0.22), k = mw / def.ancho, mh = def.alto * k, x0 = 10, y0 = 34;
+  const mw = Math.min(170, W * 0.18), k = mw / def.ancho, mh = def.alto * k, x0 = 10, y0 = 34;
   ctx.save(); ctx.globalAlpha = 0.85;
   ctx.fillStyle = 'rgba(20,20,35,0.8)'; ctx.beginPath(); ctx.roundRect(x0 - 4, y0 - 4, mw + 8, mh + 8, 8); ctx.fill();
   ctx.translate(x0, y0); ctx.scale(k, k);
@@ -386,7 +348,7 @@ export function efecto(vista, e) {
       }
       return true;
     }
-    case 'carrera': vista.car.cam = null; vista.car.angulos.clear(); return true;
+    case 'carrera': vista.car.cam = null; vista.car.angulos.clear(); vista.car.coches.forEach((c) => vista.car.E.mundo.remove(c.base)); vista.car.coches.clear(); return true;
     case 'ya': cartel(vista, '¡YA!', '#80ed99', 1.2); sonido.pitido?.(); vibrar(80); return true;
     case 'moneda': if (soyYo) sonido.caja?.(); return true;
     case 'vuelta': if (soyYo) cartel(vista, e.v === I.vueltas ? '¡ÚLTIMA VUELTA!' : `Vuelta ${e.v}`, '#ffd23f'); return true;
@@ -417,6 +379,8 @@ export function efecto(vista, e) {
       sonido.plof(0.7);
       return true;
     case 'boom': vista.particulasEn(e.x, e.y, 18, ['#ff7b2e', '#ffd23f', '#555'], 360, true); vista.temblor = Math.max(vista.temblor, 10); sonido.boom?.(); return true;
+    case 'valla': vista.particulasEn(e.x, e.y, soyYo ? 5 : 3, ['#ffd23f', '#ffffff', '#ff9f1c'], 120 + e.f * 30); if (soyYo && e.f > 2) { sonido.toc(Math.min(0.7, e.f * 0.1)); vibrar(20); } return true;
+    case 'rompe': vista.particulasEn(e.x, e.y, 16, ['#b5523b', '#7a3324', '#e0a080'], 320, true); vista.temblor = Math.max(vista.temblor, 6); sonido.toc(0.8); return true;
     case 'lava': vista.particulasEn(e.x, e.y, 16, ['#ff7b2e', '#ffd23f'], 300); vista.texto('¡LAVA!', e.x, e.y - 100, '#ff7b2e'); sonido.plof(0.8); return true;
     case 'escudo': sonido.toc(0.5); return true;
     case 'choque': sonido.toc(0.4); return true;

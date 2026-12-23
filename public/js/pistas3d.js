@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from './lib/three.module.min.js';
 import { ESCALA } from './compartido/fps.mjs';
-import { PISTAS, muestras, peligros } from './compartido/pistas.mjs';
+import { PISTAS, VALLA, muestras, peligros } from './compartido/pistas.mjs';
 import { Obra, geoRoca, geoCopa, sombrasFijas, humo, azarDe, textura } from './obra3d.js';
 import { cocheRoto } from './mapas3d.js';
 
@@ -29,6 +29,7 @@ export function construirPista(E, id, ancho) {
   manchas(E, id, W, H, az);
   const pel = peligros(id), trampas = [...pel.lava, ...pel.hielo, ...pel.agua];
   carretera(E, O, L, ancho, S, trampas);
+  quitamiedos(E, O, L, ancho, id);
   const c = { E, O, A, id, def, L, W, H, az, ancho, S,
     // ¿a cuánto está la carretera? (px, hasta el borde del asfalto)
     lejos: (x, y) => { let d = Infinity; for (let i = 0; i < L.length; i += 2) d = Math.min(d, (L[i].x - x) ** 2 + (L[i].y - y) ** 2); return Math.sqrt(d) - ancho / 2; },
@@ -85,6 +86,33 @@ function carretera(E, O, L, ancho, S, trampas) {
     for (let j = 0; j < 3; j++) for (let h = 1; h < 3; h++) O.malla('liso', rueda, m(x + Math.cos(a.ang) * (j - 1) * 25), 0.12 + h * 0.22, m(y + Math.sin(a.ang) * (j - 1) * 25), { sx: 0.3, sy: 0.3, sz: 0.34, rx: Math.PI / 2, color: h === 1 ? S.borde[0] : 0x24242c, ao: 0 });
     if (k % 6 === 0) { O.caja('liso', m(x + a.nx * s * 40), 0.5, m(y + a.ny * s * 40), 1.4, 0.7, 0.1, { ry: -a.ang, rx: 0, color: 0x1b1b2f, ao: 0 }); for (const q of [-0.35, 0.1]) O.caja('liso', m(x + a.nx * s * 34) + Math.cos(a.ang) * q, 0.68, m(y + a.ny * s * 34) + Math.sin(a.ang) * q, 0.24, 0.34, 0.06, { ry: -a.ang, color: 0xffd23f, ao: 0 }); }
   }
+}
+// quitamiedos a los dos lados de toda la pista: barrera con la cara de arriba ancha (se ve desde el dron),
+// franja de color, postes y reflectantes. Está justo donde el servidor frena a los coches.
+const BARRERA = {
+  ciudad: { lado: 0x9aa4b2, arriba: 0xeef2f6, franja: [0xffd23f, 0x1b1b2f], poste: 0x5b6472, luz: 0xff4d4d },
+  playa: { lado: 0xb5713c, arriba: 0xf3c98b, franja: [0x3ec1ff, 0xffffff], poste: 0x8a5528, luz: 0xffffff },
+  volcan: { lado: 0x4a3f48, arriba: 0x8f8088, franja: [0xff7b2e, 0x2a2024], poste: 0x2a2226, luz: 0xffd23f },
+  nieve: { lado: 0xa9bdd4, arriba: 0xffffff, franja: [0xe63946, 0xffffff], poste: 0x5b6b80, luz: 0xff4d4d },
+};
+function quitamiedos(E, O, L, ancho, id) {
+  const B = BARRERA[id], n = L.length, R = ancho / 2 + VALLA, pos = [], nor = [], col = [], ix = [], c1 = new THREE.Color();
+  for (const s of [-1, 1]) {
+    // en las horquillas, por dentro, la barrera se cruzaría consigo misma: ahí se recorta
+    const bien = L.map((q) => { const x = q.x + q.nx * s * R, y = q.y + q.ny * s * R; return !L.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < (R - 5) ** 2); });
+    const perfil = [[0, 0, -1, 0], [0, 0.78, -1, 0], [0, 0.78, 0, 1], [6, 0.8, 0, 1], [6, 0.8, 0, 1], [17, 0.8, 0, 1], [17, 0.8, 0, 1], [23, 0.78, 0, 1], [23, 0.78, 1, 0], [23, 0, 1, 0]];
+    const pon = (k, tono) => { const q = L[k % n], b = pos.length / 3; perfil.forEach(([d, y, h, v], j) => { const D = R + d; pos.push(m(q.x + q.nx * s * D), y, m(q.y + q.ny * s * D)); nor.push(q.nx * s * h, v, q.ny * s * h); c1.set(j < 2 || j > 7 ? B.lado : j === 4 || j === 5 ? B.franja[tono] : B.arriba); col.push(c1.r, c1.g, c1.b); }); return b; };
+    for (let k = 0; k < n; k++) {
+      if (!bien[k] || !bien[(k + 1) % n]) continue;
+      const tono = Math.floor(k / 3) % 2, a = pon(k, tono), b = pon(k + 1, tono);
+      for (let j = 0; j < perfil.length - 1; j += 2) ix.push(a + j, a + j + 1, b + j, b + j, a + j + 1, b + j + 1);
+      const q = L[k], X = m(q.x + q.nx * s * (R + 11.5)), Z = m(q.y + q.ny * s * (R + 11.5));
+      if (k % 6 === 3) O.caja('metal', X, 0, Z, 0.22, 0.84, 0.66, { ry: -q.ang, color: B.poste, ao: 0 });
+      if (k % 6 === 3) O.malla('liso:luz', bola, X, 0.86, Z, { sx: 0.1, sy: 0.07, sz: 0.1, color: B.luz });
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix);
+  const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); o.castShadow = o.receiveShadow = true; E.mundo.add(o);
 }
 // arco de salida con cuadros, semáforo y parrilla pintada
 function salida(c) {
@@ -146,8 +174,8 @@ function ciudad(c) {
     else { O.cil('madera', x + 0.5, y + 0.5, z - 0.3, 0.55, 0.6, 1.0, { seg: 12, color: 0xc79a6a, ao: 0 }); O.cil('metal', x + 0.5, y + 1.5, z - 0.3, 0.03, 0.66, 0.4, { seg: 12, color: 0x8a5a4a, ao: 0 }); O.caja('hormigon', x - 0.8, y, z + 0.5, 1.1, 0.9, 1.1, { color: 0xe0dcd2, ao: 0 }); }
   });
   // coches aparcados, árboles y farolas a lo largo de la calle
-  for (let k = 6; k < L.length; k += 5) for (const s of [-1, 1]) { const q = L[k], x = q.x + q.nx * s * (ancho / 2 + 48), y = q.y + q.ny * s * (ancho / 2 + 48); if (c.lejos(x, y) < 30 || !c.cabe(x, y, 26)) continue; const X = m(x), Z = m(y), t = az(); if (t < 0.45) { O.cil('corteza', X, 0, Z, 0.09, 0.13, 1.7, { seg: 7, color: 0xc49a78 }); O.cil('tierra', X, 0, Z, 0.5, 0.5, 0.06, { seg: 14, color: 0x8a6a4a }); for (let j = 0; j < 3; j++) O.malla('hojas', geoCopa(az, 1), X + (az() - 0.5) * 0.7, 1.9 + j * 0.35, Z + (az() - 0.5) * 0.7, { sx: 0.85, sy: 0.7, sz: 0.85, color: [0x8cc265, 0x7ab356, 0xa3cc6b][j], ao: 0 }); } else if (t < 0.72) { O.cil('metal', X, 0, Z, 0.05, 0.09, 4.4, { seg: 7, color: 0x5a606c }); O.caja('metal', X - q.nx * s * 0.7, 4.35, Z - q.ny * s * 0.7, 1.5, 0.09, 0.12, { ry: -Math.atan2(q.ny, q.nx), color: 0x5a606c, ao: 0 }); O.malla('liso:luz', bola, X - q.nx * s * 1.35, 4.3, Z - q.ny * s * 1.35, { sx: 0.26, sy: 0.1, sz: 0.26, color: 0xfff1b8 }); } }
-  for (let k = 14; k < L.length; k += 11) { const s = az() < 0.5 ? 1 : -1, q = L[k], x = q.x + q.nx * s * (ancho / 2 + 52), y = q.y + q.ny * s * (ancho / 2 + 52); if (c.lejos(x, y) < 38 || !c.cabe(x, y, 52)) continue; cocheRoto({ O }, m(x), m(y), -q.ang, 3.9, 1.75, 1.35, k % 4, az, { color: [0xff5a5f, 0x3ec1ff, 0xffd23f, 0xffffff, 0x7ae582, 0x9b5de5][az() * 6 | 0], sano: true }); }
+  for (let k = 6; k < L.length; k += 5) for (const s of [-1, 1]) { const q = L[k], x = q.x + q.nx * s * (ancho / 2 + 66), y = q.y + q.ny * s * (ancho / 2 + 66); if (c.lejos(x, y) < 50 || !c.cabe(x, y, 26)) continue; const X = m(x), Z = m(y), t = az(); if (t < 0.45) { O.cil('corteza', X, 0, Z, 0.09, 0.13, 1.7, { seg: 7, color: 0xc49a78 }); O.cil('tierra', X, 0, Z, 0.5, 0.5, 0.06, { seg: 14, color: 0x8a6a4a }); for (let j = 0; j < 3; j++) O.malla('hojas', geoCopa(az, 1), X + (az() - 0.5) * 0.7, 1.9 + j * 0.35, Z + (az() - 0.5) * 0.7, { sx: 0.85, sy: 0.7, sz: 0.85, color: [0x8cc265, 0x7ab356, 0xa3cc6b][j], ao: 0 }); } else if (t < 0.72) { O.cil('metal', X, 0, Z, 0.05, 0.09, 4.4, { seg: 7, color: 0x5a606c }); O.caja('metal', X - q.nx * s * 0.7, 4.35, Z - q.ny * s * 0.7, 1.5, 0.09, 0.12, { ry: -Math.atan2(q.ny, q.nx), color: 0x5a606c, ao: 0 }); O.malla('liso:luz', bola, X - q.nx * s * 1.35, 4.3, Z - q.ny * s * 1.35, { sx: 0.26, sy: 0.1, sz: 0.26, color: 0xfff1b8 }); } }
+  for (let k = 14; k < L.length; k += 11) { const s = az() < 0.5 ? 1 : -1, q = L[k], x = q.x + q.nx * s * (ancho / 2 + 88), y = q.y + q.ny * s * (ancho / 2 + 88); if (c.lejos(x, y) < 70 || !c.cabe(x, y, 52)) continue; cocheRoto({ O }, m(x), m(y), -q.ang, 3.9, 1.75, 1.35, k % 4, az, { color: [0xff5a5f, 0x3ec1ff, 0xffd23f, 0xffffff, 0x7ae582, 0x9b5de5][az() * 6 | 0], sano: true }); }
 }
 
 // ============================================================

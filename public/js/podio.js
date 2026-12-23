@@ -10,6 +10,7 @@
 // ============================================================
 
 import { AnimPersonaje, dibujarPersonaje } from './personaje.js';
+import { hayMunecos, prepararMunecos, dibujarMuneco } from './munecos.js';
 
 const LINEA = '#1b1b2f';
 const COLORES_ESCALON = ['#ffd23f', '#d9dde8', '#e09f5a'];
@@ -81,6 +82,15 @@ export class Podio {
     foco.addColorStop(0, 'rgba(255,230,120,0.35)'); foco.addColorStop(1, 'rgba(255,230,120,0)');
     ctx.fillStyle = foco; ctx.fillRect(0, 0, W, H);
 
+    // los muñecos 3D con su outfit: el primero baila, el segundo aplaude y el tercero da saltitos
+    const con3d = hayMunecos(), escalaDe = (n) => Math.min(0.68, (H * 0.52) / 165, (anchoEsc / Math.max(1, n)) / 88);
+    const saltoDe = (pos, i) => (pos === 0 ? Math.max(0, Math.sin(t * 2.2 + i) - 0.85) * 160 : pos === 2 ? Math.max(0, Math.sin(t * 5 + i)) * 14 : 0);
+    if (con3d) {
+      prepararMunecos(orden.flatMap((pos) => this.grupos[pos].map((j, i) => ({
+        clave: 'podio' + j.id, info: j, vx: 0, vy: 0, z: 0, ang: Math.PI / 2 - (pos === 1 ? -0.3 : pos === 2 ? 0.3 : 0), incl: 6, expr: pos === 0 ? 'celebra' : 'feliz',
+        emote: pos === 1 ? { id: 'aplauso', edad: 0.3 + (t * 1 % 1.9) } : null, ppm: 76 * escalaDe(this.grupos[pos].length) * dpr,
+      }))), dt);
+    }
     orden.forEach((pos, k) => {
       const grupo = this.grupos[pos];
       const x = x0 + k * anchoEsc;
@@ -97,18 +107,20 @@ export class Podio {
 
       // personajes encima del escalón
       const n = grupo.length;
-      const escala = Math.min(0.55, (H * 0.5) / 165, (anchoEsc / Math.max(1, n)) / 95);
+      const escala = con3d ? escalaDe(n) : Math.min(0.55, (H * 0.5) / 165, (anchoEsc / Math.max(1, n)) / 95);
       grupo.forEach((j, i) => {
         const px = x + anchoEsc * ((i + 0.5) / n);
         const anim = this.animDe(j.id);
         // los ganadores saltan y bailan; los segundos aplauden; los terceros saludan
         let z = 0, expr = 'feliz';
-        if (pos === 0) { expr = 'celebra'; z = Math.max(0, Math.sin(t * 5 + i)) * 45; }
+        if (con3d) z = saltoDe(pos, i);
+        else if (pos === 0) { expr = 'celebra'; z = Math.max(0, Math.sin(t * 5 + i)) * 45; }
         else if (pos === 1) { z = Math.max(0, Math.sin(t * 3 + i)) * 12; }
-        anim.actualizar(dt, { expr, z, vx: pos === 0 ? Math.sin(t * 4 + i) * 60 : 0 });
+        if (!con3d) anim.actualizar(dt, { expr, z, vx: pos === 0 ? Math.sin(t * 4 + i) * 60 : 0 });
         ctx.save();
         ctx.translate(px, top - z * escala);
-        dibujarPersonaje(ctx, { ...j, tipo: j.tipo || null, anim, expr, escala });
+        if (con3d) dibujarMuneco(ctx, 'podio' + j.id, 76 * escala);
+        else dibujarPersonaje(ctx, { ...j, tipo: j.tipo || null, anim, expr, escala });
         ctx.restore();
         // nombre (y texto extra)
         ctx.font = `bold ${Math.max(11, 15 * escala * 2)}px "Trebuchet MS", sans-serif`;

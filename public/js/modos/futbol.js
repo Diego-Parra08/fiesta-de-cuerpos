@@ -16,6 +16,7 @@
 import { dibujarElementosSuelo, objetosMapa, dibujarMuro } from '../mapa.js';
 import { paredesFutbol } from '../compartido/fisica.mjs';
 import { estrella, AnimPersonaje, dibujarPersonaje } from '../personaje.js';
+import { hayMunecos, prepararMunecos, dibujarMuneco, patada } from '../munecos.js';
 import { sonido, vibrar, grada, musica } from '../audio.js';
 
 const LINEA = '#1b1b2f';
@@ -293,8 +294,13 @@ export function opcionesJugador(vista, p, info) {
     guantes: !!p.gk,                  // portero
     rotas: !!p.rt,                    // ¡le acaban de hacer una segada!
     yeso: !!p.ys,                     // ya le han curado (escayola)
+    tam: p.p === 'muro' ? 1.14 : 1,   // Muro es más grandote
+    muneco: { guantes: !!p.gk, yeso: !!p.ys, pose: p.sl ? 'segada' : p.es ? 'estirada' : p.rt ? 'roto' : p.gk ? 'portero' : null, ...(p.sl ? { ang: p.vx >= 0 ? 0 : Math.PI } : p.es ? { ang: Math.PI / 2 } : {}) },
   };
 }
+// el poder que lleva cada uno, junto a su nombre
+const INSIGNIA = { rayo: '⚡', muro: '🧱', iman: '🧲', canon: '💣', fantasma: '👻', hielo: '❄️' };
+export function insignia(vista, p) { return INSIGNIA[p.p] || ''; }
 
 export function decorarJugador(ctx, vista, p, capa) {
   const t = performance.now() / 1000;
@@ -397,12 +403,14 @@ export function efecto(vista, e) {
       return true;
     }
     case 'chute':
+      patada(e.id);
       vista.particulasEn(e.x, e.y, e.canon ? 20 : 6, e.canon ? ['#ff9f1c', '#555', '#ffd23f'] : ['#ffffff'], e.canon ? 500 : 200);
       if (e.canon) { vista.texto('¡BUM!', e.x, e.y - 90, '#ff9f1c', 1.4); vista.temblor = 16; sonido.canon(); }
       else sonido.pum(Math.min(1, 0.4 + e.f / 25));
       if (soyYo) vibrar(e.canon ? 90 : 30);
       return true;
     case 'fallo':
+      patada(e.id);
       vista.texto('¡al aire!', e.x, e.y - 150, '#ffffff', 0.7);
       sonido.fiu(soyYo ? 1 : 0.4);
       return true;
@@ -542,6 +550,14 @@ export function estadoBotones(vista) {
 // ============================================================
 //  Cine: médicos (en el mundo) y bandas de película (en pantalla)
 // ============================================================
+// bata blanca, pantalón blanco y cruz roja en el pecho, la espalda y la gorra
+const cruz = (g, T) => {
+  const J = g.userData.J, rojo = new T.MeshLambertMaterial({ color: 0xd90429 }), blanco = new T.MeshLambertMaterial({ color: 0xffffff });
+  const pon = (p, x, y, z, e, m, dx, dy) => { const o = new T.Mesh(new T.BoxGeometry(0.03, dy, dx), m); o.position.set(x, y, z); o.scale.setScalar(e); p.add(o); };
+  for (const s of [-1, 1]) { pon(J.pecho, s * 0.165, 0.1, 0, 1, blanco, 0.2, 0.2); pon(J.pecho, s * 0.172, 0.1, 0, 1, rojo, 0.05, 0.16); pon(J.pecho, s * 0.172, 0.1, 0, 1, rojo, 0.16, 0.05); }
+};
+const MEDICO = [0, 1].map((i) => ({ nombre: 'Médico ' + i, color: '#ffffff', acento: '#ffffff', sombrero: 'gorra', alCrear: cruz }));
+
 export function encima(ctx, vista, estado, dt) {
   const c = vista.fut.cine;
   if (!c || c.tipo !== 'segada' || c.t < 2.0 || c.t > 4.3 || !estado) return;
@@ -556,8 +572,10 @@ export function encima(ctx, vista, estado, dt) {
   else y = v.y - 30 + (desdeY - (v.y - 30)) * ((f - 0.7) / 0.3);
   const carrera = f < 0.3 || f >= 0.7;
   const t = performance.now() / 1000;
+  const con3d = vista.con3d && prepararMunecos([0, 1].map((i) => ({ clave: 'medico' + i, info: MEDICO[i], vx: 0, vy: carrera ? (f < 0.3 ? 420 : -420) : 0, z: 0, expr: 'feliz', mirar: { x: i ? -1 : 1, y: 0 }, ppm: 70 * vista.escala * vista.dpr })), dt * 2.5);
   vista.fut.medicos.forEach((anim, i) => {
     const x = v.x + (i ? 55 : -55);
+    if (con3d) { ctx.save(); ctx.translate(x, y + (i ? 6 : 0)); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 0, 30, 12, 0, 0, 7); ctx.fill(); dibujarMuneco(ctx, 'medico' + i, 70); ctx.restore(); return; }
     anim.actualizar(dt * 4, { vx: carrera ? 400 : 0, vy: 0, expr: carrera ? 'esfuerzo' : 'feliz' });
     ctx.save(); ctx.translate(x, y + (i ? 6 : 0));
     dibujarPersonaje(ctx, { color: '#f8f9fa', anim, expr: carrera ? 'esfuerzo' : 'feliz', escala: 0.8 });
@@ -751,6 +769,13 @@ function dibujarPenalti(ctx, vista, estado, c, dt, W, H) {
   const portero = estado.jugadores.find((q) => q.id === c.portero);
   const balon = estado.balon;
   const cosas = [];
+  // los dos, con su muñeco del vestíbulo (el portero de frente, el que chuta de espaldas)
+  const con3d = hayMunecos(), pet = [], PM = 66 * K_PERSONAJE;
+  const eq = (id) => { const i = sala.get(id) || { color: '#cccccc', nombre: '?' }; return { ...i, acento: COLOR[i.equipo] || i.color }; };
+  if (con3d && portero) { const pd = aDU(portero.x, portero.y), des = pd.u / (0.65 * g); pet.push({ clave: portero.id, info: eq(portero.id), vx: 0, vy: 0, z: 0, ang: Math.PI / 2, incl: 5, expr: portero.c === 'celebra' ? 'celebra' : 'feliz', guantes: true, pose: Math.abs(des) > 0.15 ? 'estirada' : 'portero', ppm: P(pd.u, pd.d, 0).k * PM * esc * vista.dpr }); }
+  if (con3d && tirador) { const td = aDU(tirador.x, tirador.y); pet.push({ clave: tirador.id, info: eq(tirador.id), vx: 0, vy: c.etapa === 'tiro' && c.t < 0.8 ? -300 : 0, z: 0, ang: -Math.PI / 2, incl: 8, expr: tirador.c === 'celebra' ? 'celebra' : 'feliz', yeso: !!tirador.ys, ppm: P(td.u, td.d, 0).k * PM * esc * vista.dpr }); }
+  if (pet.length) prepararMunecos(pet, dt);
+  const sombra = (k) => { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 0, 17 * k, 5 * k, 0, 0, 7); ctx.fill(); };
 
   if (balon) {
     const bd = aDU(balon.x, balon.y);
@@ -792,12 +817,14 @@ function dibujarPenalti(ctx, vista, estado, c, dt, W, H) {
     cosas.push({ d: pd.d, dibujar: () => {
       const p = P(pd.u + baile, pd.d, 0);
       ctx.save(); ctx.translate(p.x, p.y);
+      if (con3d) sombra(p.k);
       if (Math.abs(desvio) > 0.15) {                     // ¡estirada!
         ctx.translate(0, -50 * p.k * K_PERSONAJE);
         ctx.rotate(Math.max(-1, Math.min(1, desvio)) * 1.25);
         ctx.translate(0, 50 * p.k * K_PERSONAJE);
       }
-      dibujarPersonaje(ctx, { ...info, tipo: portero.p, camiseta: COLOR[info.equipo], guantes: true,
+      if (con3d) { ctx.translate(0, -portero.z * p.k * K_PERSONAJE); dibujarMuneco(ctx, portero.id, p.k * PM); }
+      else dibujarPersonaje(ctx, { ...info, tipo: portero.p, camiseta: COLOR[info.equipo], guantes: true,
         expr: portero.c, anim: f.animPortero, z: portero.z, escala: p.k * K_PERSONAJE });
       ctx.restore();
     } });
@@ -810,7 +837,8 @@ function dibujarPenalti(ctx, vista, estado, c, dt, W, H) {
     cosas.push({ d: td.d, dibujar: () => {
       const p = P(td.u, td.d, 0);
       ctx.save(); ctx.translate(p.x, p.y);
-      dibujarPersonaje(ctx, { ...info, tipo: tirador.p, camiseta: COLOR[info.equipo], yeso: tirador.ys,
+      if (con3d) { sombra(p.k); dibujarMuneco(ctx, tirador.id, p.k * PM); }
+      else dibujarPersonaje(ctx, { ...info, tipo: tirador.p, camiseta: COLOR[info.equipo], yeso: tirador.ys,
         espaldas: true, dorsal: 7, expr: 'esfuerzo', anim: f.animTirador, z: 0, escala: p.k * K_PERSONAJE });
       ctx.restore();
     } });

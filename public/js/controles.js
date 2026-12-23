@@ -6,6 +6,8 @@
 //    - el primer dedo que toca la mitad IZQUIERDA es el joystick
 //      (aparece justo donde pones el pulgar)
 //    - los dedos que tocan un botón lo mantienen pulsado
+//  Hay modos con VOLANTE en vez de joystick (coches de choque): se
+//  gira con el pulgar y el botón de encima dice y cambia la marcha.
 //  En el ordenador también funciona con teclado (para probar):
 //    WASD / flechas = mover,  Espacio/J = botón A,
 //    Shift/K = botón B,  L = botón C,  U = botón D
@@ -20,6 +22,15 @@ const TECLAS = {
   KeyA: 'izq', ArrowLeft: 'izq', KeyD: 'der', ArrowRight: 'der',
   Space: 'a', KeyJ: 'a', ShiftLeft: 'b', ShiftRight: 'b', KeyK: 'b', KeyL: 'c', KeyQ: 'c', KeyU: 'd', KeyE: 'e', KeyO: 'f',
 };
+
+const TOPE = 105;           // grados que gira el volante hasta el tope
+const VOLANTE = `<svg viewBox="0 0 200 200" aria-hidden="true">
+  <circle cx="100" cy="100" r="86" fill="none" stroke="#0d0e16" stroke-width="27"/><circle cx="100" cy="100" r="86" fill="none" stroke="#33374a" stroke-width="20"/>
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#5a607a" stroke-width="2.5" opacity=".8"/>
+  ${[[-62, 38], [62, 38], [142, 26], [218, 26]].map(([a, l]) => `<circle cx="100" cy="100" r="86" fill="none" stroke="#1b1d29" stroke-width="22" stroke-dasharray="${l * 1.5} 600" transform="rotate(${a - 90 - l / 2} 100 100)"/>`).join('')}
+  <path d="M22 92 C50 84 62 88 74 90 L74 112 C60 114 48 116 24 112 Z M178 92 C150 84 138 88 126 90 L126 112 C140 114 152 116 176 112 Z M88 122 L112 122 L116 182 C106 186 94 186 84 182 Z" fill="#8d95ab" stroke="#0d0e16" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="100" cy="103" r="31" fill="#1b1d29" stroke="#0d0e16" stroke-width="4"/><circle cx="100" cy="103" r="20" fill="#ff5a8a" stroke="#ffffff" stroke-width="3"/>
+  <rect x="91" y="1" width="18" height="26" rx="4" fill="#ffd23f" stroke="#0d0e16" stroke-width="3"/></svg>`;
 
 export class Controles {
   constructor(raiz, alCambiar) {
@@ -42,7 +53,11 @@ export class Controles {
     this.pista = document.createElement('div'); this.pista.className = 'joy-pista';
     this.pista.textContent = 'Pon el pulgar aquí para moverte';
     this.botonera = document.createElement('div'); this.botonera.className = 'botonera';
-    raiz.append(this.base, this.pomo, this.pista, this.botonera);
+    // Volante y palanca de marchas (solo en los modos que lo piden)
+    this.volante = document.createElement('div'); this.volante.className = 'volante oculto'; this.volante.innerHTML = VOLANTE;
+    this.palanca = document.createElement('div'); this.palanca.className = 'palanca oculto';
+    this.conVolante = false; this.marcha = 1; this.volId = null; this.volAng = 0; this.volAnt = 0;
+    raiz.append(this.base, this.pomo, this.pista, this.botonera, this.volante, this.palanca);
 
     const opc = { passive: false };
     raiz.addEventListener('pointerdown', (e) => this.alBajar(e), opc);
@@ -69,8 +84,10 @@ export class Controles {
     this.botonera.innerHTML = '';
     this.raiz.querySelectorAll('.boton-izq').forEach((el) => el.remove());
     this.teclasModo = op.teclas || {}; this.raton = !!op.raton;
+    this.conVolante = !!op.volante; this.volante.classList.toggle('oculto', !this.conVolante); this.palanca.classList.toggle('oculto', !this.conVolante); this.ponerMarcha(1); this.girarVolante(0);
     this.externos.clear(); this.alternas.clear(); this.defs = new Map(botones.map((b) => [b.id, b]));
-    this.pista.textContent = 'Pon el pulgar aquí para moverte';
+    this.pista.textContent = this.conVolante ? 'Pulgar en el volante: acelera y gira' : 'Pon el pulgar aquí para moverte';
+    this.pista.classList.toggle('pista-volante', this.conVolante);
     this.estado.b = {};
     // Posiciones en arco, como en un mando: el principal abajo a la derecha y más grande
     const sitios = [
@@ -151,6 +168,14 @@ export class Controles {
       this.recalcularBotones();
       return;
     }
+    if (this.conVolante) {
+      if (e.target.closest && e.target.closest('.palanca')) { this.ponerMarcha(-this.marcha); if (this.volId !== null) this.ponerEje(this.estado.x, -this.marcha); return; }
+      if (this.volId !== null || e.clientX > window.innerWidth * 0.5) return;
+      // mientras el pulgar está en el volante, el coche acelera hacia donde diga la palanca
+      this.volId = e.pointerId; this.raiz.setPointerCapture?.(e.pointerId); this.volAnt = this.anguloDedo(e); this.pista.classList.add('oculto'); this.volante.classList.add('cogido');
+      this.ponerEje(this.estado.x, -this.marcha);
+      return;
+    }
     if (this.joyId === null && e.clientX < window.innerWidth * 0.55) {
       this.joyId = e.pointerId;
       this.raiz.setPointerCapture?.(e.pointerId);
@@ -167,7 +192,29 @@ export class Controles {
   // el ratón (o el propio modo) pulsa y suelta botones
   pulsar(id, v) { if (!this.activo) return; if (v) this.externos.add(id); else this.externos.delete(id); this.recalcularBotones(); }
 
+  // ---------- volante ----------
+  ponerMarcha(m) { this.marcha = m; this.palanca.innerHTML = m > 0 ? '<b>▲</b> ADELANTE' : '<b>▼</b> MARCHA ATRÁS'; this.palanca.classList.toggle('atras', m < 0); }
+  girarVolante(g) { this.volAng = Math.max(-TOPE, Math.min(TOPE, g)); this.volante.firstElementChild.style.transform = `rotate(${this.volAng}deg)`; }
+  anguloDedo(e) { const c = this.volante.getBoundingClientRect(), dx = e.clientX - (c.left + c.width / 2), dy = e.clientY - (c.top + c.height / 2); this.volX = e.clientX; this.volR = Math.hypot(dx, dy) / (c.width / 2); return Math.atan2(dy, dx) * 180 / Math.PI; }
+  moverVolante(e) {
+    e.preventDefault();
+    const x0 = this.volX, a = this.anguloDedo(e); let d = a - this.volAnt; this.volAnt = a;
+    while (d > 180) d -= 360; while (d < -180) d += 360;
+    // cerca del centro el ángulo del dedo baila: ahí se gira moviéndolo a los lados
+    if (this.volR < 0.42) d = (e.clientX - x0) * 1.5;
+    this.girarVolante(this.volAng + d);
+    const v = this.volAng / 80, x = Math.abs(v) < 0.05 ? 0 : Math.max(-1, Math.min(1, Math.sign(v) * Math.pow(Math.min(1, Math.abs(v)), 1.25)));
+    this.ponerEje(x, -this.marcha);
+  }
+  // al soltarlo, vuelve solo al centro
+  soltarVolante() {
+    this.volId = null; this.volante.classList.remove('cogido'); this.ponerEje(0, 0);
+    const volver = () => { if (this.volId !== null || Math.abs(this.volAng) < 1) { if (this.volId === null) this.girarVolante(0); return; } this.girarVolante(this.volAng * 0.78); requestAnimationFrame(volver); };
+    volver();
+  }
+
   alMover(e) {
+    if (e.pointerId === this.volId) { this.moverVolante(e); return; }
     if (e.pointerId !== this.joyId) return;
     e.preventDefault();
     let dx = e.clientX - this.joyCentro.x;
@@ -191,6 +238,7 @@ export class Controles {
   }
 
   alSubir(e) {
+    if (e.pointerId === this.volId) this.soltarVolante();
     if (e.pointerId === this.joyId) {
       this.joyId = null;
       this.base.classList.add('oculto');
@@ -214,6 +262,7 @@ export class Controles {
       let y = (this.teclas.has('abajo') ? 1 : 0) - (this.teclas.has('arriba') ? 1 : 0);
       const d = Math.hypot(x, y);
       if (d > 0) { x /= d; y /= d; }
+      if (this.conVolante) { if (y) this.ponerMarcha(y < 0 ? 1 : -1); this.girarVolante(x * 75); }
       this.ponerEje(x, y);
     } else {
       this.recalcularBotones();
@@ -247,7 +296,7 @@ export class Controles {
   }
 
   soltarTodo() {
-    this.joyId = null;
+    this.joyId = null; this.volId = null; this.volante.classList.remove('cogido'); this.girarVolante(0);
     this.dedosBoton.clear();
     this.teclas.clear(); this.externos.clear(); this.alternas.clear();
     this.base.classList.add('oculto');

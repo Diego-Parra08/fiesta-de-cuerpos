@@ -51,13 +51,19 @@ function base(u, haciaX, out) {
 // Mano i (0 izquierda, 1 derecha) con la muñeca en T (coordenadas del pecho).
 //  polo: hacia dónde apunta el codo · dedos/palma: orientación de la mano
 //  k: mezcla con la postura que ya tenía (0..1)
-export function mano(J, i, T, polo, dedos = null, palma = null, k = 1) {
+const _mh = new THREE.Matrix4(), _mc = new THREE.Matrix4();
+export function mano(J, i, T, polo, dedos = null, palma = null, k = 1, n = 0, T0 = T) {
   const L = i ? 'D' : 'I', s = i ? 1 : -1;
   const h = J['hombro' + L], c = J['codo' + L], m = J['muneca' + L];
   _S.copy(h.position);
   const ang = dosHuesos(T, BR, AB, polo);
   const qh = base(_u, ang > 0.02 ? _f : _p, new THREE.Quaternion());
   const qc = new THREE.Quaternion().setFromAxisAngle(_z.set(0, 0, 1), ang);
+  // brazos agrandados (gladiador, gigante…): se corrige lo que se desvía la mano por la escala
+  if (n < 4 && h.scale.x > 1.01) {
+    _mh.compose(h.position, qh, h.scale).multiply(_mc.compose(c.position, qc, c.scale)); const e = T0.clone().sub(V(0, 0, 0).copy(m.position).applyMatrix4(_mh));
+    if (e.length() > 0.006) return mano(J, i, T.clone().addScaledVector(e, 0.9), polo, dedos, palma, k, n + 1, T0);
+  }
   let qm = null;
   if (dedos) {
     const f = dedos.clone().normalize(), p = palma.clone().addScaledVector(f, -palma.dot(f)).normalize();
@@ -165,7 +171,7 @@ function montarMano(gr, mat, s, tipo) {
 // cambia el gesto de una mano (null = la mano normal)
 export function gesto(u, i, tipo) {
   if (!u.manoBase) return;
-  if (!tipo && i && u.arma && u.arma.mano.visible) tipo = 'puno';      // lleva la espada en la mano
+  if (!tipo && u.arma && u.arma.mano.visible && (i || u.arma.izq)) tipo = 'puno';      // lleva la espada (o el escudo) en la mano
   u.gestoAhora = u.gestoAhora || [undefined, undefined];
   if (u.gestoAhora[i] === tipo) return;
   u.gestoAhora[i] = tipo;
@@ -200,6 +206,10 @@ function hacerExpr(u) {
   pieza(be, esfera(16), M(0x3a0f10, { rugoso: 0.8 }), 0, 0, 0, 0.0125, 0.021, 0.046);
   for (let k = -2; k <= 2; k++) for (const y of [0.0075, -0.0065]) pieza(be, geo('diente', () => new THREE.BoxGeometry(0.008, 0.0115, 0.0135)), M(0xf7f3e8, { rugoso: 0.25 }), 0.0095 - Math.abs(k) * 0.0022, y - Math.abs(k) ** 2 * 0.0012, k * 0.0148, 1, 1 - Math.abs(k) * 0.12, 1);
   // cejas gordas de enfado y párpados cerrados (sirven también sobre la foto)
+  // ojos como platos (el susto): grandes, blancos y con la pupila pequeña
+  X.ojazos = new THREE.Group(); g.add(X.ojazos);
+  for (const s of [-1, 1]) { const [x, y, z] = en(0.036, s * 0.35, -0.012), o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = -s * 0.32; X.ojazos.add(o); pieza(o, esfera(20), M(0xffffff, { rugoso: 0.15 }), 0, 0, 0, 0.026, 0.043, 0.04); pieza(o, esfera(14), M(0x5a3a22, { rugoso: 0.2 }), 0.0215, 0, 0, 0.0065, 0.0165, 0.0165); pieza(o, esfera(12), M(0x0c0806, { rugoso: 0.1 }), 0.0255, 0, 0, 0.0045, 0.0095, 0.0095); pieza(o, esfera(8), M(0xffffff, { brillo: 0xffffff }), 0.029, 0.008, 0.006, 0.0025, 0.004, 0.004); }
+  X.cejasA = new THREE.Group(); g.add(X.cejasA); for (const s of [-1, 1]) { const [x, y, z] = en(0.102, s * 0.36, 0.004), c = new THREE.Group(); c.position.set(x, y, z); c.rotation.set(s * 0.2, -s * 0.36, 0, 'YXZ'); X.cejasA.add(c); pieza(c, cap(0.0085, 0.045), u.m.pelo, 0, 0, 0, 1, 1, 1, Math.PI / 2, 0, 0); }
   X.cejas = new THREE.Group(); g.add(X.cejas); X.parp = new THREE.Group(); g.add(X.parp); X.lag = []; X.humo = [];
   for (const s of [-1, 1]) {
     const c = new THREE.Group(); const [x, y, z] = en(0.078, s * 0.36, 0.006); c.position.set(x, y, z); c.rotation.set(-s * 0.45, -s * 0.36, 0, 'YXZ'); X.cejas.add(c);
@@ -227,6 +237,7 @@ export function expresion(u, e, t = 0) {
   const boca = e?.boca || 0, enf = e?.enfado || 0, par = e?.parpados || 0, lla = e?.llanto || 0, hum = e?.humo || 0;
   ver(X.bocaA, boca > 0.05 && !real); if (boca > 0.05) X.bocaA.scale.set(1, boca, 0.75 + boca * 0.25);
   ver(X.bocaE, enf > 0.05 && !real); if (enf > 0.05) X.bocaE.scale.set(1, enf, 1);
+  const oj = e?.ojazos || 0; ver(X.ojazos, oj > 0.05 && !real); ver(X.cejasA, oj > 0.05 && u.conFoto && !real); if (oj > 0.05) for (const o of X.ojazos.children) o.scale.set(oj, 0.75 + oj * 0.32, 0.75 + oj * 0.3);
   ver(X.cejas, enf > 0.05 && !real); ver(X.parp, par > 0.5 && !real && u.conFoto); u.ojosCerrados = par > 0.5;
   if (u.boca) u.boca.visible = boca <= 0.05 && enf < 0.3;
   if (u.cejas) for (const c of u.cejas) { c.visible = enf <= 0.05; c.position.y = 0.075 + (e?.cejasArriba || 0) * 0.022; }
@@ -309,14 +320,15 @@ export const EMOTAR = {
     }
     expresion(u, { llanto: k, parpados: k }, te);
   },
-  // ¡las manos a la cara y la boca abierta!
+  // ¡las manos a la cabeza, los ojos como platos y la boca abierta!
   sorpresa(J, te, k, u) {
-    const bote = te < 0.35 ? Math.sin(te / 0.35 * Math.PI) * 0.13 : 0, tem = Math.sin(te * 30) * 0.008 * k;
-    J.raiz.position.y = bote; J.raiz.position.x = -0.08 * suave(te / 0.35) * k;
-    J.pecho.rotation.z = 0.14 * k; J.cabeza.rotation.set(tem, tem, 0.05 * k);
-    if (bote) { J.musloI.rotation.z = 0.25; J.rodillaI.rotation.z = -0.4; J.musloD.rotation.z = -0.1; J.rodillaD.rotation.z = -0.3; } else { pie(J, 0, 0.02 + J.raiz.position.x, 0, 0); pie(J, 1, -0.06 + J.raiz.position.x, 0, 0.03); }
-    for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; mano(J, i, deCabeza(J, 0.085, -0.175, s * 0.135), V(0.1, -0.75, s * 1), dirCabeza(J, -0.1, 1, s * 0.05), dirCabeza(J, -0.25, 0, -s), k); gesto(u, i, 'plana'); }
-    expresion(u, { boca: k * (1.05 + Math.sin(te * 8) * 0.06), cejasArriba: k }, te);
+    const bote = te < 0.32 ? Math.sin(te / 0.32 * Math.PI) * 0.1 : 0, atras = suave(te / 0.3) * k, tem = Math.sin(te * 34) * 0.006 * k, resp = Math.sin(te * 5) * 0.012 * k;
+    J.raiz.position.y = bote - 0.02 * k; J.raiz.position.x = -0.07 * atras;
+    J.pecho.rotation.z = 0.1 * k + resp; J.cuello.rotation.z = -0.04 * k; J.cabeza.rotation.set(tem, tem + Math.sin(te * 2.2) * 0.06 * k, -0.02 * k);
+    if (bote) { J.musloI.rotation.z = 0.2; J.rodillaI.rotation.z = -0.35; J.musloD.rotation.z = -0.05; J.rodillaD.rotation.z = -0.25; } else { pie(J, 0, 0.05 + J.raiz.position.x, 0, -0.03); pie(J, 1, -0.05 + J.raiz.position.x, 0, 0.05); }
+    // las dos manos a los lados de la cabeza, por detrás de las orejas, y los codos bien abiertos
+    for (let i = 0; i < 2; i++) { const s = i ? 1 : -1, ap = 0.012 * Math.sin(te * 5 + i); mano(J, i, deCabeza(J, -0.035, -0.03 + ap, s * 0.215), V(0.12, 0.02, s), dirCabeza(J, -0.35, 0.85, -s * 0.5), dirCabeza(J, 0.18, 0.1, -s), k); gesto(u, i, 'plana'); J['hombro' + (i ? 'D' : 'I')].position.y = 0.225 + 0.03 * k; }
+    expresion(u, { boca: k * (1.45 + Math.sin(te * 7) * 0.05), cejasArriba: k * 1.4, ojazos: k * (1.04 + Math.sin(te * 9) * 0.03) }, te);
   },
   // palmadas de verdad (las palmas se juntan) diciendo que sí con la cabeza
   aplauso(J, te, k, u) {
@@ -405,30 +417,36 @@ export const BAILAR2 = {
   },
   // PASITO LATERAL: paso, junta, paso, junta… chasqueando los dedos
   lateral(J, t, u) {
-    const b = t * 1.25, w = b * Math.PI, x = Math.sin(w), alt = onda(w * 2);
-    const z0 = x * 0.2; J.raiz.position.z = z0; J.raiz.position.y = -0.035 + alt * 0.02;
-    // cada pie sale, y el otro va a juntarse (con un arco suave)
-    const zP = (f) => 0.2 * Math.sin(w + f); 
-    const zI = Math.min(0, 0) + zP(-0.55), zD = zP(0.55);
-    pie(J, 0, 0, Math.max(0, Math.cos(w - 0.55)) * 0.03, zI - 0.03); pie(J, 1, 0, Math.max(0, -Math.cos(w + 0.55)) * 0.03, zD + 0.03);
-    J.cadera.rotation.x = x * 0.1; J.pecho.rotation.x = -x * 0.16; J.cabeza.rotation.x = -x * 0.1; J.cabeza.rotation.z = -0.05 + alt * 0.1;
-    J.torso.rotation.y = x * 0.18;
-    for (let i = 0; i < 2; i++) { const s = i ? 1 : -1, k = onda(w * 2 + (i ? 0 : Math.PI)); mano(J, i, V(0.27, 0.1 + k * 0.07, s * (0.2 + 0.03 * k)), V(-0.4, -1, s * 0.6), V(0.5, 0.85, -s * 0.2), V(0, 0, -s)); gesto(u, i, 'puno'); }
+    const w = t * 1.3 * Math.PI, x = Math.sin(w), v = Math.cos(w), alt = 0.5 - 0.5 * Math.cos(w * 2);      // alt: 1 en cada lado
+    J.raiz.position.z = x * 0.2; J.raiz.position.y = -0.075 + alt * 0.028;
+    // el pie del lado al que va sale primero y el otro le sigue y se junta (todo ondas: sin tirones)
+    const des = 0.5, zI = 0.2 * Math.sin(w - des) - 0.045, zD = 0.2 * Math.sin(w + des) + 0.045;
+    pie(J, 0, 0, 0.045 * Math.cos(w - des) ** 2, zI, 0.12 * Math.cos(w - des) ** 2); pie(J, 1, 0, 0.045 * Math.cos(w + des) ** 2, zD, 0.12 * Math.cos(w + des) ** 2);
+    J.cadera.rotation.x = x * 0.1; J.torso.rotation.x = -x * 0.06; J.pecho.rotation.x = -x * 0.13; J.cabeza.rotation.x = -x * 0.08; J.cabeza.rotation.z = -0.04 + alt * 0.09;
+    J.torso.rotation.y = x * 0.2; J.pecho.rotation.y = x * 0.1; J.cabeza.rotation.y = -x * 0.12;
+    // los brazos acompañan de lado a lado y chasquean al llegar
+    for (let i = 0; i < 2; i++) { const s = i ? 1 : -1, k = 0.5 + 0.5 * Math.sin(w * 2 - 0.9 + (i ? 0 : 0.5)); mano(J, i, V(0.27 + k * 0.02, 0.04 + k * 0.1, s * 0.2 - x * 0.075), V(-0.45, -1, s * 0.7), V(0.55, 0.8, -s * 0.2 - x * 0.25), V(0, 0, -s)); gesto(u, i, 'puno'); }
+    void v;
   },
   // EL MOLINILLO: el brazo da vueltas enteras por fuera del cuerpo; la otra mano, en la cintura
-  molinillo(J, t) {
-    const V0 = 5.6, ciclo = P2 * 4 / V0, c = t % (ciclo * 2), dch = c < ciclo ? 1 : 0, k = suave(Math.min(c % ciclo, ciclo - c % ciclo) / 0.35);
-    const a = (c % ciclo) * V0, sm = Math.sin(a);
+  molinillo(J, t, u) {
+    const T = 3.4, n = Math.floor(t / T), c = t % T, dch = n % 2 ? 0 : 1, vueltas = 4;
+    // arranca despacio, coge velocidad y frena (velocidad continua); termina con la mano otra vez en la cintura
+    const f = c / T, a = P2 * vueltas * (f - Math.sin(P2 * f) / P2), k = suave(cl(f / 0.09)) * suave(cl((1 - f) / 0.09)), rap = 1 - Math.cos(P2 * f);
     for (let i = 0; i < 2; i++) {
-      const s = i ? 1 : -1;
+      const s = i ? 1 : -1, L = i ? 'D' : 'I';
       mano(J, i, V(0.05, -0.17, s * 0.235), V(-0.35, 0.05, s), V(0.6, -0.55, -s * 0.5), V(0, 0, -s));
-      if (i === dch) apuntar(J, i, V(Math.sin(a) * 0.92, -Math.cos(a) * 0.92, s * 0.42), 0.1, k);
+      if (i === dch) {
+        // el círculo se hace girando el hombro sobre su eje: así no da ningún salto al pasar por arriba
+        const h = J['hombro' + L], q = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -s * 0.36).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a));
+        h.quaternion.slerp(q, k); J['codo' + L].quaternion.slerp(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), 0.12), k); J['muneca' + L].quaternion.slerp(new THREE.Quaternion(), k);
+        gesto(u, i, 'puno');
+      } else gesto(u, i, 'plana');
     }
-    const s = dch ? 1 : -1;
-    J.torso.rotation.y = -s * sm * 0.16 * k; J.pecho.rotation.x = s * (0.05 - Math.cos(a) * 0.05) * k; J.pecho.rotation.z = -0.04 - sm * 0.05 * k;
-    J.cabeza.rotation.y = s * sm * 0.12 * k;
-    J.raiz.position.y = -0.045 - onda(a * 2 + 1) * 0.03; J.cadera.rotation.x = Math.sin(t * V0 / 2) * 0.06;
-    pie(J, 0, 0.03, 0, -0.08); pie(J, 1, -0.03, 0, 0.08);
+    const s = dch ? 1 : -1, sm = Math.sin(a), cm = Math.cos(a), e = rap * 0.5;
+    J.torso.rotation.y = -s * sm * 0.15 * e; J.pecho.rotation.x = s * (0.06 - cm * 0.05) * e; J.pecho.rotation.z = -0.03 - sm * 0.05 * e; J.cabeza.rotation.y = s * sm * 0.1 * e; J.cabeza.rotation.z = 0.03 + cm * 0.03 * e;
+    J.raiz.position.y = -0.05 + cm * 0.022 * e; J.cadera.rotation.x = -s * sm * 0.045 * e;
+    pie(J, 0, 0.04, 0, -0.08); pie(J, 1, -0.04, 0, 0.08);
   },
   // EL ASPERSOR: una mano en la nuca, el otro brazo estirado que barre a golpecitos… y vuelve de golpe
   aspersor(J, t, u) {
@@ -482,21 +500,26 @@ export const BAILAR2 = {
   },
   // EL GRIDDY: taconazos delante a saltitos con los brazos de péndulo… y las gafas
   griddy(J, t, u) {
-    const v = 3.1, b = t * v, q = Math.floor(b), f = b % 1, lado = Math.floor(q / 1) % 2;
-    const c = b % 12, gaf = suave((c - 8) / 0.6) * suave((12 - c) / 0.6);
-    const sal = Math.sin(f * Math.PI);
-    J.raiz.position.y = -0.055 + sal * 0.05; J.cadera.rotation.z = -0.1; J.pecho.rotation.z = -0.12 + onda(b * P2) * 0.05;
-    J.torso.rotation.y = Math.sin(b * Math.PI) * 0.13 * (1 - gaf); J.cabeza.rotation.z = 0.12 + onda(b * P2) * 0.07;
-    J.raiz.rotation.y = Math.sin(t * 0.9) * 0.35;
-    // una pierna tira el talón adelante (punta arriba) y la otra apoya un poco atrás
-    const kl = Math.sin(f * Math.PI) ** 1.3;
-    pie(J, lado, -0.05 + 0.38 * kl, 0.04 * kl, 0.015, lerp(0.3, -0.5, kl)); pie(J, 1 - lado, -0.05 - 0.04 * sal, 0.02 * sal, 0.015, 0.3);
-    // los dos brazos van juntos, doblados, adelante y atrás
-    const pen = Math.sin(b * Math.PI);
+    // Taconazos delante, un pie y luego el otro, dando un botecito en cada uno; los brazos se
+    // columpian juntos adelante y atrás y, sin parar los pies, las manos hacen unas gafas.
+    const b = t * 3.0, c = b % 14, gaf = suave((c - 8) / 0.8) * suave((13.4 - c) / 0.8);
+    const rit = 0.5 - 0.5 * Math.cos(b * P2);                       // 0 en cada taconazo, 1 entre medias (arriba)
+    const pen = Math.cos(b * Math.PI);                              // +1 brazos delante, -1 detrás
+    J.raiz.position.y = -0.115 + rit * 0.07; J.raiz.position.x = -0.05;
+    J.raiz.rotation.y = 0.42 * Math.sin(t * 0.75);
+    J.cadera.rotation.z = 0.07 - rit * 0.05; J.cadera.rotation.x = pen * 0.07 ; J.torso.rotation.z = 0.05; J.pecho.rotation.z = -0.13 + rit * 0.1;
+    J.torso.rotation.y = pen * 0.24 * (1 - gaf * 0.6); J.pecho.rotation.x = -pen * 0.1; J.pecho.rotation.y = pen * 0.1 * (1 - gaf);
+    J.cabeza.rotation.z = 0.03 + rit * 0.12; J.cabeza.rotation.y = -pen * 0.18 * (1 - gaf) + Math.sin(b * Math.PI / 2) * 0.42 * gaf; J.cabeza.rotation.x = pen * 0.08;
     for (let i = 0; i < 2; i++) {
-      const s = i ? 1 : -1;
-      mano(J, i, V(0.17 + pen * 0.17, -0.02 + pen * 0.09, s * 0.24), V(-1, -0.35, s * 0.35), V(1, 0.2, 0), V(0, 0, -s));
-      if (gaf > 0.01) mano(J, i, deCabeza(J, 0.12, -0.03, s * 0.175), V(0.15, 0.1, s), dirCabeza(J, 0.75, 0.5, -s * 0.7), dirCabeza(J, -0.65, 0.1, -s), gaf);
+      const s = i ? 1 : -1, p = (((b + i) % 2) + 2) % 2, d = p > 1 ? p - 2 : p;      // d: distancia (en tiempos) a su taconazo
+      const del = Math.exp(-((d / 0.42) ** 2)), ap = 1 - del, sube = Math.exp(-(((Math.abs(d) - 0.5) / 0.2) ** 2));
+      pie(J, i, -0.09 + 0.47 * del, 0.075 * sube, s * 0.012, -0.62 * del + 0.34 * ap * (0.4 + 0.6 * rit));
+      // péndulo grande con los codos doblados: delante a la altura del pecho, detrás pasada la cadera
+      const x = 0.1 + pen * 0.25, y = -0.13 + (pen > 0 ? 0.24 : 0.05) * pen * pen;
+      // de los brazos a las gafas se pasa moviendo el destino de la mano (por delante), no a saltos
+      const A = [V(x, y, s * (0.25 - 0.07 * Math.max(0, pen))), V(-0.9, -0.45, s * 0.5), V(0.9, 0.35 + pen * 0.4, -s * 0.15), V(0, 0, -s)];
+      const Z = [deCabeza(J, 0.12, -0.03, s * 0.175), V(0.05, -0.35, s), dirCabeza(J, 0.75, 0.5, -s * 0.7), dirCabeza(J, -0.65, 0.1, -s)];
+      A.forEach((v, n) => v.lerp(Z[n], gaf)); A[0].x += Math.sin(gaf * Math.PI) * 0.24; A[1].y -= Math.sin(gaf * Math.PI) * 0.5; mano(J, i, ...A);
       gesto(u, i, gaf > 0.5 ? 'gafas' : 'puno');
     }
   },
@@ -514,7 +537,8 @@ export const BAILAR2 = {
     // lazo dando vueltas por encima de la cabeza (derecha) o latigazo hacia atrás
     const a = t * 8.2;
     const g = onda(w * 0.5 * 2), mz2 = (A, B) => A.lerp(B, lat);
-    mano(J, 1, mz2(V(0.05 + Math.cos(a) * 0.075, 0.67, 0.27 + Math.sin(a) * 0.075), V(lerp(0.12, -0.18, g), lerp(0.4, -0.06, g), lerp(0.44, 0.36, g))),
+    const paso = Math.sin(lat * Math.PI) * 0.16;
+    mano(J, 1, mz2(V(0.05 + Math.cos(a) * 0.075, 0.67, 0.27 + Math.sin(a) * 0.075), V(lerp(0.16, -0.14, g), lerp(0.4, -0.06, g), lerp(0.47, 0.4, g))).add(V(paso, 0, paso)),
       mz2(V(0.1, 0.1, 1), V(-0.3, 0.3, 1)), mz2(V(Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4), V(lerp(0.2, -0.8, g), lerp(1, -0.5, g), 0.3)), V(0.2 - lat * 0.6, 0, -1));
     gesto(u, 1, 'puno');
     expresion(u, { boca: Math.max(0, Math.sin(t * 1.7)) > 0.35 ? 0.75 : 0, cejasArriba: 0.6 }, t);

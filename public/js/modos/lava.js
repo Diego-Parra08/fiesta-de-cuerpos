@@ -414,7 +414,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
       if (g) { E.mundo.remove(g); if (g.userData.sombra) E.mundo.remove(g.userData.sombra); }
       const info = vista.jugadoresSala.get(p.id) || { color: '#ccc', nombre: '?' };
       g = M.crearPersonaje(info.color, fantasma ? `👻 ${info.nombre}` : info.nombre, p.id === vista.miId ? '#ffd23f' : '#ffffff', info.quien);
-      if (info.traje) M.vestir(g, info.traje, { acento: info.color, tinte: 0.6 });   // su outfit del vestíbulo
+      M.vestirJugador(g, info);   // su outfit del vestíbulo
       if (fantasma) {
         g.traverse((o) => { if (o.material && !o.isSprite) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.45; o.material.depthWrite = false; } });
         const sabana = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 14, 1, true), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));

@@ -8,11 +8,13 @@
 // ============================================================
 
 export const ANCHO_PISTA = 250;
+// el quitamiedos va a esta distancia del borde del asfalto (px): por dentro de él no se puede salir nadie
+export const VALLA = 22;
 
 export const PISTAS = {
   ciudad: {
     nombre: 'Ciudad', ancho: 2900, alto: 2000, fondo: '#5d6573',
-    puntos: [[420, 520], [1300, 330], [2350, 420], [2560, 960], [1950, 1120], [2420, 1560], [1500, 1700], [640, 1560], [330, 1050]],
+    puntos: [[420, 520], [1300, 330], [2350, 380], [2570, 860], [2000, 1010], [1980, 1240], [2480, 1430], [2280, 1690], [1500, 1700], [640, 1560], [330, 1050]],
   },
   playa: {
     nombre: 'Playa', ancho: 2900, alto: 2000, fondo: '#f2d59b',
@@ -20,11 +22,11 @@ export const PISTAS = {
   },
   volcan: {
     nombre: 'Volcán', ancho: 2900, alto: 2000, fondo: '#3b2a2a',
-    puntos: [[420, 1560], [400, 560], [950, 330], [1320, 860], [1720, 330], [2450, 520], [2400, 1150], [1780, 1060], [1560, 1600], [920, 1380]],
+    puntos: [[420, 1560], [400, 560], [950, 330], [1220, 900], [1430, 880], [1720, 330], [2450, 520], [2400, 1150], [1780, 1060], [1560, 1600], [920, 1380]],
   },
   nieve: {
     nombre: 'Nieve', ancho: 2900, alto: 2000, fondo: '#eef6ff',
-    puntos: [[520, 480], [1450, 380], [2450, 520], [2480, 1050], [1800, 980], [1150, 1150], [1350, 1480], [2300, 1380], [2500, 1760], [1300, 1820], [420, 1450]],
+    puntos: [[500, 460], [1450, 330], [2420, 440], [2480, 900], [1800, 860], [1120, 960], [1120, 1250], [1500, 1370], [2300, 1300], [2560, 1530], [2280, 1790], [1300, 1790], [400, 1420]],
   },
 };
 
@@ -63,24 +65,16 @@ export function muestras(id) {
   return lista;
 }
 
-// Muestra más cercana a (x,y). "desde": índice anterior (busca cerca, más rápido)
-export function masCercana(lista, x, y, desde = -1, ventana = 40) {
-  const n = lista.length;
-  let mejor = 0, dm = Infinity;
-  if (desde >= 0) {
-    for (let k = -ventana; k <= ventana; k++) {
-      const i = (desde + k + n) % n, q = lista[i];
-      const d = (q.x - x) ** 2 + (q.y - y) ** 2;
-      if (d < dm) { dm = d; mejor = i; }
-    }
-    if (dm < (ANCHO_PISTA * 1.5) ** 2) return { i: mejor, d: Math.sqrt(dm) };
+// Distancia al centro de la pista midiendo por tramos, mirando solo cerca de la muestra "i":
+// así el quitamiedos sigue la curva suave y nadie salta de un tramo a otro
+export function alCentro(lista, x, y, i, ventana = 9) {
+  const n = lista.length; let dm = Infinity, px = 0, py = 0, k0 = i;
+  for (let k = -ventana; k <= ventana; k++) {
+    const a = lista[(i + k + n) % n], b = lista[(i + k + 1 + n) % n], dx = b.x - a.x, dy = b.y - a.y;
+    const f = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy))), qx = a.x + dx * f, qy = a.y + dy * f, d = (qx - x) ** 2 + (qy - y) ** 2;
+    if (d < dm) { dm = d; px = qx; py = qy; k0 = (i + k + (f > 0.5 ? 1 : 0) + n) % n; }
   }
-  for (let i = 0; i < n; i++) {
-    const q = lista[i];
-    const d = (q.x - x) ** 2 + (q.y - y) ** 2;
-    if (d < dm) { dm = d; mejor = i; }
-  }
-  return { i: mejor, d: Math.sqrt(dm) };
+  return { d: Math.sqrt(dm), x: px, y: py, i: k0 };
 }
 
 // Generador de números "al azar" repetible (para decorar igual en todos los móviles)
@@ -96,7 +90,7 @@ export function peligros(id) {
   for (let k = 1; k <= 7; k++) {
     const i = Math.floor((k / 8) * n + az() * 20) % n, q = L[i];
     const lado = az() < 0.5 ? 1 : -1;
-    if (id === 'volcan') out.lava.push({ x: q.x + q.nx * lado * (ANCHO_PISTA / 2 + 60), y: q.y + q.ny * lado * (ANCHO_PISTA / 2 + 60), r: 85 });
+    if (id === 'volcan') out.lava.push({ x: q.x + q.nx * lado * (ANCHO_PISTA / 2 - 34), y: q.y + q.ny * lado * (ANCHO_PISTA / 2 - 34), r: 58 });
     if (id === 'nieve') out.hielo.push({ x: q.x + q.nx * lado * 30, y: q.y + q.ny * lado * 30, r: 110 });
     if (id === 'playa') out.agua.push({ x: q.x + q.nx * lado * 40, y: q.y + q.ny * lado * 40, r: 80 });
     if (id === 'ciudad') for (const s of [-1, 1]) out.conos.push({ x: q.x + q.nx * s * 70 + q.ny * 0, y: q.y + q.ny * s * 70, r: 16 });

@@ -11,6 +11,7 @@
 
 import { sonido, vibrar } from '../audio.js';
 import { estrella, dibujarAccesorios } from '../personaje.js';
+import { dibujarTitere, MIEMBROS } from '../titere.js';
 import { dibujarBocadillo } from '../emotes.js';
 
 const LINEA = '#1b1b2f';
@@ -23,7 +24,6 @@ const AYUDA_PARTE = {
   todo: 'Vas solo: joystick = manos · A/B = pasos (alternando) · C = agarrar · D = saltar',
 };
 // segmentos de cada extremidad: [desde, codo/rodilla, mano/pie]
-const MIEMBROS = { bi: [1, 3, 4], bd: [1, 5, 6], pi: [2, 7, 8], pd: [2, 9, 10] };
 const FONDOS = {
   patio: ['#7ec8ff', '#d8f1ff', '#7bc96f'],
   cocina: ['#ffd6a5', '#fff1d6', '#e9c46a'],
@@ -512,141 +512,29 @@ function dibujarLlave(ctx, x, y) {
 }
 
 // ============================================================
-//  La marioneta de trapo
+//  La marioneta de madera
 // ============================================================
 function colorDe(vista, id) { return (vista.jugadoresSala.get(id) || {}).color || '#cccccc'; }
 
+// El títere de madera (public/js/titere.js) con los sombreros y complementos de los que lo llevan
+const memos = new Map();
 function dibujarMarioneta(ctx, vista, q, miGrupo, conHilos) {
-  const P = (i) => pt(q, i);
-  const colorEq = vista.coloresEquipo.get(q.id) || '#ff9f1c';
-  // color de cada extremidad = color de quien la lleva
-  const due = {};
-  for (const g of q.gr) for (const l of g.l) due[l] = g.ids;
-  const colorParte = (l) => (due[l] && due[l].length ? colorDe(vista, due[l][0]) : '#bbbbbb');
-  const mias = new Set(miGrupo ? miGrupo.l : []);
-  const t = performance.now() / 1000;
-
-  // hilos de la marioneta (cuelgan del cielo)
-  if (conHilos) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5;
-    for (const i of [0, 4, 6]) {
-      const p = P(i);
-      ctx.beginPath(); ctx.moveTo(p.x, p.y - 700);
-      if (q.cai) ctx.quadraticCurveTo(p.x + 40, p.y - 200, p.x, p.y); else ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    }
-  }
-
-  const miembro = (l, grosor) => {
-    const [a, b, c] = MIEMBROS[l].map(P);
-    const col = colorParte(l);
-    const brillo = mias.has(l);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    if (brillo) {
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.6 + 0.3 * Math.sin(t * 8)) + ')'; ctx.lineWidth = grosor + 14;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
-    }
-    ctx.strokeStyle = LINEA; ctx.lineWidth = grosor + 6;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
-    ctx.strokeStyle = col; ctx.lineWidth = grosor;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
-    // costuras
-    ctx.strokeStyle = 'rgba(27,27,47,0.5)'; ctx.lineWidth = 2;
-    for (const [p1, p2] of [[a, b], [b, c]]) {
-      const dx = p2.x - p1.x, dy = p2.y - p1.y, d = Math.hypot(dx, dy) || 1;
-      const nx = -dy / d * 5, ny = dx / d * 5;
-      for (let k = 0.25; k < 1; k += 0.25) { const x = p1.x + dx * k, y = p1.y + dy * k; ctx.beginPath(); ctx.moveTo(x - nx, y - ny); ctx.lineTo(x + nx, y + ny); ctx.stroke(); }
-    }
-    // mano (manopla) o pie (calcetín)
-    ctx.lineWidth = 3; ctx.strokeStyle = LINEA;
-    if (l[0] === 'b') {
-      const cerrada = q.ag[l === 'bi' ? 0 : 1];
-      ctx.fillStyle = cerrada ? shade(col, -40) : col;
-      ctx.beginPath(); ctx.arc(c.x, c.y, cerrada ? 9 : 11, 0, 7); ctx.fill(); ctx.stroke();
-    } else {
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.ellipse(c.x + q.fa * 6, c.y + 2, 14, 8, 0, 0, 7); ctx.fill(); ctx.stroke();
-    }
-    if (brillo && l === miGrupo.l[0]) {   // un solo "TÚ" aunque lleves varias partes
-      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-      ctx.lineWidth = 5; ctx.strokeStyle = LINEA; ctx.strokeText('TÚ', c.x, c.y + (l[0] === 'b' ? -18 : 30)); ctx.fillText('TÚ', c.x, c.y + (l[0] === 'b' ? -18 : 30));
-    }
-  };
-
-  // detrás: las extremidades derechas
-  miembro('pd', 12); miembro('bd', 11);
-  // cuerpo de calcetín
-  const cue = P(1), cad = P(2), cab = P(0);
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = LINEA; ctx.lineWidth = 40;
-  ctx.beginPath(); ctx.moveTo(cue.x, cue.y); ctx.lineTo(cad.x, cad.y); ctx.stroke();
-  ctx.strokeStyle = colorEq; ctx.lineWidth = 33;
-  ctx.beginPath(); ctx.moveTo(cue.x, cue.y); ctx.lineTo(cad.x, cad.y); ctx.stroke();
-  // rayas del calcetín
-  ctx.strokeStyle = shade(colorEq, 40); ctx.lineWidth = 6;
-  for (const k of [0.35, 0.65]) {
-    const x = cue.x + (cad.x - cue.x) * k, y = cue.y + (cad.y - cue.y) * k;
-    ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y); ctx.stroke();
-  }
-  // botones de la barriga
-  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = LINEA; ctx.lineWidth = 2;
-  for (const k of [0.3, 0.7]) { const x = cue.x + (cad.x - cue.x) * k + q.fa * 6, y = cue.y + (cad.y - cue.y) * k; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.stroke(); }
-  miembro('pi', 12);
-
-  // cabeza
-  ctx.lineCap = 'butt';
-  ctx.fillStyle = shade(colorEq, 25); ctx.strokeStyle = LINEA; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.arc(cab.x, cab.y, 26, 0, 7); ctx.fill(); ctx.stroke();
-  // costura de la cabeza
-  ctx.strokeStyle = 'rgba(27,27,47,0.4)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
-  ctx.beginPath(); ctx.arc(cab.x, cab.y, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.setLineDash([]);
-  // ojos de botón (miran hacia donde va)
-  for (const k of [-1, 1]) {
-    const ex = cab.x + q.fa * 9 + k * 9, ey = cab.y - 4;
-    if (q.cai) {
-      ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(ex - 5, ey - 5); ctx.lineTo(ex + 5, ey + 5); ctx.moveTo(ex + 5, ey - 5); ctx.lineTo(ex - 5, ey + 5); ctx.stroke();
-    } else {
-      ctx.fillStyle = k < 0 ? '#ffffff' : '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(ex, ey, 7, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = LINEA;
-      const bx = ex + q.fa * 1.5;
-      for (const [hx, hy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { ctx.beginPath(); ctx.arc(bx + hx, ey + hy, 1.2, 0, 7); ctx.fill(); }
-    }
-  }
-  // boca cosida
-  ctx.strokeStyle = LINEA; ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  const mx = cab.x + q.fa * 9;
-  if (q.cai) { ctx.arc(mx, cab.y + 16, 6, 0, 7); }
-  else { ctx.moveTo(mx - 9, cab.y + 10); ctx.quadraticCurveTo(mx, cab.y + 17, mx + 9, cab.y + 10); }
-  ctx.stroke();
-  for (let k = -6; k <= 6; k += 6) { ctx.beginPath(); ctx.moveTo(mx + k, cab.y + 9); ctx.lineTo(mx + k, cab.y + 16); ctx.stroke(); }
-  if (q.cai) {
-    for (let k = 0; k < 3; k++) { const a = t * 3 + k * 2.1; estrella(ctx, cab.x + Math.cos(a) * 32, cab.y - 30 + Math.sin(a) * 8, 7, '#ffd23f'); }
-  }
-  // accesorios: ¡una torre con los sombreros de todo el equipo! (y la cara del primero que lleve algo)
+  const P = (i) => pt(q, i), due = {}, t = performance.now() / 1000, cab = P(0);
+  for (const g of q.gr) for (const l of g.l) due[l] = g.ids;          // color de cada extremidad = color de quien la lleva
   const miembros = q.gr.flatMap((g) => g.ids).map((id) => vista.jugadoresSala.get(id)).filter(Boolean);
-  const sombreros = miembros.map((j) => j.sombrero).filter((x) => x && x !== 'ninguno');
-  const cara = (miembros.find((j) => j.cara && j.cara !== 'ninguno') || {}).cara;
-  ctx.save();
-  ctx.translate(cab.x + q.fa * 4, cab.y); ctx.scale(0.8 * q.fa, 0.8);
-  if (cara) dibujarAccesorios(ctx, null, cara, t);
-  sombreros.forEach((so, k) => {
-    ctx.save(); ctx.translate(Math.sin(t * 3 + k) * k * 2, -k * 24); ctx.rotate(Math.sin(t * 2 + k) * 0.05 * k);
-    dibujarAccesorios(ctx, so, null, t, false);
+  const sombreros = miembros.map((j) => j.sombrero).filter((x) => x && x !== 'ninguno'), cara = (miembros.find((j) => j.cara && j.cara !== 'ninguno') || {}).cara;
+  if (!memos.has(q.id)) memos.set(q.id, {});
+  dibujarTitere(ctx, { P, color: vista.coloresEquipo.get(q.id) || '#ff9f1c', colorParte: (l) => (due[l] && due[l].length ? colorDe(vista, due[l][0]) : '#c9c2b8'), mias: new Set(miGrupo ? miGrupo.l : []), fa: q.fa || 1, ag: q.ag, cai: q.cai, t, conHilos, conSombrero: sombreros.length > 0, memo: memos.get(q.id) }, () => {
+    // ¡una torre con los sombreros de todo el equipo! (y la cara del primero que lleve algo)
+    ctx.save(); ctx.translate(cab.x + q.fa * 4, cab.y); ctx.scale(0.78 * q.fa, 0.78);
+    if (cara) dibujarAccesorios(ctx, null, cara, t);
+    sombreros.forEach((so, k) => { ctx.save(); ctx.translate(Math.sin(t * 3 + k) * k * 2, -k * 24); ctx.rotate(Math.sin(t * 2 + k) * 0.05 * k); dibujarAccesorios(ctx, so, null, t, false); ctx.restore(); });
     ctx.restore();
   });
-  ctx.restore();
-  // delante: brazo izquierdo
-  miembro('bi', 11);
+  if (q.cai) for (let k = 0; k < 3; k++) { const a = t * 3 + k * 2.1; estrella(ctx, cab.x + Math.cos(a) * 34, cab.y - 34 + Math.sin(a) * 8, 7, '#ffd23f'); }
+  // "TÚ" junto a la parte que mueves
+  if (miGrupo) { const l = miGrupo.l[0], c = P(MIEMBROS[l][2]), y = c.y + (l[0] === 'b' ? 34 : 34); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = LINEA; ctx.strokeText('TÚ', c.x, y); ctx.fillText('TÚ', c.x, y); }
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
-}
-
-function shade(hex, d) {
-  const n = parseInt(hex.slice(1), 16);
-  const c = (v) => Math.max(0, Math.min(255, v + d));
-  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
 }
 
 // ============================================================

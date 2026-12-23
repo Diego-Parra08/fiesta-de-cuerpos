@@ -1,418 +1,411 @@
 // ============================================================
-//  modos/sumo.js — Dibujo del SUMO con cosas raras
+//  modos/sumo.js — SUMO con cosas raras, en 3D
 // ------------------------------------------------------------
-//  Una plataforma (tipo dohyo de sumo) flotando sobre el agua.
-//  Aquí se dibuja: el agua, la plataforma de cada ronda, las
-//  cajas "?", plátanos, bolas, las nubes de los eliminados y los
-//  carteles (3, 2, 1… ¡VIENTO!… ¡Ana gana la ronda!).
+//  Tercera persona por detrás (como en los coches de choque). Todos
+//  son luchadores de sumo con el mawashi de su color, encima de una
+//  plataforma (dohyo) que flota en el mar. Aquí se dibuja: el mar y
+//  las islas, la plataforma de cada ronda, las cajas "?", plátanos,
+//  bolas, las nubes de los eliminados y los carteles.
 //  También predice tu embestida con carga (compartido/sumo.mjs)
 //  para que responda al instante.
 // ============================================================
 
-import { SUMO, pasoCarga, losetas } from '../compartido/sumo.mjs';
-import { estrella } from '../personaje.js';
+import * as M from '../motor3d.js';
+import { SUMO, pasoCarga, losetas, sobrePlataforma } from '../compartido/sumo.mjs';
+import { girarEntrada } from '../compartido/fps.mjs';
+import { Obra, cielo, textura, geoRoca, geoCopa, geoBlanda, azarDe, sombrasFijas } from '../obra3d.js';
+import { mano, pie } from '../avatar3d-gestos.js';
+import { fotoCara } from '../personaje.js';
 import { sonido, vibrar } from '../audio.js';
 
-const LINEA = '#1b1b2f';
-const LADO = 46;   // grosor de la plataforma (lo que se ve por debajo)
-
-export const margenLado = 20;
+const THREE = M.THREE, m = (px) => px / 40, PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
+const AGUA = -2.7, GROSOR = 1.15;                       // metros: el mar y el canto de la plataforma
+const corto = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
 
 export function iniciar(vista) {
-  vista.sumo = {
-    foto: null, cartel: null, salpicones: [], ondas: [], verBolas: new Map(),
-    olas: 0, giroBolas: new Map(),
+  const S = vista.sumo = {
+    E: M.escena3d(), foto: null, cartel: null, letras: [], modelos: new Map(), mira: { giro: 0, incl: 0 }, primera: true, verBolas: new Map(),
+    bolas: new Map(), nubes: new Map(), ondas: [], salpicones: [], inc: [0, 0], camZ: 0, firma: '', soyNube: false,
   };
+  S.E.mano.visible = false;
+  // arrastrar por la derecha también gira la cámara
+  M.controlMirar(vista, S.mira, { botonesMirar: [], raton: false, limite: 0.55 });
+  construir(S.E, vista.init, S);
 }
 
 export function alEstado(vista, foto) {
-  vista.sumo.foto = foto;
+  const S = vista.sumo, antes = S.foto; S.foto = foto;
   // El suelo de hielo afecta a tu movimiento: lo copiamos al mapa de la predicción
   vista.mapa.zonas = foto.hielo ? [{ tipo: 'hielo', x: 600, y: 450, w: 6000, h: 6000 }] : [];
+  const yo = foto.j.find((q) => q.id === vista.miId);
+  // al empezar cada ronda, todos miran al centro
+  if (yo && (S.primera || !antes || antes.rn !== foto.rn)) { S.primera = false; S.mira.giro = Math.atan2(foto.pl.y - yo.y, foto.pl.x - yo.x); S.mira.incl = 0; mandarMira(vista); }
 }
+function mandarMira(vista) { const g = vista.sumo.mira; vista.extraEntrada = { r: g.giro, p: g.incl }; vista.enviarEntradaAhora?.(); }
 
-// Predicción: embestida con carga + viento/balancín (lo mismo que hace el servidor)
+// Predicción: el joystick va según la cámara; y embestida con carga + viento/balancín (igual que el servidor)
 export function antesDePredecir(vista, p, entrada) {
-  if (pasoCarga(p, entrada, 1 / 60) === 'embestida') {
-    sonido.fiu(0.6 + p.fuerza * 0.6);
-    vista.anims.get(vista.miId)?.estirar(0.8 + p.fuerza);
-  }
-  const f = vista.sumo.foto;
+  const S = vista.sumo, w = girarEntrada(entrada, S.mira.giro); entrada.x = w.x; entrada.y = w.y;
+  if (pasoCarga(p, entrada, 1 / 60) === 'embestida') { sonido.fiu(0.6 + p.fuerza * 0.6); const u = S.modelos.get(vista.miId); if (u) u.emb = 0.34; }
+  const f = S.foto;
   if (f && p.z === 0) { p.vx += f.fz[0]; p.vy += f.fz[1]; }
 }
 
-// ============================================================
-//  Fondo: agua + plataforma
-// ============================================================
-export function dibujarFondo(ctx, vista, t) {
-  const S = vista.sumo, f = S.foto;
-  const W = vista.mapa.ancho, H = vista.mapa.alto;
-  // agua (más grande que el mapa para que llene la pantalla)
-  const g = ctx.createLinearGradient(0, -300, 0, H + 300);
-  g.addColorStop(0, '#0b3d66'); g.addColorStop(1, '#06213d');
-  ctx.fillStyle = g;
-  ctx.fillRect(-800, -600, W + 1600, H + 1200);
-  // olas
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 4;
-  for (let k = 0; k < 16; k++) {
-    const y = -200 + k * 90 + ((t * 18) % 90);
-    ctx.beginPath();
-    for (let x = -700; x <= W + 700; x += 40) {
-      const yy = y + Math.sin(x / 90 + t * 1.6 + k) * 9;
-      if (x === -700) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
-    }
-    ctx.stroke();
-  }
-  // salpicones de los que caen
-  S.salpicones = S.salpicones.filter((s) => (s.t += 1 / 60) < 1.2);
-  for (const s of S.salpicones) {
-    if (s.t < 0) continue;
-    const k = s.t / 1.2;
-    ctx.strokeStyle = `rgba(200,235,255,${1 - k})`; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.ellipse(s.x, s.y + 60, 30 + k * 110, (30 + k * 110) * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  if (!f) return;
-  dibujarPlataforma(ctx, vista, f.pl, f, t);
-}
-
-function trazar(ctx, pl, dy) {
-  ctx.beginPath();
-  if (pl.tipo === 'cuadrada') {
-    const h = pl.r * 0.86;
-    const c = Math.cos(pl.ang), s = Math.sin(pl.ang);
-    const pts = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => [pl.x + x * c - y * s, pl.y + dy + x * s + y * c]);
-    ctx.moveTo(...pts[0]); for (const q of pts.slice(1)) ctx.lineTo(...q); ctx.closePath();
-  } else {
-    ctx.arc(pl.x, pl.y + dy, pl.r, 0, Math.PI * 2);
-    if (pl.tipo === 'donut') { ctx.moveTo(pl.x + pl.r * 0.34, pl.y + dy); ctx.arc(pl.x, pl.y + dy, pl.r * 0.34, 0, Math.PI * 2, true); }
-    if (pl.tipo === 'agujeros') for (const [hx, hy, hr] of pl.ag) { ctx.moveTo(hx + hr, hy + dy); ctx.arc(hx, hy + dy, hr, 0, Math.PI * 2, true); }
-  }
-}
-
-function dibujarPlataforma(ctx, vista, pl, f, t) {
-  ctx.save();
-  // Balancín: la plataforma se desplaza un poco hacia el lado que baja
-  const ix = (f.inc?.[0] || 0) * 12, iy = (f.inc?.[1] || 0) * 12;
-  ctx.translate(ix, iy);
-  const hielo = !!f.hielo;
-  const colTop = hielo ? '#d8f3ff' : '#ecd9a8';
-  const colLado = hielo ? '#7fb8d6' : '#8a5a34';
-
-  if (pl.tipo === 'trozos') {
-    const lista = losetas(pl.x, pl.y, pl.r0);
-    const rotas = new Set(pl.rotas), tiemb = new Set(pl.tb);
-    const L = SUMO.LOSETA - 4;
-    // escala: las losetas también se "encogen" hacia el centro cuando la plataforma se hace pequeña
-    for (const pase of [0, 1]) {
-      lista.forEach((q, i) => {
-        if (rotas.has(i)) return;
-        if (Math.hypot(q.x - pl.x, q.y - pl.y) > pl.r + 10) return;
-        const sx = tiemb.has(i) ? (Math.random() - 0.5) * 6 : 0;
-        ctx.fillStyle = pase === 0 ? colLado : (tiemb.has(i) ? '#e8b48a' : colTop);
-        ctx.beginPath(); ctx.roundRect(q.x - L / 2 + sx, q.y - L / 2 + (pase === 0 ? LADO * 0.6 : 0), L, L, 10); ctx.fill();
-        if (pase === 1) {
-          ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 3; ctx.stroke();
-          if (tiemb.has(i)) { // grietas
-            ctx.strokeStyle = '#6b3b1f'; ctx.lineWidth = 3; ctx.beginPath();
-            ctx.moveTo(q.x - 30, q.y - 20); ctx.lineTo(q.x, q.y + 5); ctx.lineTo(q.x + 25, q.y - 10); ctx.moveTo(q.x, q.y + 5); ctx.lineTo(q.x + 5, q.y + 35); ctx.stroke();
-          }
-        }
-      });
-    }
-  } else {
-    // lado (lo que se ve por debajo)
-    ctx.fillStyle = colLado; trazar(ctx, pl, LADO); ctx.fill('evenodd');
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    trazar(ctx, pl, LADO); ctx.fill('evenodd');
-    ctx.fillStyle = colLado;
-    for (let d = 2; d < LADO; d += 4) { trazar(ctx, pl, d); ctx.fill('evenodd'); }
-    // parte de arriba
-    ctx.fillStyle = colTop; trazar(ctx, pl, 0); ctx.fill('evenodd');
-    ctx.strokeStyle = LINEA; ctx.lineWidth = 5; trazar(ctx, pl, 0); ctx.stroke();
-    // círculo de paja y líneas de salida (como un dohyo)
-    ctx.save(); trazar(ctx, pl, 0); ctx.clip('evenodd');
-    ctx.strokeStyle = hielo ? '#9fd8f0' : '#b08a4e'; ctx.lineWidth = 14;
-    ctx.beginPath(); ctx.arc(pl.x, pl.y, pl.r * 0.82, 0, Math.PI * 2); ctx.stroke();
-    if (pl.tipo !== 'donut') {
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.moveTo(pl.x - 70, pl.y - 20); ctx.lineTo(pl.x - 25, pl.y - 20); ctx.moveTo(pl.x + 25, pl.y + 20); ctx.lineTo(pl.x + 70, pl.y + 20); ctx.stroke();
-    }
-    if (hielo) { // brillos del hielo
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 10;
-      for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(pl.x + k * 120 - 60, pl.y - pl.r); ctx.lineTo(pl.x + k * 120 + 60, pl.y + pl.r); ctx.stroke(); }
-    }
-    ctx.restore();
-  }
-  // flecha del balancín
-  if (f.ev && f.ev.tipo === 'balancin') {
-    const m = Math.hypot(f.inc[0], f.inc[1]);
-    if (m > 0.08) {
-      ctx.save(); ctx.translate(pl.x, pl.y); ctx.rotate(Math.atan2(f.inc[1], f.inc[0]));
-      ctx.globalAlpha = 0.65; ctx.fillStyle = '#ff5a5f';
-      const L = 60 + m * 140;
-      ctx.beginPath(); ctx.moveTo(-20, -16); ctx.lineTo(L, -16); ctx.lineTo(L, -36); ctx.lineTo(L + 50, 0); ctx.lineTo(L, 36); ctx.lineTo(L, 16); ctx.lineTo(-20, 16); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-  }
-  ctx.restore();
-}
+export function ocultarMandos(vista) { const f = vista.sumo.foto; return !f || f.f === 'fin'; }
 
 // ============================================================
-//  Objetos con altura (se ordenan con los jugadores)
+//  El escenario
 // ============================================================
-export function objetos(ctx, vista, estado, dt, cosas, t) {
-  const f = vista.sumo.foto;
-  if (!f) return;
-  for (const [x, y] of f.cajas) cosas.push({ y, dibujar: () => caja(ctx, x, y, t) });
-  for (const [x, y, cae] of f.pt) cosas.push({ y, dibujar: () => platano(ctx, x, y, cae * 320) });
-  const ahora = performance.now();
-  for (const [id, x, y, r, esPelota] of f.bolas) {
-    if (!vista.sumo.verBolas.has(id)) vista.sumo.verBolas.set(id, ahora);
-    const edad = (ahora - vista.sumo.verBolas.get(id)) / 1000;
-    const z = esPelota ? Math.max(0, (0.5 - edad) / 0.5) * 380 : 0;   // las pelotas caen del cielo
-    const g = (vista.sumo.giroBolas.get(id) || 0) + dt * 6;
-    vista.sumo.giroBolas.set(id, g);
-    cosas.push({ y, dibujar: () => (esPelota ? pelota(ctx, x, y, r, z, g) : bolaBolos(ctx, x, y, r, g)) });
+export function construir(E, I, S) {
+  M.limpiar(E);
+  const C = I.centro, cx = m(C.x), cz = m(C.y), az = azarDe(77), T = E.scene;
+  E.camera.fov = 62; E.camera.far = 420; E.camera.updateProjectionMatrix();
+  const dir = cielo(E, { cielo: '#7cc4f2', cieloArriba: '#2f7fd6', horizonte: '#ffe3c4', sol: [-0.5, 0.42, -0.75], nieblaCerca: 60, nieblaLejos: 330, nubes: 30 }, cx * 2, cz * 2);
+  T.fog.color.set(0xd9e6ee);
+  // ---- mar ----
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = '#1d8fc4'; c.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 170; k++) { c.strokeStyle = az() > 0.5 ? 'rgba(225,250,255,0.2)' : 'rgba(0,70,130,0.2)'; c.lineWidth = 1 + az() * 3; const x = az() * 256, y = az() * 256, r = 8 + az() * 24; for (const dx of [0, -256, 256]) for (const dy of [0, -256, 256]) { c.beginPath(); c.arc(x + dx, y + dy, r, 0.4, 1.9); c.stroke(); } }
+  const tm = new THREE.CanvasTexture(cv); tm.wrapS = tm.wrapT = THREE.RepeatWrapping; tm.repeat.set(90, 90); tm.colorSpace = THREE.SRGBColorSpace; tm.anisotropy = 8;
+  const mar = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-PI / 2), new THREE.MeshLambertMaterial({ map: tm })); mar.position.set(cx, AGUA, cz); mar.receiveShadow = true; E.mundo.add(mar);
+  E.vivos.push((t) => { tm.offset.set(t * 0.012, t * 0.008); mar.position.y = AGUA + Math.sin(t * 0.9) * 0.05; });
+  // ---- islas con cerezos, el monte nevado, la puerta torii y farolillos ----
+  const O = new Obra(), en = (a, d) => [cx + Math.cos(a) * d, cz + Math.sin(a) * d];
+  const cerezo = (x, y, z, s) => { O.cil('corteza', x, y - 0.3, z, 0.12 * s, 0.22 * s, 1.9 * s, { seg: 8, color: 0x7a5648, ao: 0 }); for (let k = 0; k < 6; k++) O.malla('liso', geoCopa(az, 1), x + (az() - 0.5) * 1.9 * s, y + (1.9 + az() * 0.9) * s, z + (az() - 0.5) * 1.9 * s, { sx: 1.0 * s, sy: 0.75 * s, sz: 1.0 * s, color: [0xffb7d5, 0xff9ec7, 0xffd0e4][k % 3], variar: 0.12, az }); };
+  for (let k = 0; k < 9; k++) {
+    const a = k * 0.7 + 0.35 + az() * 0.25, d = 36 + az() * 40, [x, z] = en(a, d), s = 4 + az() * 5;
+    O.malla('roca', geoRoca(az, { irregular: 0.25, seg: 3 }), x, AGUA - 0.4, z, { sx: s * 1.6, sy: s * 0.42, sz: s * 1.2, ry: az() * 6, color: 0xd9c7ae, tam: 4 }); O.malla('hierba', geoRoca(az, { irregular: 0.12, seg: 3, aplana: 0.5 }), x, AGUA + s * 0.24, z, { sx: s * 1.35, sy: s * 0.18, sz: s, ry: az() * 6, color: 0x86c06a, tam: 4 });
+    for (let q = 0; q < 3; q++) cerezo(x + (az() - 0.5) * s * 1.5, AGUA + s * 0.36, z + (az() - 0.5) * s, 0.9 + az() * 0.7);
   }
-  if (vista.sumo.verBolas.size > 200) { vista.sumo.verBolas.clear(); vista.sumo.giroBolas.clear(); }
+  { const [x, z] = en(-1.35, 210), n = 40, pf = [[96, 0], [70, 10], [46, 24], [26, 42], [13, 55], [9, 57], [6, 54]].map(([r, y]) => new THREE.Vector2(r, y)), g = new THREE.LatheGeometry(pf.reverse(), n), P = g.attributes.position, col = []; for (let k = 0; k < P.count; k++) { const y = P.getY(k), a = Math.atan2(P.getZ(k), P.getX(k)), f = Math.max(0, Math.min(1, (y - 32 - Math.sin(a * 7) * 6) / 6)); const q = new THREE.Color(0x5d7fae).lerp(new THREE.Color(0xffffff), f); col.push(q.r, q.g, q.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })); o.position.set(x, AGUA - 1, z); E.mundo.add(o); }
+  { const [x, z] = en(0.95, 27), ry = -0.95 + PI / 2, ca = Math.cos(ry), sa = Math.sin(ry), R = 0xe0402c, p = (l) => [x + ca * l, z - sa * l]; for (const s of [-1, 1]) { const [a, b] = p(s * 3); O.cil('liso', a, AGUA - 1, b, 0.36, 0.44, 8.4, { seg: 16, color: R, ao: 0 }); O.cil('liso', a, AGUA - 1, b, 0.55, 0.6, 1.6, { seg: 16, color: 0x26262e, ao: 0 }); } O.caja('liso', x, 4.0, z, 7.6, 0.5, 0.5, { ry, color: R, ao: 0 }); O.caja('liso', x, 5.0, z, 9.4, 0.55, 0.75, { ry, color: R, ao: 0 }); O.caja('liso', x, 5.55, z, 10.2, 0.28, 0.95, { ry, color: 0x26262e, ao: 0 }); O.caja('liso', x, 4.45, z, 0.7, 0.9, 0.3, { ry, color: 0xffd23f, ao: 0 }); }
+  // barcas con público alrededor
+  const RP = m(I.mapa.ancho) / 2 - 6, gente = [], cols = [0xff5a7a, 0xffd23f, 0x4cc9f0, 0x7ae582, 0xb388ff, 0xffffff, 0xff9f1c];
+  for (let k = 0; k < 10; k++) { const a = k / 10 * 2 * PI + 0.2, [x, z] = en(a, RP + 9.5 + (k % 2) * 2.4), ry = -a + PI / 2, ca = Math.cos(ry), sa = Math.sin(ry); O.malla('madera', geoBlanda(1, 1, 1, 0.28), x, AGUA + 0.35, z, { sx: 6.2, sy: 1.1, sz: 2.3, ry, color: [0xb5713c, 0x9c5a34, 0xc98f5a][k % 3], tam: 1.5 }); O.caja('madera', x, AGUA + 0.85, z, 5.6, 0.1, 1.9, { ry, color: 0xe3b982, ao: 0 }); for (const s of [-1, 1]) { const px = x + ca * s * 2.7, pz = z - sa * s * 2.7; O.cil('madera', px, AGUA + 0.8, pz, 0.05, 0.06, 2.6, { seg: 6, color: 0x7a4a2a, ao: 0 }); O.malla('liso:luz', new THREE.SphereGeometry(1, 12, 9), px, AGUA + 3.3, pz, { sx: 0.3, sy: 0.36, sz: 0.3, color: k % 2 ? 0xffb347 : 0xff6b57 }); } for (let q = 0; q < 14; q++) { const l = (q % 7 - 3) * 0.72, w = q < 7 ? -0.45 : 0.45; if (az() < 0.85) gente.push([x + ca * l + sa * w, AGUA + 0.95, z - sa * l + ca * w, cols[az() * 7 | 0], az()]); } }
+  O.terminar(E, { sombra: false });
+  { const g = new THREE.CapsuleGeometry(0.21, 0.42, 3, 8), a = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial(), gente.length), b = new THREE.InstancedMesh(new THREE.SphereGeometry(0.19, 10, 8), new THREE.MeshLambertMaterial(), gente.length), X = new THREE.Matrix4(), cc = new THREE.Color(); gente.forEach(([, , , k, f], i) => { a.setColorAt(i, cc.set(k)); b.setColorAt(i, cc.set([0xf2c9a0, 0xc68a5e, 0x8a5a3a][f * 3 | 0])); }); a.frustumCulled = b.frustumCulled = false; E.mundo.add(a, b); if (S) S.euforia = 0; E.vivos.push((t) => { const eu = S ? S.euforia || 0 : 0; gente.forEach(([x, y, z, , f], i) => { const s = Math.max(0, Math.sin(t * (4 + f * 3 + eu * 4) + f * 20)) * (0.12 + eu * 0.35); X.makeTranslation(x, y + 0.4 + s, z); a.setMatrixAt(i, X); X.makeTranslation(x, y + 0.98 + s, z); b.setMatrixAt(i, X); }); a.instanceMatrix.needsUpdate = b.instanceMatrix.needsUpdate = true; }); }
+  // pétalos que caen
+  { const n = 130, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), se = Array.from({ length: n }, () => [cx + (az() - 0.5) * 46, cz + (az() - 0.5) * 46, az(), 0.5 + az()]); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); const o = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc2dc, size: 0.13, transparent: true, opacity: 0.95 })); o.frustumCulled = false; E.mundo.add(o); E.vivos.push((t) => { for (let k = 0; k < n; k++) { const [x, z, f, v] = se[k], q = (t * 0.05 * v + f) % 1; P[k * 3] = x + Math.sin(t * v + k) * 1.1 + q * 5; P[k * 3 + 1] = AGUA + 13 - q * 13; P[k * 3 + 2] = z + Math.cos(t * v * 0.8 + k) * 1.1; } g.attributes.position.needsUpdate = true; }); }
+  // ---- plataforma: un grupo que se balancea ----
+  if (S) { const p = new THREE.Group(); p.position.set(cx, 0, cz); E.mundo.add(p); S.plat = { g: p, tapa: null, partes: [], firma: '' }; S.cosas = new THREE.Group(); E.mundo.add(S.cosas); }
+  sombrasFijas(E, cx * 2 + 8, cz * 2 + 8, dir.clone().set(-0.45, 1, -0.5).normalize(), { color: 0xfff0d8, cieloC: 0xe8f3ff, sueloC: 0x9a8a72, fuerza: 2.2, ambiente: 1.75 });
+  E.renderer.shadowMap.needsUpdate = true;
 }
 
-function sombra(ctx, x, y, r) {
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+// materiales de la plataforma
+let MP = null;
+function mats() {
+  if (MP) return MP;
+  const t = (n, r) => { const q = textura(n).clone(); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.repeat.set(r, r); q.needsUpdate = true; q.eterna = true; return q; };
+  const barro = t('tierra', 0.35), paja = textura('paja').clone(); paja.wrapS = paja.wrapT = THREE.RepeatWrapping; paja.repeat.set(26, 1); paja.needsUpdate = true; paja.eterna = true; const mad = t('madera', 1); mad.repeat.set(16, 1);
+  MP = { barro, paja, mad };
+  return MP;
 }
-
-function caja(ctx, x, y, t) {
-  const z = 18 + Math.sin(t * 3 + x) * 8;
-  sombra(ctx, x, y, 30);
-  ctx.save(); ctx.translate(x, y - z - 28); ctx.rotate(Math.sin(t * 2 + y) * 0.12);
-  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.roundRect(-30, -30, 60, 60, 10); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = LINEA; ctx.font = 'bold 44px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('?', 0, 3);
-  ctx.restore();
+// Hielo de verdad: azul claro con vetas blancas y grietas
+let tHielo = null;
+function texHielo() {
+  if (tHielo) return tHielo;
+  const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d');
+  c.fillStyle = '#a9ddf5'; c.fillRect(0, 0, n, n);
+  let q = 7; const az = () => ((q = (q * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 60; k++) { const x = az() * n, y = az() * n, r = 25 + az() * 80, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, az() > 0.45 ? 'rgba(255,255,255,0.4)' : 'rgba(70,160,210,0.3)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n); }
+  for (let k = 0; k < 26; k++) { let x = az() * n, y = az() * n, a = az() * 6.28; c.strokeStyle = `rgba(255,255,255,${0.45 + az() * 0.5})`; c.lineWidth = 0.8 + az() * 2; c.beginPath(); c.moveTo(x, y); for (let i = 0; i < 6; i++) { a += (az() - 0.5) * 1.1; x += Math.cos(a) * (18 + az() * 26); y += Math.sin(a) * (18 + az() * 26); c.lineTo(x, y); } c.stroke(); }
+  tHielo = new THREE.CanvasTexture(cv); tHielo.colorSpace = THREE.SRGBColorSpace; tHielo.wrapS = tHielo.wrapT = THREE.RepeatWrapping; tHielo.eterna = true;
+  tHielo.repeat.copy(mats().barro.repeat); return tHielo;
 }
+const COL = { tapa: 0xf0d6a4, lado: 0xc08a56, paja: 0xffe7a0, hTapa: 0xd4f1ff, hLado: 0x8cc6e2, hPaja: 0xf2fcff };
 
-export function platano(ctx, x, y, z = 0, escala = 1) {
-  if (z < 5) sombra(ctx, x, y, 20 * escala);
-  ctx.save(); ctx.translate(x, y - 8 - z); ctx.scale(escala, escala);
-  ctx.fillStyle = '#ffe14d'; ctx.strokeStyle = LINEA; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(-26, -6); ctx.quadraticCurveTo(0, 22, 26, -8); ctx.quadraticCurveTo(0, 6, -26, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
-  // pieles abiertas
-  ctx.beginPath(); ctx.moveTo(-6, 4); ctx.lineTo(-24, 14); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(8, 4); ctx.lineTo(24, 16); ctx.lineTo(10, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#6b4a2a'; ctx.beginPath(); ctx.arc(26, -8, 4, 0, 7); ctx.fill();
-  ctx.restore();
+// forma de la plataforma (en metros, centrada): se recorta de verdad, con sus agujeros
+function forma(pl) {
+  const s = new THREE.Shape(), r = m(pl.r);
+  if (pl.tipo === 'cuadrada') { const h = r * 0.86, k = 0.35; s.moveTo(-h + k, -h); s.lineTo(h - k, -h); s.quadraticCurveTo(h, -h, h, -h + k); s.lineTo(h, h - k); s.quadraticCurveTo(h, h, h - k, h); s.lineTo(-h + k, h); s.quadraticCurveTo(-h, h, -h, h - k); s.lineTo(-h, -h + k); s.quadraticCurveTo(-h, -h, -h + k, -h); }
+  else s.absarc(0, 0, r, 0, 2 * PI, false);
+  const ag = (x, y, q) => { const p = new THREE.Path(); p.absarc(x, y, q, 0, 2 * PI, true); s.holes.push(p); };
+  if (pl.tipo === 'donut') ag(0, 0, r * 0.34);
+  if (pl.tipo === 'agujeros') for (const [x, y, q] of pl.ag) ag(m(x - pl.x), m(y - pl.y), m(q));
+  return s;
 }
-
-function bolaBolos(ctx, x, y, r, giro) {
-  sombra(ctx, x, y, r);
-  ctx.save(); ctx.translate(x, y - r);
-  const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
-  g.addColorStop(0, '#9b7bff'); g.addColorStop(1, '#3a1d7a');
-  ctx.fillStyle = g; ctx.strokeStyle = LINEA; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.rotate(giro); ctx.fillStyle = '#1a0b3a';
-  for (const [a, d] of [[0, 0.45], [0.5, 0.5], [-0.45, 0.52]]) { ctx.beginPath(); ctx.arc(Math.cos(a) * r * d, Math.sin(a) * r * d - r * 0.15, r * 0.12, 0, 7); ctx.fill(); }
-  ctx.restore();
-}
-
-function pelota(ctx, x, y, r, z, giro) {
-  sombra(ctx, x, y, r * (1 - Math.min(0.6, z / 600)));
-  ctx.save(); ctx.translate(x, y - r - z); ctx.rotate(giro * 0.4);
-  const cols = ['#ff5a5f', '#ffffff', '#3ec1ff', '#ffd23f', '#ffffff', '#80ed99'];
-  for (let k = 0; k < 6; k++) {
-    ctx.fillStyle = cols[k]; ctx.beginPath(); ctx.moveTo(0, 0);
-    ctx.arc(0, 0, r, (k / 6) * Math.PI * 2, ((k + 1) / 6) * Math.PI * 2); ctx.closePath(); ctx.fill();
-  }
-  ctx.strokeStyle = LINEA; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke();
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.2, 0, 7); ctx.fill();
-  ctx.restore();
-}
-
-// ============================================================
-//  Jugadores: más pequeños cuando caen; anillo de carga, guante, imán
-// ============================================================
-export function opcionesJugador(vista, p) {
-  if (p.z < 0) return { escala: 1.1 * Math.max(0.25, 1 + p.z / 520), transparencia: Math.max(0.3, 1 + p.z / 700) };
-  return null;
-}
-
-export function decorarJugador(ctx, vista, p, cuando) {
-  if (cuando === 'detras') {
-    if (p.im) { // imán: ondas que tiran hacia él
-      const t = performance.now() / 1000;
-      for (let k = 0; k < 3; k++) {
-        const r = 260 * (1 - ((t * 1.4 + k / 3) % 1));
-        ctx.strokeStyle = `rgba(255,90,95,${0.5 * (1 - r / 260)})`; ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
-      }
+function dibujarPlataforma(S, f, t) {
+  const P = S.plat, pl = f.pl, hielo = !!f.hielo, X = mats();
+  // todo el conjunto se inclina con el balancín
+  S.inc[0] += (f.inc[0] - S.inc[0]) * 0.12; S.inc[1] += (f.inc[1] - S.inc[1]) * 0.12;
+  P.g.rotation.set(S.inc[1] * 0.16, 0, -S.inc[0] * 0.16);
+  const tipoNuevo = P.tipo !== `${pl.tipo}|${f.rn}`;
+  if (tipoNuevo) {
+    for (const o of [...P.g.children]) { P.g.remove(o); o.traverse((q) => q.geometry?.dispose()); }
+    P.tipo = `${pl.tipo}|${f.rn}`; P.partes = []; P.firma = ''; P.tiles = null; P.agL = [];
+    P.mTapa = new THREE.MeshLambertMaterial({ map: X.barro, color: COL.tapa }); P.mLado = new THREE.MeshLambertMaterial({ map: X.mad, color: COL.lado, side: THREE.DoubleSide }); P.mPaja = new THREE.MeshLambertMaterial({ map: X.paja, color: COL.paja }); P.mBlanco = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    if (pl.tipo === 'trozos') {
+      const L = m(SUMO.LOSETA) - 0.09, gT = geoBlanda(L, GROSOR, L, 0.09); P.tiles = losetas(pl.x, pl.y, pl.r0).map((q, i) => { const o = new THREE.Mesh(gT, new THREE.MeshLambertMaterial({ map: X.barro, color: (Math.round((q.x + q.y) / SUMO.LOSETA) % 2) ? 0xf0d6a4 : 0xe2c088 })); o.castShadow = o.receiveShadow = true; o.position.set(m(q.x - pl.x), -GROSOR / 2, m(q.y - pl.y)); P.g.add(o); return { o, q, cae: 0, i }; });
+    } else {
+      const tapa = new THREE.Mesh(new THREE.BufferGeometry(), P.mTapa); tapa.receiveShadow = true; P.g.add(tapa); P.tapa = tapa;
+      // canto: madera con aros; por debajo, los pilotes
+      const lado = pl.tipo === 'cuadrada' ? new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), P.mLado) : new THREE.Mesh(new THREE.CylinderGeometry(1, 0.93, 1, 56, 1, true), P.mLado); lado.castShadow = true; P.g.add(lado); P.lado = lado;
+      const fondo = pl.tipo === 'cuadrada' ? null : new THREE.Mesh(new THREE.RingGeometry(pl.tipo === 'donut' ? 0.34 : 0, 0.93, 48).rotateX(PI / 2), new THREE.MeshLambertMaterial({ color: 0x6d4a30 })); if (fondo && pl.tipo !== 'agujeros') { P.g.add(fondo); P.fondo = fondo; } else P.fondo = null;
+      P.aro = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 10, 72).rotateX(PI / 2), P.mPaja); P.aro.castShadow = false; P.g.add(P.aro);
+      P.borde = pl.tipo === 'cuadrada' ? null : new THREE.Mesh(new THREE.TorusGeometry(1, 0.016, 8, 72).rotateX(PI / 2), P.mPaja); if (P.borde) P.g.add(P.borde);
+      const nAg = pl.tipo === 'donut' ? 1 : pl.tipo === 'agujeros' ? 3 : 0; for (let k = 0; k < nAg; k++) { const w = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 30, 1, true), P.mLado), a = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 34).rotateX(PI / 2), P.mPaja); P.g.add(w, a); P.agL.push([w, a]); }
+      if (pl.tipo !== 'donut') for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 1.3), P.mBlanco); l.position.set(s * 0.6, 0.012, 0); l.receiveShadow = true; P.g.add(l); }
+      // pilotes que la sostienen (se encogen con ella)
+      P.pil = [0, 1, 2, 3].map((k) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 5, 12), P.mLado); o.userData.a = PI / 4 + k * PI / 2; P.g.add(o); return o; });
     }
-    const ca = p.id === vista.miId && vista.pred && !vista.pred.siguiendoServidor ? (vista.pred.carga || 0) : p.ca;
-    if (ca > 0) { // anillo de carga en el suelo
-      const k = Math.min(1, ca / SUMO.CARGA_MAX);
-      ctx.strokeStyle = k >= 1 ? '#ff5a5f' : '#ffd23f'; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.ellipse(0, 0, 48, 20, 0, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.stroke();
+  }
+  // hielo: se vuelve azul y brilla
+  P.hielo = (P.hielo || 0) + ((hielo ? 1 : 0) - (P.hielo || 0)) * 0.08; const mez = (o, a, b) => o.color.set(a).lerp(_c.set(b), P.hielo);
+  mez(P.mTapa, COL.tapa, COL.hTapa); mez(P.mLado, COL.lado, COL.hLado); mez(P.mPaja, COL.paja, COL.hPaja); { const m = P.hielo > 0.35 ? texHielo() : X.barro; if (P.mTapa.map !== m) P.mTapa.map = m; } P.mTapa.emissive.set(0x1d4a66).multiplyScalar(P.hielo * (0.6 + Math.sin(t * 3) * 0.15));
+  if (P.tiles) {
+    const rotas = new Set(pl.rotas), tb = new Set(pl.tb);
+    for (const q of P.tiles) {
+      const fuera = rotas.has(q.i) || Math.hypot(q.q.x - pl.x, q.q.y - pl.y) > pl.r + 10;
+      const bx = m(q.q.x - pl.x), bz = m(q.q.y - pl.y);
+      if (fuera) { q.cae += 0.016; q.o.visible = q.cae < 1.6; q.o.position.y = -GROSOR / 2 - q.cae * q.cae * 6; q.o.rotation.z = q.cae * 0.9 * (q.i % 2 ? 1 : -1); q.o.rotation.x = q.cae * 0.6; }
+      else { q.cae = 0; q.o.visible = true; const k = tb.has(q.i) ? 0.07 : 0; q.o.position.set(bx + Math.sin(t * 60 + q.i) * k, -GROSOR / 2 - (k ? 0.08 : 0), bz + Math.cos(t * 53 + q.i) * k); q.o.rotation.set(0, 0, 0); { const mh = P.hielo > 0.35 ? texHielo() : X.barro; if (q.o.material.map !== mh) q.o.material.map = mh; } q.o.material.color.set(tb.has(q.i) ? 0xff9a6a : (Math.round((q.q.x + q.q.y) / SUMO.LOSETA) % 2) ? 0xf0d6a4 : 0xe2c088).lerp(_c.set(COL.hTapa), P.hielo); }
     }
     return;
   }
-  if (p.gu) { // guante de boxeo gigante
-    ctx.save(); ctx.translate(46, -70 - (p.z || 0)); ctx.rotate(Math.sin(performance.now() / 150) * 0.15);
-    ctx.fillStyle = '#ff3b3b'; ctx.strokeStyle = LINEA; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.ellipse(0, 0, 34, 28, 0, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(-22, 10, 12, 10, 0.4, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(-14, 24, 28, 12); ctx.strokeRect(-14, 24, 28, 12);
-    ctx.restore();
+  const r = m(pl.r), firma = `${Math.round(pl.r)}|${pl.tipo === 'agujeros' ? pl.ag.map((a) => a.map((v) => Math.round(v)).join()).join() : ''}`;
+  if (firma !== P.firma) {
+    P.firma = firma; P.tapa.geometry.dispose(); const g = new THREE.ShapeGeometry(forma(pl), pl.tipo === 'agujeros' ? 22 : 36); g.rotateX(PI / 2);
+    const ix = g.index.array; for (let k = 0; k < ix.length; k += 3) { const a = ix[k]; ix[k] = ix[k + 1]; ix[k + 1] = a; } const N = g.attributes.normal; for (let k = 0; k < N.count; k++) N.setXYZ(k, 0, 1, 0); P.tapa.geometry = g;
+    if (pl.tipo === 'cuadrada') P.lado.scale.set(r * 1.72, GROSOR, r * 1.72); else P.lado.scale.set(r, GROSOR, r); P.lado.position.y = -GROSOR / 2 - 0.004;
+    if (P.fondo) { P.fondo.scale.set(r, 1, r); P.fondo.position.y = -GROSOR; }
+    P.aro.scale.set(r * 0.82, 4.4, r * 0.82); P.aro.position.y = 0.03; if (P.borde) { P.borde.scale.set(r, 5, r); P.borde.position.y = 0; }
+    P.agL.forEach(([w, a], k) => { const [x, z, q] = pl.tipo === 'donut' ? [0, 0, r * 0.34] : [m(pl.ag[k][0] - pl.x), m(pl.ag[k][1] - pl.y), m(pl.ag[k][2])]; w.position.set(x, -GROSOR / 2, z); w.scale.set(q, GROSOR, q); a.position.set(x, 0.02, z); a.scale.set(q, 1.6, q); });
+    P.pil.forEach((o) => o.position.set(Math.cos(o.userData.a) * r * 0.66, -GROSOR - 2.4, Math.sin(o.userData.a) * r * 0.66));
+  }
+  const ang = pl.tipo === 'cuadrada' ? -pl.ang : 0; P.tapa.rotation.y = ang; P.lado.rotation.y = ang; P.pil.forEach((o) => { o.visible = pl.tipo !== 'agujeros'; });
+}
+const _c = new THREE.Color();
+// altura del suelo en (x, y) con la plataforma inclinada
+const alturaEn = (S, pl, x, y) => -m(x - pl.x) * Math.sin(S.inc[0] * 0.16) - m(y - pl.y) * Math.sin(S.inc[1] * 0.16);
+
+// ============================================================
+//  Los luchadores
+// ============================================================
+function luchador(vista, id) {
+  const info = vista.jugadoresSala.get(id) || { color: '#cccccc', nombre: '?' };
+  const g = M.crearPersonaje(info.color, info.nombre, id === vista.miId ? '#ffd23f' : '#ffffff', info.quien);
+  M.vestirSumo(g, info); g.userData.nombreSp.position.y = 2.32;
+  const sombra = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }));
+  // aro del suelo que se llena al cargar la embestida
+  const aro = new THREE.Mesh(new THREE.RingGeometry(0.86, 1.04, 40, 1, 0, 2 * PI).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })); aro.visible = false;
+  return { g, sombra, aro, ang: null, emb: 0, golpe: 0, fase: Math.random() * 6, firma: `${info.color}|${info.quien}|${info.sombrero}|${info.cara}` };
+}
+// Las posturas: guardia, andar balanceándose, cargar agachado, embestir con las palmas, volar…
+const _q = new THREE.Quaternion();
+function postura(L, p, d, vel, carga, dt, t) {
+  const u = L.g.userData, J = u.J, pr = (i, a, f, ro, to = 0) => { const N = i ? 'D' : 'I', s = i ? 1 : -1; J['muslo' + N].rotation.set(-s * f, 0, a); J['rodilla' + N].rotation.set(0, 0, -ro); J['tobillo' + N].rotation.set(0, 0, to); };
+  M.animarPersonaje(L.g, 0, dt); J.raiz.rotation.set(0, 0, 0); J.raiz.position.set(0, 0, 0);
+  const lado = (i) => (i ? 1 : -1), tt = t + L.fase, vel01 = Math.min(1, vel / 7);
+  L.paso = (L.paso || 0) + dt * (2 + vel * 1.55);
+  if (d.cae || d.m) {                    // mareado, resbalando o cayendo: brazos y piernas al aire
+    const q = tt * 13; J.raiz.rotation.z = d.cae ? Math.min(1.2, (L.tCae = (L.tCae || 0) + dt) * 2.4) : Math.sin(q * 0.5) * 0.3 + 0.35; J.raiz.rotation.x = Math.sin(q * 0.45) * 0.3;
+    for (let i = 0; i < 2; i++) { const N = i ? 'D' : 'I'; J['hombro' + N].rotation.set(-lado(i) * (1.5 + Math.sin(q + i * 2) * 0.4), 0, Math.cos(q + i) * 0.6); J['codo' + N].rotation.set(0, 0, 0.4); pr(i, 0.7 + Math.sin(q + i * PI) * 0.5, 0.35, 0.9); }
+    J.cabeza.rotation.x = Math.sin(q * 0.7) * 0.35; return;
+  }
+  L.tCae = 0;
+  if (p.z > 6) {                          // salto (o supersalto): se encoge como una bomba
+    J.torso.rotation.z = -0.25; for (let i = 0; i < 2; i++) { pr(i, 1.15, 0.4, 1.7, 0.2); mano(J, i, V(0.42, 0.42 + Math.sin(tt * 14 + i) * 0.05, lado(i) * 0.5), V(-0.3, -0.6, lado(i))); } return;
+  }
+  if (L.emb > 0) {                        // ¡embestida! inclinado, las dos palmas por delante
+    const k = Math.sin(Math.min(1, L.emb / 0.34) * PI * 0.9 + 0.15); J.raiz.position.y = -0.2 * k; J.torso.rotation.z = -0.62 * k; J.cuello.rotation.z = 0.5 * k;
+    pr(0, 0.95 * k, 0.4, 1.15 * k, 0.2); pr(1, -0.75 * k, 0.35, 0.35, 0.35 * k); for (let i = 0; i < 2; i++) mano(J, i, V(0.62, 0.2, lado(i) * 0.17), V(-0.1, -1, lado(i) * 0.7), V(0.35, 1, 0), V(1, -0.2, 0)); return;
+  }
+  if (carga > 0) {                        // cargando (tachiai): en cuclillas con los puños casi en el suelo, temblando
+    const k = Math.min(1, carga / 0.35), te = Math.sin(tt * 55) * 0.012 * Math.min(1, carga); J.raiz.position.y = -0.4 * k; J.raiz.position.x = te; J.torso.rotation.z = -0.72 * k; J.cuello.rotation.z = 0.62 * k;
+    for (let i = 0; i < 2; i++) { pie(J, i, -0.06, 0, lado(i) * 0.33, 0); mano(J, i, V(0.42, -0.42 * k, lado(i) * 0.2), V(-0.4, -0.2, lado(i))); } return;
+  }
+  // andar de sumo: pasos cortos y abiertos, el cuerpo se balancea y los brazos separados
+  const s = Math.sin(L.paso), a = Math.max(vel01, 0);
+  if (a > 0.08) {
+    J.raiz.position.y = -0.09 + Math.abs(s) * 0.05; J.raiz.rotation.x = s * 0.1 * a; J.torso.rotation.x = -s * 0.08 * a; J.torso.rotation.y = s * 0.16 * a; J.torso.rotation.z = -0.12 - 0.12 * a; J.cuello.rotation.z = 0.16;
+    for (let i = 0; i < 2; i++) { const q = Math.sin(L.paso + i * PI), c = Math.max(0, Math.cos(L.paso + i * PI)); pr(i, 0.25 + q * 0.6 * a, 0.22, 0.45 + c * 0.8 * a, 0.12); const N = i ? 'D' : 'I'; J['hombro' + N].rotation.set(-lado(i) * 0.6, 0, 0.45 - q * 0.4 * a); J['codo' + N].rotation.set(0, 0, 1.1); }
+  } else {                                // guardia: rodillas dobladas, manos listas y se balancea de un pie a otro
+    const b = Math.sin(tt * 2.2); J.raiz.position.y = -0.17 + Math.sin(tt * 4.4) * 0.008; J.torso.rotation.z = -0.24 + Math.sin(tt * 2) * 0.02; J.torso.rotation.x = b * 0.05; J.cuello.rotation.z = 0.2;
+    for (let i = 0; i < 2; i++) { pie(J, i, 0.02, Math.max(0, b * lado(i) - 0.75) * 0.25, lado(i) * 0.3, 0); mano(J, i, V(0.46, 0.02 + Math.sin(tt * 3 + i) * 0.03, lado(i) * 0.36), V(-0.3, -1, lado(i) * 0.8), V(0.8, 0.6, 0), V(0.3, -0.2, -lado(i))); }
   }
 }
 
-// ============================================================
-//  Por encima de todo: nubes de los eliminados, viento, ondas
-// ============================================================
-export function encima(ctx, vista, estado, dt, t) {
-  const S = vista.sumo, f = S.foto;
-  if (!f) return;
-  // viento: rayas que cruzan
-  if (f.ev && f.ev.tipo === 'viento') {
-    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    const a = Math.atan2(f.ev.dy, f.ev.dx);
-    for (let k = 0; k < 26; k++) {
-      const semilla = k * 97.3;
-      const avance = ((t * 900 + semilla * 13) % 2600) - 1300;
-      const lateral = ((semilla * 37) % 1800) - 900;
-      const x = vista.init.centro.x + Math.cos(a) * avance - Math.sin(a) * lateral;
-      const y = vista.init.centro.y + Math.sin(a) * avance + Math.cos(a) * lateral;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - Math.cos(a) * 90, y - Math.sin(a) * 90); ctx.stroke();
-    }
-    ctx.restore();
+// ---------- cosas: cajas, plátanos y bolas ----------
+let G3 = null;
+function geos() {
+  if (G3) return G3;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = '#ffd23f'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#c98a10'; c.lineWidth = 12; c.strokeRect(6, 6, 116, 116); c.font = 'bold 92px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 12; c.strokeStyle = '#7a4b00'; c.strokeText('?', 64, 70); c.fillStyle = '#ffffff'; c.fillText('?', 64, 70); const tq = new THREE.CanvasTexture(cv); tq.colorSpace = THREE.SRGBColorSpace; tq.eterna = true;
+  const cp = document.createElement('canvas'); cp.width = 256; cp.height = 16; const d = cp.getContext('2d'); ['#ff5a5f', '#ffffff', '#3ec1ff', '#ffd23f', '#ffffff', '#80ed99'].forEach((q, k) => { d.fillStyle = q; d.fillRect(k * 256 / 6, 0, 256 / 6 + 1, 16); }); const tp = new THREE.CanvasTexture(cp); tp.colorSpace = THREE.SRGBColorSpace; tp.eterna = true;
+  const pl = () => { const g = new THREE.Group(), am = new THREE.MeshLambertMaterial({ color: 0xffe14d, emissive: 0x332a00 }), ma = new THREE.MeshLambertMaterial({ color: 0x5a3c1a }); const cu = new THREE.CatmullRomCurve3([V(0, 0.05, 0), V(0.05, 0.2, 0), V(0.02, 0.36, 0), V(-0.06, 0.46, 0)]); g.add(new THREE.Mesh(new THREE.TubeGeometry(cu, 10, 0.075, 8), am)); const pt = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), ma); pt.position.set(-0.07, 0.48, 0); g.add(pt); for (let k = 0; k < 4; k++) { const a = k * PI / 2 + 0.4, q = new THREE.CatmullRomCurve3([V(0, 0.14, 0), V(Math.cos(a) * 0.17, 0.13, Math.sin(a) * 0.17), V(Math.cos(a) * 0.36, 0.03, Math.sin(a) * 0.36)]); const o = new THREE.Mesh(new THREE.TubeGeometry(q, 8, 0.05, 6), am); g.add(o); } return g; };
+  G3 = { caja: new THREE.BoxGeometry(0.95, 0.95, 0.95), tq, tp, pl, esf: new THREE.SphereGeometry(1, 24, 16) };
+  return G3;
+}
+function piscina(S, clave, crear) { const P = (S.pis = S.pis || {}); const q = (P[clave] = P[clave] || []); return (n) => { while (q.length < n) { const o = crear(); S.cosas.add(o); q.push(o); } q.forEach((o, i) => { o.visible = i < n; }); return q; }; }
+function dibujarCosas(S, f, dt, t) {
+  const X = geos(), pl = f.pl, h = (x, y) => alturaEn(S, pl, x, y);
+  const ca = piscina(S, 'cajas', () => { const o = new THREE.Mesh(X.caja, new THREE.MeshLambertMaterial({ map: X.tq, emissive: 0x3a2a00 })); o.castShadow = true; return o; })(f.cajas.length); f.cajas.forEach(([x, y], i) => { ca[i].position.set(m(x), h(x, y) + 0.95 + Math.sin(t * 3 + x) * 0.14, m(y)); ca[i].rotation.set(0.15, t * 1.4 + i, 0); });
+  const pt = piscina(S, 'plat', X.pl)(f.pt.length); f.pt.forEach(([x, y, cae], i) => { pt[i].position.set(m(x), h(x, y) + cae * 8, m(y)); pt[i].rotation.y = x + cae * 9; pt[i].scale.setScalar(1.25); });
+  const ahora = performance.now(), vistos = new Set();
+  for (const [id, x, y, r, esPelota] of f.bolas) {
+    vistos.add(id); let b = S.bolas.get(id);
+    if (!b) { const mt = esPelota ? new THREE.MeshLambertMaterial({ map: X.tp }) : new THREE.MeshPhongMaterial({ color: 0x5a2fb0, shininess: 90, specular: 0x8877cc }), o = new THREE.Mesh(X.esf, mt); if (!esPelota) for (const [a, e] of [[0.2, 0.3], [-0.2, 0.3], [0, 0.62]]) { const q = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0x12061f })); q.position.set(Math.sin(a) * 0.9, Math.sin(e) * 0.9, Math.cos(a) * Math.cos(e) * 0.93); o.add(q); } S.cosas.add(o); b = { o, x, y, t0: ahora }; S.bolas.set(id, b); }
+    b.x += (x - b.x) * Math.min(1, dt * 14); b.y += (y - b.y) * Math.min(1, dt * 14);
+    const R = m(r), edad = (ahora - b.t0) / 1000, cae = esPelota ? Math.max(0, (0.5 - edad) / 0.5) * 9 : 0, o = b.o; o.scale.setScalar(R);
+    const fuera = !sobrePlataforma(pl, b.x, b.y, r * 0.5); b.hu = fuera ? (b.hu || 0) + dt * 3 : 0; o.position.set(m(b.x), h(b.x, b.y) * (fuera ? 0 : 1) + R + cae - (esPelota || !fuera ? 0 : Math.min(4, b.hu * b.hu)), m(b.y));
+    const vx = x - (b.ax ?? x), vy = y - (b.ay ?? y); b.ax = x; b.ay = y; const v = Math.hypot(vx, vy); if (v > 0.1) { b.eje = V(vy / v, 0, -vx / v); b.vr = v; } if (b.eje) o.quaternion.premultiply(_q.setFromAxisAngle(b.eje, dt * (b.vr || 0) * 22 / Math.max(8, r)));
   }
-  // ondas del muelle
-  S.ondas = S.ondas.filter((o) => (o.t += dt) < 0.6);
-  for (const o of S.ondas) {
-    const k = o.t / 0.6;
-    ctx.strokeStyle = `rgba(255,210,63,${1 - k})`; ctx.lineWidth = 12 * (1 - k) + 2;
-    ctx.beginPath(); ctx.ellipse(o.x, o.y, 40 + k * 240, (40 + k * 240) * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  // nubes
-  for (const [id, x, y, rec] of f.nubes) nube(ctx, vista, id, x, y, rec, t);
+  for (const [id, b] of S.bolas) if (!vistos.has(id)) { S.cosas.remove(b.o); S.bolas.delete(id); }
 }
 
-function nube(ctx, vista, id, x, y, rec, t) {
-  const info = vista.jugadoresSala.get(id) || { color: '#ccc', nombre: '' };
-  const yo = id === vista.miId;
-  const bot = Math.sin(t * 2 + x) * 6;
-  ctx.save(); ctx.translate(x, y + bot);
-  ctx.globalAlpha = yo ? 0.95 : 0.75;
-  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = LINEA; ctx.lineWidth = 4;
-  ctx.beginPath();
-  for (const [dx, dy, r] of [[-40, 6, 28], [-12, -14, 34], [22, -8, 30], [44, 8, 24], [0, 14, 30]]) { ctx.moveTo(dx + r, dy); ctx.arc(dx, dy, r, 0, 7); }
-  ctx.fill();
-  // cara con el color del jugador
-  ctx.fillStyle = info.color; ctx.beginPath(); ctx.arc(0, 0, 20, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(-7, -3, 3.5, 0, 7); ctx.arc(7, -3, 3.5, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.arc(0, 8, 6, Math.PI, 0); ctx.stroke();   // cara de pillo
-  if (rec > 0) {
-    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + (1 - rec / 6) * Math.PI * 2); ctx.stroke();
+// ---------- nubes de los eliminados ----------
+function nubeModelo(vista, id) {
+  const info = vista.jugadoresSala.get(id) || { color: '#cccccc', nombre: '' }, g = new THREE.Group(), b = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x556677, transparent: true, opacity: 0.94 });
+  for (const [x, y, z, r] of [[-0.85, 0, 0, 0.55], [-0.3, 0.28, 0.1, 0.68], [0.42, 0.2, -0.05, 0.62], [0.95, -0.03, 0, 0.48], [0, -0.12, 0.25, 0.62], [0, -0.05, -0.35, 0.55]]) { const o = new THREE.Mesh(geos().esf, b); o.position.set(x, y, z); o.scale.set(r, r * 0.8, r); g.add(o); }
+  // su cara, asomando (la foto de la persona o su color)
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const pinta = () => { c.clearRect(0, 0, 128, 128); c.fillStyle = info.color; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); const im = fotoCara(info.quien); c.save(); c.beginPath(); c.arc(64, 64, 52, 0, 7); c.clip(); if (im) { const k = 118 / Math.min(im.width, im.height); c.drawImage(im, 64 - im.width * k / 2, 60 - im.height * k / 2, im.width * k, im.height * k); } else { c.fillStyle = '#1b1b2f'; c.beginPath(); c.arc(44, 56, 8, 0, 7); c.arc(84, 56, 8, 0, 7); c.fill(); c.lineWidth = 6; c.beginPath(); c.arc(64, 78, 16, 0.2, PI - 0.2); c.stroke(); } c.restore(); t.needsUpdate = true; return !info.quien || !!im; };
+  if (!pinta()) window.addEventListener('caraCargada', pinta, { once: true });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true })); s.scale.setScalar(1.05); s.position.y = 0.25; g.add(s); s.userData.cara = true;
+  const n = M.cartelNombre(info.nombre, id === vista.miId ? '#ffd23f' : '#ffffff'); n.position.y = 1.35; g.add(n);
+  g.userData.x = null; return g;
+}
+function dibujarNubes(S, vista, f, dt, t) {
+  const vistos = new Set();
+  for (const [id, x, y] of f.nubes) {
+    vistos.add(id); let g = S.nubes.get(id); if (!g) { g = nubeModelo(vista, id); S.E.mundo.add(g); S.nubes.set(id, g); g.userData.x = x; g.userData.y = y; }
+    const u = g.userData, k = Math.min(1, dt * 12); u.x += (x - u.x) * k; u.y += (y - u.y) * k; g.position.set(m(u.x), 5.2 + Math.sin(t * 1.8 + x) * 0.15, m(u.y)); g.rotation.y = -S.mira.giro - PI / 2;
+    const cara = g.children.find((o) => o.userData.cara); if (cara) cara.position.set(0, 0.25, 0.75);
+  }
+  for (const [id, g] of S.nubes) if (!vistos.has(id)) { S.E.mundo.remove(g); S.nubes.delete(id); }
+}
+
+// ============================================================
+//  Dibujo
+// ============================================================
+export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
+  const S = vista.sumo, E = S.E, f = S.foto;
+  if (!f || !estado) { ctx.clearRect(0, 0, W, H); return true; }
+  const t = performance.now() / 1000, pl = f.pl;
+  S.euforia = Math.max(0, (S.euforia || 0) - dt * 0.35);
+  dibujarPlataforma(S, f, t); dibujarCosas(S, f, dt, t); dibujarNubes(S, vista, f, dt, t);
+  // ---- luchadores ----
+  const datos = new Map(f.j.map((q) => [q.id, q])), vistos = new Set(); let yo = null;
+  for (const p of estado.jugadores) {
+    const d = datos.get(p.id); if (!d) continue; vistos.add(p.id);
+    let L = S.modelos.get(p.id); const info = vista.jugadoresSala.get(p.id) || {};
+    if (!L || L.firma !== `${info.color}|${info.quien}|${info.sombrero}|${info.cara}`) { if (L) quitar(E, L); L = luchador(vista, p.id); E.mundo.add(L.g, L.sombra, L.aro); S.modelos.set(p.id, L); }
+    const mio = p.id === vista.miId, pr = mio && vista.pred && !vista.pred.siguiendoServidor ? vista.pred : null; if (mio) yo = p;
+    const vel = Math.hypot(p.vx, p.vy) / 40, carga = pr ? pr.carga || 0 : d.ca;
+    // mira hacia donde anda (cargando o quieto, hacia donde va a embestir)
+    let q = L.ang ?? Math.atan2(pl.y - p.y, pl.x - p.x); if (pr && carga > 0) q = Math.atan2(pr.dir.y, pr.dir.x); else if (vel > 0.7 && !d.m) q = Math.atan2(p.vy, p.vx);
+    L.ang = L.ang === null ? q : L.ang + corto(q - L.ang) * Math.min(1, dt * 11);
+    L.emb = Math.max(0, L.emb - dt); L.golpe = Math.max(0, L.golpe - dt);
+    const suelo = p.z < 0 ? 0 : alturaEn(S, pl, p.x, p.y), y = suelo + m(p.z);
+    L.g.position.set(m(p.x), y, m(p.y)); L.g.rotation.set(0, -L.ang, 0);
+    postura(L, p, d, vel, carga, dt, t);
+    const u = L.g.userData, esc = 1.06 + L.golpe * 0.25; L.g.scale.set(esc, 1.06 - L.golpe * 0.3, esc);
+    L.g.visible = y > AGUA - 1.4; L.sombra.visible = p.z >= 0 && sobrePlataforma(pl, p.x, p.y); L.sombra.position.set(m(p.x), suelo + 0.03, m(p.y)); L.sombra.scale.setScalar(Math.max(0.4, 1 - p.z / 500));
+    if (y < AGUA + 0.4 && !L.chof) { L.chof = true; salpicar(S, p.x, p.y); } if (p.z >= 0) L.chof = false;
+    // aro de carga: se va cerrando
+    L.aro.visible = carga > 0.02 || !!d.im;
+    if (carga > 0.02) { const k = Math.min(1, carga / SUMO.CARGA_MAX); L.aro.material.color.set(k >= 1 ? 0xff3b3b : 0xffd23f); L.aro.scale.setScalar(1.35 - k * 0.45 + (k >= 1 ? Math.sin(t * 30) * 0.05 : 0)); L.aro.material.opacity = 0.9; }
+    else if (d.im) { const k = (t * 1.5) % 1; L.aro.material.color.set(0xff5a5f); L.aro.scale.setScalar(6 * (1 - k) + 0.6); L.aro.material.opacity = k * 0.8; }
+    L.aro.position.set(m(p.x), suelo + 0.045, m(p.y));
+    // guante gigante
+    if (d.gu && !u.guante) { const gg = new THREE.Group(), r = new THREE.MeshPhongMaterial({ color: 0xff2f2f, shininess: 60 }); const a = new THREE.Mesh(geos().esf, r), b = new THREE.Mesh(geos().esf, r), c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.2, 16), new THREE.MeshLambertMaterial({ color: 0xffffff })); a.scale.set(0.34, 0.4, 0.34); a.position.y = -0.36; b.scale.set(0.14, 0.2, 0.14); b.position.set(0.24, -0.26, 0); c.position.y = -0.02; gg.add(a, b, c); u.J.munecaD.add(gg); u.guante = gg; }
+    if (u.guante) u.guante.visible = !!d.gu;
+  }
+  for (const [id, L] of S.modelos) if (!vistos.has(id)) { quitar(E, L); S.modelos.delete(id); }
+
+  // ---- cámara: detrás de mí; al torcer, gira conmigo (como en los coches de choque) ----
+  const nube = S.nubes.get(vista.miId), ex = vista.entrada?.x || 0, ey = vista.entrada?.y || 0;
+  if (f.f === 'juego' && !vista.pausa && Math.abs(ex) > 0.12) { S.mira.giro += ex * Math.min(1, 0.45 + Math.abs(ey)) * 1.7 * dt * (yo && (vista.pred?.carga || 0) > 0 ? 1.25 : 1); S.tMira = (S.tMira || 0) + dt; if (S.tMira > 0.03) { S.tMira = 0; mandarMira(vista); } }
+  const lim = null, gi = S.mira.giro;
+  if (yo) {
+    S.camZ += (Math.max(yo.z, -60) - S.camZ) * Math.min(1, dt * 7); S.ult = { x: yo.x, y: yo.y };
+    M.camaraTercera(E, yo.x, yo.y, S.camZ, gi, S.mira.incl - 0.2, 5.7, 2.75, lim);
   } else {
-    platano(ctx, 0, 52, 0, 0.6);
+    // al pasar a ser nube, miras hacia la plataforma
+    if (nube && !S.soyNube) { S.mira.giro = Math.atan2(pl.y - nube.userData.y, pl.x - nube.userData.x); mandarMira(vista); }
+    const q = nube ? nube.userData : S.ult || { x: pl.x, y: pl.y }; M.camaraTercera(E, q.x, q.y, 130, gi, -0.5, 9.5, 3.2, lim);
   }
-  ctx.globalAlpha = 1;
-  ctx.font = `bold ${yo ? 26 : 22}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-  ctx.lineWidth = 6; ctx.strokeStyle = LINEA; ctx.strokeText(info.nombre || '', 0, -52);
-  ctx.fillStyle = yo ? '#ffd23f' : '#ffffff'; ctx.fillText(info.nombre || '', 0, -52);
-  ctx.restore();
+  S.soyNube = !!nube;
+  if (vista.temblor > 0) { E.camera.position.x += (Math.random() - 0.5) * vista.temblor * 0.012; E.camera.position.y += (Math.random() - 0.5) * vista.temblor * 0.012; vista.temblor = Math.max(0, vista.temblor - dt * 40); }
+
+  // ---- ondas, salpicones y viento ----
+  S.ondas = S.ondas.filter((o) => { o.t += dt; const k = o.t / o.dur; if (k >= 1) { E.mundo.remove(o.o); return false; } o.o.scale.setScalar(o.r * (0.15 + k * 0.85)); o.o.material.opacity = (1 - k) * 0.9; return true; });
+  viento(S, f, t);
+  M.actualizarEfectos(E, dt); M.renderizar(E, W, H); ctx.clearRect(0, 0, W, H);
+  pantalla(ctx, vista, f, yo, W, H, dt, t);
+  return true;
+}
+function quitar(E, L) { E.mundo.remove(L.g, L.sombra, L.aro); }
+function onda(S, x, y, z, r, color, dur) { const o = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 44).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide })); o.position.set(m(x), z, m(y)); S.E.mundo.add(o); S.ondas.push({ o, t: 0, dur, r }); }
+function salpicar(S, x, y) { onda(S, x, y, AGUA + 0.12, 3.4, 0xffffff, 1.1); onda(S, x, y, AGUA + 0.14, 2.1, 0xd8f6ff, 0.8); const g = new THREE.SphereGeometry(0.13, 6, 5); for (let k = 0; k < 26; k++) { const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: k % 3 ? 0xe8fbff : 0x8fd8f5 })); o.position.set(m(x), AGUA + 0.2, m(y)); S.E.mundo.add(o); const a = Math.random() * 6.3; S.E.efectos.push({ obj: o, vida: 0.9, total: 0.9, tipo: 'gota', v: V(Math.cos(a) * (1 + Math.random() * 2.4), 5 + Math.random() * 5, Math.sin(a) * (1 + Math.random() * 2.4)) }); } sonido.plof(0.8); }
+function viento(S, f, t) {
+  const hay = f.ev && f.ev.tipo === 'viento';
+  if (hay && !S.viento) { const n = 60, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); S.viento = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })); S.viento.frustumCulled = false; S.E.mundo.add(S.viento); }
+  if (!S.viento) return; S.viento.visible = !!hay; if (!hay) return;
+  const P = S.viento.geometry.attributes.position, a = Math.atan2(f.ev.dy, f.ev.dx), c = Math.cos(a), s = Math.sin(a), cx = m(f.pl.x), cz = m(f.pl.y);
+  for (let k = 0; k < P.count / 2; k++) { const se = k * 97.3, av = ((t * 22 + se * 1.3) % 44) - 22, la = ((se * 3.7) % 30) - 15, y = 0.3 + (se * 0.37) % 3.2; P.setXYZ(k * 2, cx + c * av - s * la, y, cz + s * av + c * la); P.setXYZ(k * 2 + 1, cx + c * (av - 2.2) - s * la, y, cz + s * (av - 2.2) + c * la); } P.needsUpdate = true;
 }
 
 // ============================================================
-//  Carteles en pantalla
+//  En pantalla: radar, letreros y carteles
 // ============================================================
-function rotulo(ctx, txt, x, y, tam, color = '#ffffff', alfa = 1, escala = 1) {
-  ctx.save(); ctx.globalAlpha = alfa; ctx.translate(x, y); ctx.scale(escala, escala);
-  ctx.font = `bold ${tam}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round'; ctx.lineWidth = tam / 6; ctx.strokeStyle = LINEA; ctx.strokeText(txt, 0, 0);
-  ctx.fillStyle = color; ctx.fillText(txt, 0, 0);
-  ctx.restore();
-}
-
-export function dibujarPantalla(ctx, vista, estado, W, H) {
-  const S = vista.sumo, f = S.foto;
-  if (!f) return;
-  const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
-  const base = Math.min(W, H);
+const _v = new THREE.Vector3();
+function letra(S, txt, x, y, z, color = '#ffffff', tam = 1, dur = 1.1) { S.letras.push({ txt, x: m(x), y: z, z: m(y), color, tam, t: 0, dur }); if (S.letras.length > 10) S.letras.shift(); }
+function pantalla(ctx, vista, f, yo, W, H, dt, t) {
+  const S = vista.sumo, base = Math.min(W, H), nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?', cam = S.E.camera;
+  S.letras = S.letras.filter((l) => (l.t += dt / l.dur) < 1);
+  for (const l of S.letras) { _v.set(l.x, l.y + l.t * 0.9, l.z).project(cam); if (_v.z > 1) continue; const k = l.t < 0.15 ? 0.5 + l.t / 0.15 * 0.7 : 1.2 - Math.min(0.2, (l.t - 0.15) * 2); M.rotulo(ctx, l.txt, (_v.x + 1) / 2 * W, (1 - _v.y) / 2 * H, base * 0.062 * l.tam * k, l.color, l.t > 0.75 ? (1 - l.t) * 4 : 1); }
+  radar(ctx, vista, f, yo, W, H, t);
+  if (f.ev && f.ev.tipo === 'balancin') { const q = Math.hypot(f.inc[0], f.inc[1]); if (q > 0.08) M.rotulo(ctx, '⚖️ ¡Se inclina! Corre al otro lado', W / 2, H * 0.17, base * 0.042, '#ffd23f', 0.6 + Math.sin(t * 8) * 0.3); }
   if (f.f === 'cuenta') {
-    const n = Math.max(1, 3 - Math.floor(f.tf));
-    const frac = f.tf % 1;
-    rotulo(ctx, `Ronda ${f.rn}`, W / 2, H * 0.2, base * 0.07, '#ffd23f');
-    rotulo(ctx, String(n), W / 2, H * 0.42, base * 0.17, '#ffffff', 0.9 - frac * 0.5, 1.3 - frac * 0.4);
+    const n = Math.max(1, 3 - Math.floor(f.tf)), fr = f.tf % 1; M.rotulo(ctx, `Ronda ${f.rn}`, W / 2, H * 0.2, base * 0.07, '#ffd23f'); M.rotulo(ctx, String(n), W / 2, H * 0.4, base * 0.2 * (1.2 - fr * 0.4), '#ffffff', 0.95 - fr * 0.5);
   } else if (f.f === 'ronda' || f.f === 'fin') {
-    const g = f.gr;
-    ctx.fillStyle = 'rgba(10,10,30,0.45)'; ctx.fillRect(0, H * 0.18, W, H * 0.4);
-    rotulo(ctx, g ? `¡${nombre(g)} gana la ronda!` : '¡Nadie gana esta ronda!', W / 2, H * 0.3, base * 0.075, '#ffd23f');
-    const lista = Object.entries(f.vic).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    rotulo(ctx, lista.map(([id, v]) => `${nombre(id)} ${'●'.repeat(v)}${'○'.repeat(Math.max(0, vista.init.objetivo - v))}`).join('    '),
-      W / 2, H * 0.46, base * 0.035);
+    ctx.fillStyle = 'rgba(10,10,30,0.45)'; ctx.fillRect(0, H * 0.18, W, H * 0.34); M.rotulo(ctx, f.gr ? `🏆 ¡${nombre(f.gr)} gana la ronda!` : '¡Nadie gana esta ronda!', W / 2, H * 0.29, base * 0.075, '#ffd23f');
+    const l = Object.entries(f.vic).sort((a, b) => b[1] - a[1]).slice(0, 6); M.rotulo(ctx, l.map(([id, v]) => `${nombre(id)} ${'●'.repeat(v)}${'○'.repeat(Math.max(0, vista.init.objetivo - v))}`).join('    '), W / 2, H * 0.43, base * 0.035);
   }
-  // cartel del evento o del "¡SUMO!"
-  if (S.cartel) {
-    S.cartel.t += 1 / 60;
-    const k = S.cartel.t / S.cartel.dur;
-    if (k >= 1) S.cartel = null;
-    else {
-      const esc = k < 0.15 ? 0.5 + k / 0.15 * 0.7 : k < 0.25 ? 1.2 - (k - 0.15) : 1.1;
-      rotulo(ctx, S.cartel.txt, W / 2, H * 0.22, base * 0.09, S.cartel.color, k > 0.8 ? (1 - k) * 5 : 1, esc);
-    }
-  }
-  // Soy una nube: explicación
-  if (f.nubes.some((n) => n[0] === vista.miId) && f.f === 'juego') {
-    rotulo(ctx, '☁️ Eres una nube: muévete y tira plátanos con PLÁTANO', W / 2, H - base * 0.06, base * 0.038, '#ffffff', 0.9);
-  }
+  if (S.cartel) { S.cartel.t += dt; const k = S.cartel.t / S.cartel.dur; if (k >= 1) S.cartel = null; else M.rotulo(ctx, S.cartel.txt, W / 2, H * 0.24, base * 0.09 * (k < 0.15 ? 0.5 + k / 0.15 * 0.7 : 1.1), S.cartel.color, k > 0.8 ? (1 - k) * 5 : 1); }
+  if (f.nubes.some((n) => n[0] === vista.miId) && f.f === 'juego') M.rotulo(ctx, '☁️ Eres una nube: muévete y tira plátanos', W / 2, H - base * 0.05, base * 0.038, '#ffffff', 0.9);
 }
-
+// radar arriba a la izquierda: la plataforma y dónde está cada uno (para ver a los de detrás)
+function radar(ctx, vista, f, yo, W, H, t) {
+  const S = vista.sumo, pl = f.pl, R = Math.min(56, H * 0.15), cx = R + 14, cy = R + 38, k = R * 0.88 / Math.max(pl.r0, pl.r); ctx.save();
+  ctx.globalAlpha = 0.9; ctx.fillStyle = 'rgba(14,60,96,0.85)'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); ctx.stroke(); ctx.clip();
+  ctx.translate(cx, cy); ctx.rotate(-S.mira.giro - PI / 2); ctx.scale(k, k); ctx.fillStyle = f.hielo ? '#d8f3ff' : '#ecd9a8';
+  if (pl.tipo === 'trozos') { const ro = new Set(pl.rotas), tb = new Set(pl.tb), L = SUMO.LOSETA - 8; losetas(pl.x, pl.y, pl.r0).forEach((q, i) => { if (ro.has(i) || Math.hypot(q.x - pl.x, q.y - pl.y) > pl.r + 10) return; ctx.fillStyle = tb.has(i) ? '#ff9a6a' : '#ecd9a8'; ctx.fillRect(q.x - pl.x - L / 2, q.y - pl.y - L / 2, L, L); }); }
+  else { ctx.beginPath(); if (pl.tipo === 'cuadrada') { const h = pl.r * 0.86; ctx.save(); ctx.rotate(pl.ang); ctx.rect(-h, -h, 2 * h, 2 * h); ctx.restore(); } else ctx.arc(0, 0, pl.r, 0, 7); if (pl.tipo === 'donut') { ctx.moveTo(pl.r * 0.34, 0); ctx.arc(0, 0, pl.r * 0.34, 0, 2 * PI, true); } if (pl.tipo === 'agujeros') for (const [x, y, r] of pl.ag) { ctx.moveTo(x - pl.x + r, y - pl.y); ctx.arc(x - pl.x, y - pl.y, r, 0, 2 * PI, true); } ctx.fill('evenodd'); }
+  ctx.fillStyle = '#ffb000'; for (const [x, y] of f.cajas) ctx.fillRect(x - pl.x - 22, y - pl.y - 22, 44, 44);
+  ctx.fillStyle = '#5a2fb0'; for (const [, x, y, r, pe] of f.bolas) if (!pe) { ctx.beginPath(); ctx.arc(x - pl.x, y - pl.y, r, 0, 7); ctx.fill(); }
+  for (const q of f.j) { ctx.fillStyle = (vista.jugadoresSala.get(q.id) || {}).color || '#ccc'; ctx.strokeStyle = '#1b1b2f'; ctx.lineWidth = 9; const mio = q.id === vista.miId, x = (mio && yo ? yo.x : q.x) - pl.x, y = (mio && yo ? yo.y : q.y) - pl.y; ctx.beginPath(); if (mio) { ctx.save(); ctx.translate(x, y); ctx.rotate(S.mira.giro); ctx.moveTo(58, 0); ctx.lineTo(-38, 40); ctx.lineTo(-20, 0); ctx.lineTo(-38, -40); ctx.closePath(); ctx.restore(); ctx.fillStyle = '#ffffff'; } else ctx.arc(x, y, 34, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
 function cartel(vista, txt, color = '#ffffff', dur = 1.6) { vista.sumo.cartel = { txt, color, t: 0, dur }; }
 
 // ============================================================
 //  Efectos
 // ============================================================
 export function efecto(vista, e) {
-  const soyYo = e.id === vista.miId;
+  const S = vista.sumo, E = S.E, soyYo = e.id === vista.miId, L = S.modelos.get(e.id), ch = (c, n, h = 1) => M.chispas(E, e.x, e.y, c, n, h);
   switch (e.t) {
     case 'ronda': sonido.clic(); return true;
     case 'ya': cartel(vista, '¡SUMO!', '#ff5a5f', 1.2); sonido.pitido(); vibrar(60); return true;
     case 'evento': cartel(vista, e.txt, '#3ec1ff', 2); sonido.alarma?.(); return true;
-    case 'ganaRonda': sonido.gol?.(); if (soyYo) vibrar(200); return true;
-    case 'cae':
-      vista.texto(soyYo ? '¡AL AGUA!' : '¡FUERA!', e.x, e.y - 120, '#3ec1ff');
-      vista.sumo.salpicones.push({ x: e.x, y: e.y, t: -0.85 });
-      setTimeout(() => sonido.plof(0.8), 850);
-      sonido.trombon?.();
-      if (soyYo) vibrar(250);
-      return true;
-    case 'coge':
-      vista.texto(vista.init.objetos[e.o], e.x, e.y - 100, '#ffd23f', 0.7);
-      vista.particulasEn(e.x, e.y, 10, ['#ffd23f', '#ffffff'], 220, true);
-      sonido.caja?.(); return true;
+    case 'ganaRonda': S.euforia = 1.6; sonido.gol?.(); if (soyYo) vibrar(200); return true;
+    case 'empujon': if (L && !soyYo) { L.emb = 0.34; sonido.fiu(0.4); } return true;
+    case 'salto': if (!soyYo) sonido.boing(0.35); return true;
+    case 'cae': letra(S, soyYo ? '¡AL AGUA!' : '¡FUERA!', e.x, e.y, 1.6, '#3ec1ff', 1.1, 1.3); S.euforia = Math.max(S.euforia || 0, 0.9); sonido.trombon?.(); if (soyYo) vibrar(250); return true;
+    case 'coge': letra(S, vista.init.objetos[e.o], e.x, e.y, 2.3, '#ffd23f', 0.8); ch(0xffd23f, 10); sonido.caja?.(); return true;
     case 'usa':
-      if (e.o === 'muelle') { sonido.boing(1.2); vista.anims.get(e.id)?.estirar(2); }
-      else if (e.o === 'iman') sonido.zap?.();
-      else if (e.o === 'guante') { vista.texto('¡GUANTE!', e.x, e.y - 150, '#ff3b3b', 0.8); sonido.poder?.(); }
-      else if (e.o === 'bolos') sonido.pum(1);
-      else sonido.toc(0.6);
+      if (e.o === 'muelle') sonido.boing(1.2); else if (e.o === 'iman') sonido.zap?.(); else if (e.o === 'guante') { letra(S, '¡GUANTE!', e.x, e.y, 2.4, '#ff3b3b', 0.9); sonido.poder?.(); } else if (e.o === 'bolos') sonido.pum(1); else sonido.toc(0.6);
       return true;
-    case 'resbalon':
-      vista.texto('¡RESBALÓN!', e.x, e.y - 130, '#ffe14d', 0.8);
-      sonido.fiu(1); if (soyYo) vibrar(120); return true;
-    case 'onda':
-      vista.sumo.ondas.push({ x: e.x, y: e.y, t: 0 });
-      vista.temblor = Math.max(vista.temblor, 12); sonido.boom?.(); return true;
-    case 'loseta':
-      vista.particulasEn(e.x, e.y, 8, ['#8a5a34', '#ecd9a8'], 200); sonido.crack?.(); return true;
+    case 'resbalon': letra(S, '¡RESBALÓN!', e.x, e.y, 2.2, '#ffe14d', 0.9); sonido.fiu(1); if (soyYo) vibrar(120); return true;
+    case 'onda': onda(S, e.x, e.y, 0.12, 6.6, 0xffd23f, 0.6); onda(S, e.x, e.y, 0.16, 4.4, 0xffffff, 0.5); vista.temblor = Math.max(vista.temblor, 14); sonido.boom?.(); return true;
+    case 'loseta': ch(0xecd9a8, 8, 0.1); sonido.crack?.(); return true;
     case 'pelotazo': sonido.boing(0.35); return true;
     case 'nubePlatano': sonido.fiu(0.4); return true;
+    case 'choque': ch(0xffffff, 4); sonido.toc(0.5); if (L) L.golpe = 0.15; return true;
     case 'golpe':
-      if (e.guante) vista.texto('¡GUANTAZO!', e.x, e.y - 160, '#ff3b3b', 1);
-      return false;   // el resto lo hace el efecto normal (¡PLOF!, estrellas…)
-    default: return false;
+      if (L) L.golpe = 0.32; letra(S, e.guante ? '¡GUANTAZO!' : e.fuerte ? '¡PLOF!' : '¡TOING!', e.x, e.y, 1.9, e.guante ? '#ff3b3b' : '#ffe66d', e.fuerte ? 1.2 : 0.9); ch(0xffe66d, e.fuerte ? 18 : 10, 1.2); onda(S, e.x, e.y, 1.1, e.fuerte ? 1.7 : 1.1, 0xffffff, 0.28);
+      sonido.plof(soyYo ? 1 : 0.6); if (e.fuerte) vista.temblor = Math.max(vista.temblor, soyYo ? 16 : 7); if (soyYo) vibrar(e.fuerte ? 120 : 60); S.euforia = Math.max(S.euforia || 0, 0.5); return true;
+    default: return true;
   }
 }
 
@@ -423,7 +416,7 @@ export function hud(vista) {
   const f = vista.sumo.foto;
   if (!f) return '';
   const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
-  const lista = Object.entries(f.vic).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const lista = Object.entries(f.vic).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return `<span>Ronda ${f.rn}</span>` + (lista.length ? `<span class="meta">${lista.map(([id, v]) => `🏆${v} ${nombre(id)}`).join(' · ')}</span>` : '');
 }
 
@@ -431,12 +424,7 @@ export function estadoBotones(vista) {
   const f = vista.sumo.foto;
   if (!f) return null;
   const nube = f.nubes.find((n) => n[0] === vista.miId);
-  if (nube) {
-    return {
-      a: { oculto: true }, b: { oculto: true },
-      c: { texto: 'PLÁTANO', recarga: nube[3] / 6, apagado: nube[3] > 0, resaltado: nube[3] === 0 },
-    };
-  }
+  if (nube) return { a: { oculto: true }, b: { oculto: true }, c: { texto: 'PLÁTANO', recarga: nube[3] / 6, apagado: nube[3] > 0, resaltado: nube[3] === 0 } };
   const yo = f.j.find((q) => q.id === vista.miId);
   if (!yo) return null;
   const p = vista.pred;

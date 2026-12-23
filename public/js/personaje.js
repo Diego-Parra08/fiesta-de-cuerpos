@@ -88,6 +88,7 @@ export class AnimPersonaje {
   actualizar(dt, { vx = 0, vy = 0, z = 0, mirar = null, expr = 'feliz', emote = null } = {}) {
     if (emote === 'contento' || emote === 'aplauso' || emote === 'baile') expr = expr === 'feliz' ? 'celebra' : expr;
     dt = Math.min(dt, 0.05);
+    this.ultimo = { dt, vx, vy, mirar };      // (lo usa figura() de munecos.js)
     this.tiempo += dt;
 
     // Saltar / aterrizar -> estirar / aplastar

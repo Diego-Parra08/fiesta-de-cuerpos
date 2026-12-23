@@ -14,6 +14,7 @@ import { Controles } from './controles.js';
 import { AnimPersonaje, dibujarPersonaje, retrato } from './personaje.js';
 import { desbloquearAudio, sonido, musica } from './audio.js';
 import { Podio } from './podio.js';
+import { hayMunecos, figura, retrato3d } from './munecos.js';
 import { EMOTES, EMOTES_DEFECTO, emoteInfo } from './emotes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -154,10 +155,11 @@ $('i-codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('i-u
   const anims = [new AnimPersonaje(), new AnimPersonaje(), new AnimPersonaje()];
   const cols = ['#ff5a5f', '#3ec1ff', '#ffd23f'];
   const sombreros = ['fiesta', 'corona', 'copa'];
+  const trajes = ['pirata', null, 'astronauta'];
   let ultimo = performance.now();
   function frame(t) {
     requestAnimationFrame(frame);
-    if (pantallaActual !== 'inicio') return;
+    if (pantallaActual !== 'inicio' || !c.offsetParent) return;
     const dt = Math.min(0.05, (t - ultimo) / 1000); ultimo = t;
     ctx.clearRect(0, 0, c.width, c.height);
     anims.forEach((a, i) => {
@@ -165,7 +167,8 @@ $('i-codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('i-u
       a.actualizar(dt, { z, expr: i === 1 ? 'celebra' : 'feliz' });
       ctx.save();
       ctx.translate(70 + i * 90, 190);
-      dibujarPersonaje(ctx, { color: cols[i], sombrero: sombreros[i], anim: a, z, expr: i === 1 ? 'celebra' : 'feliz', escala: 0.95 });
+      const d = { color: cols[i], sombrero: sombreros[i], anim: a, z, expr: i === 1 ? 'celebra' : 'feliz', escala: 0.95 };
+      if (!figura(ctx, { ...d, clave: 'portada' + i, traje: trajes[i], sombrero: trajes[i] ? null : d.sombrero, z: i === 1 ? 0 : z, escala: 1.04 })) dibujarPersonaje(ctx, d);
       ctx.restore();
     });
   }
@@ -262,7 +265,7 @@ function pintarResultados(sala) {
       const j = sala.jugadores.find((x) => x.id === p.id) || { color: '#ccc' };
       el.querySelector('.quien').textContent = p.nombre;
       el.querySelector('.quien').style.color = j.color;
-      retrato(el.querySelector('canvas'), { ...j, tipo: sala.modoInfo.personajes ? j.personaje : null }, 'celebra');
+      if (!hayMunecos() || !retrato3d(el.querySelector('canvas'), j)) retrato(el.querySelector('canvas'), { ...j, tipo: sala.modoInfo.personajes ? j.personaje : null }, 'celebra');
     });
   }
   const admin = sala.adminId === app.miId;
@@ -533,7 +536,7 @@ socket.on('sala', (sala) => {
 
 socket.on('inicio', (init) => {
   mostrar('juego');
-  controles.configurar(init.botones, { teclas: init.teclas, raton: init.raton });
+  controles.configurar(init.botones, { teclas: init.teclas, raton: init.raton, volante: init.volante });
   controles.activar();
   ultimoHud = '';
   $('hud-marcador').innerHTML = '';

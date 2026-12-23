@@ -38,6 +38,8 @@ const corto = (n) => String(n || '').replace(/\s*\(3D\)/, '');
 
 let FOTOS_REALES = null;   // claves de las fotos de modos y mapas que existen
 
+const TIPOS = { equipos: '👥 Por equipos', roles: '🎭 Dos bandos', individual: '⚔️ Todos contra todos', juntos: '🤝 Todos juntos' };
+
 export class Vestibulo {
   constructor(socket, app) {
     this.socket = socket;
@@ -123,7 +125,11 @@ export class Vestibulo {
 
     // ---- muñecos 3D (los de todos + el mío en grande) ----
     const espec = (j) => {
-      const eq = this.equipoDe(j);
+      const eq = this.equipoDe(j), base = { id: j.id, color: j.color, nombre: j.nombre, quien: j.quien, baile: j.baile };
+      // el personaje con el que se va a jugar: luchador de sumo, policía o ladrón, zombi…
+      if (sala.modo === 'sumo') return { ...base, traje: 'sumo', acento: j.color, tinte: 1, sombrero: j.sombrero, cara: j.cara };
+      if (sala.modo === 'atraco') return { ...base, traje: j.equipo === 'policia' ? 'policia' : 'ladron', acento: j.color, tinte: 0.6, sombrero: 'ninguno', cara: 'ninguno' };
+      if (sala.modo === 'infectado') return { ...base, traje: j.equipo === 'zombi' ? 'zombi' : j.traje, acento: j.color, tinte: j.equipo === 'zombi' ? 0.75 : 0.6, sombrero: j.sombrero, cara: j.cara };
       return { id: j.id, color: j.color, nombre: j.nombre, quien: j.quien, sombrero: j.sombrero, cara: j.cara, traje: j.traje, acento: eq ? eq.color : j.color, tinte: 0.6, baile: j.baile };
     };
     this.visor.ponerJugadores([...sala.jugadores.map(espec), { ...espec(yo), id: '__yo__' }]);
@@ -194,7 +200,7 @@ export class Vestibulo {
         <div class="v-opciones">${EMOTES.map((e) => { const n = favs.indexOf(e.id); return op(n >= 0, `data-fav="${e.id}"`, e.id === '67' ? '<b>67</b>' : `${e.emoji} ${esc(e.nombre)}`, n >= 0 ? `<span class="fav">${n + 1}</span>` : ''); }).join('')}</div>
         <p class="ayuda izq">Tócalo otra vez para quitarlo de tus 4.</p>`;
     } else if (k === 'bailes') {
-      h = `<h4>Tu muñeco baila sin parar (todos lo ven)</h4><div class="v-opciones">${BAILES.map((b) => op((yo.baile || null) === b.id, `data-baile="${b.id || ''}"`, esc(b.nombre))).join('')}</div>`;
+      h = `<h4>Tu muñeco baila unos 10 segundos (todos lo ven)</h4><div class="v-opciones">${BAILES.map((b) => op((yo.baile || null) === b.id, `data-baile="${b.id || ''}"`, esc(b.nombre))).join('')}</div>`;
     } else if (k === 'cara') {
       const quien = PANDILLA.find((p) => p.id === yo.quienElegido);
       h = `<h4>¿Quieres que salga tu cara real (la de tu foto) en el muñeco?</h4>
@@ -212,7 +218,7 @@ export class Vestibulo {
       const eq = this.equipoDe(yo);
       h = `<h4>Outfit ${eq ? `(del color de tu equipo: <span style="color:${eq.color}">${esc(eq.nombre)}</span>)` : '(de tu color)'}</h4>
         <div class="v-opciones">${OUTFITS.map((o) => op((yo.traje || null) === o.id, `data-traje="${o.id || ''}"`, esc(o.nombre))).join('')}</div>
-        <p class="ayuda izq">Se ve en los modos 3D (en el Atraco, policías y ladrones llevan su uniforme).</p>`;
+        <p class="ayuda izq">${{ sumo: '🥋 En el Sumo todos sois luchadores con el mawashi de vuestro color. Tu outfit sale en los demás juegos.', atraco: '👮 En el Atraco vais de policía o de ladrón. Tu outfit sale en los demás juegos.', marioneta: '🧵 En la Marioneta movéis entre todos un muñeco de hilos. Tu outfit sale en los demás juegos.' }[sala.modo] || (sala.modo === 'infectado' && yo.equipo === 'zombi' ? '🧟 Empiezas de zombi: tu outfit se ve cuando juegas de civil.' : 'Es tu personaje en todos los juegos (menos en el Sumo, el Atraco y la Marioneta, que tienen los suyos).')}</p>`;
       const pers = sala.modoInfo.personajes;
       if (pers) {
         const elegido = pers.find((p) => p.id === yo.personaje);
@@ -256,21 +262,23 @@ export class Vestibulo {
   pintarEquipos() {
     if (this.arrastre) return;              // con alguien cogido no se repinta (se hace al soltar)
     const sala = this.sala, admin = this.soyAdmin();
-    $('v-pista-arrastrar').classList.toggle('oculto', !admin || sala.modoInfo.equipos.length < 2);
+    const tipo = sala.modoInfo.tipo, varios = sala.modoInfo.equipos.length > 1, pista = varios ? (admin ? sala.modoInfo.pistaGrupos || 'Mantén pulsado a un jugador y arrástralo para cambiarlo de equipo' : '') : sala.modoInfo.pistaGrupos || (tipo === 'individual' ? 'Cada uno va por su cuenta: solo puede ganar uno' : '');
+    $('v-pista-arrastrar').textContent = pista; $('v-pista-arrastrar').classList.toggle('oculto', !pista);
+    $('v-equipos').dataset.tipo = tipo;
     $('v-equipos').classList.toggle('se-arrastra', admin && sala.modoInfo.equipos.length > 1);
-    const equipos = sala.modoInfo.equipos.length ? sala.modoInfo.equipos : [{ id: null, nombre: 'Jugadores', color: '#ffffff' }];
+    const equipos = sala.modoInfo.equipos.length ? sala.modoInfo.equipos : [tipo === 'juntos' ? { id: null, nombre: '🤝 Todos juntos', color: '#7ae582' } : { id: null, nombre: '⚔️ Todos contra todos', color: '#ffd166' }];
     const nombreModo = (id) => corto(sala.catalogo.find((m) => m.id === id)?.nombre);
-    const clave = JSON.stringify([equipos.map((e) => [e.id, e.nombre, e.color]), sala.adminId, admin,
-      sala.jugadores.map((j) => [j.id, j.nombre, j.equipo, j.listo, j.voto, j.conectado])]);
+    const clave = JSON.stringify([tipo, equipos.map((e) => [e.id, e.nombre, e.color]), sala.adminId, admin,
+      sala.jugadores.map((j) => [j.id, j.nombre, j.color, j.equipo, j.listo, j.voto, j.conectado])]);
     if (clave === this.claveEquipos) return;
     this.claveEquipos = clave;
     const caja = $('v-equipos');
     caja.innerHTML = equipos.map((e) => {
       const js = sala.jugadores.filter((j) => (e.id === null ? true : j.equipo === e.id));
       return `<div class="v-equipo" data-equipo="${e.id ?? ''}" style="background:${e.id === null ? 'rgba(255,255,255,0.05)' : e.color + '26'}">
-        <h4 style="color:${e.color}">${esc(e.nombre)}</h4>
+        <h4 style="color:${e.color}">${esc(e.nombre)}${tipo === 'roles' ? ` <small>(${js.length})</small>` : ''}</h4>
         <div class="v-fichas">${js.map((j) => `
-          <div class="v-ficha ${j.conectado ? '' : 'desconectado'}" data-id="${j.id}">
+          <div class="v-ficha ${j.conectado ? '' : 'desconectado'}" data-id="${j.id}" style="--suyo:${j.color}">
             <div class="v-mini" data-mini="${j.id}"></div>
             <button class="v-ficha-nombre ${admin && j.id !== this.app.miId ? 'admin-puede' : ''}" data-id="${j.id}">
               ${j.id === sala.adminId ? '<span class="v-corona" title="Admin">♛</span>' : ''}<span>${esc(j.nombre)}</span>${j.listo ? TICK : ''}
@@ -280,6 +288,8 @@ export class Vestibulo {
           </div>`).join('')}</div>
       </div>`;
     }).join('');
+    // zombis y civiles (o policías y ladrones): más sitio para el grupo que tiene más gente
+    caja.style.gridTemplateColumns = tipo === 'roles' ? equipos.map((e) => `minmax(92px, ${1 + sala.jugadores.filter((j) => j.equipo === e.id).length * 0.5}fr)`).join(' ') : '';
     caja.querySelectorAll('[data-mini]').forEach((el) => this.visor.atar(el, el.dataset.mini));
     caja.querySelectorAll('.v-ficha-nombre.admin-puede').forEach((b) => b.addEventListener('click', (e) => this.menuJugador(b.dataset.id, b)));
     this.ajustarFichas();
@@ -297,11 +307,16 @@ export class Vestibulo {
           const cols = Math.max(1, Math.min(n, Math.floor(W / 80) || 1));
           mejor = { cols, alto: Math.min(150, (W / cols) * 1.35) };
         } else {
-          for (let cols = 1; cols <= Math.min(n, 5); cols++) {
+          // se prueba con 1, 2, 3… columnas y gana la que deja los muñecos más grandes SIN que haya que deslizar
+          const texto = eq.querySelector('.v-ficha-pide') ? 36 : 22;
+          let mejorNota = -Infinity;
+          for (let cols = 1; cols <= Math.min(n, 10); cols++) {
             const filas = Math.ceil(n / cols), ancho = W / cols;
-            if (cols > 1 && ancho < 74) break;          // que quepa el nombre
-            const alto = Math.min(ancho * 1.5, (H / filas) - 34, 170);
-            if (alto >= mejor.alto - 2 || cols === 1) mejor = { cols, alto: Math.max(alto, 44) };
+            if (cols > 1 && ancho < 46) break;
+            const alto = Math.max(Math.min(ancho * 1.5, H / filas - texto, 170), 40);
+            const sobra = Math.max(0, filas * (alto + texto) - H);
+            const nota = alto - sobra * 4 - (ancho < 74 ? (74 - ancho) * 0.35 : 0);   // (estrecho = nombre cortado)
+            if (nota > mejorNota) { mejorNota = nota; mejor = { cols, alto }; }
           }
         }
         eq.style.setProperty('--cols', mejor.cols);
@@ -364,14 +379,22 @@ export class Vestibulo {
         this.arrastre = null; this.claveEquipos = '';
         if (destino && ev.type === 'pointerup') {
           const eq = destino.dataset.equipo;
-          this.socket.emit('admin:equipo', { id, equipo: eq }); sonido.boing();
-          const j = this.sala.jugadores.find((x) => x.id === id); if (j) j.equipo = eq;      // se ve al momento; el servidor lo confirma
+          this.cambiarEquipo(id, eq); sonido.boing();
+          const j = this.sala.jugadores.find((x) => x.id === id); if (j && !this.unico(j)) j.equipo = eq;      // se ve al momento; el servidor lo confirma
         }
         this.pintarEquipos();
       };
       window.addEventListener('pointermove', mover, { passive: false }); window.addEventListener('pointerup', soltar); window.addEventListener('pointercancel', soltar);
     }, true);
     caja.addEventListener('contextmenu', (e) => { if (caja.classList.contains('se-arrastra')) e.preventDefault(); });
+  }
+
+  // en los modos con papeles (zombis, policías…) no se puede dejar un grupo vacío
+  unico(j) { return this.sala.modoInfo.tipo === 'roles' && this.sala.jugadores.filter((x) => x.equipo === j.equipo).length < 2; }
+  cambiarEquipo(id, equipo) {
+    const j = this.sala.jugadores.find((x) => x.id === id);
+    if (j && j.equipo !== equipo && this.unico(j)) { this.app.toast(`Tiene que quedar alguien en «${this.equipoDe(j)?.nombre || 'ese grupo'}»: pasa antes a otro`); this.claveEquipos = ''; this.pintarEquipos(); return; }
+    this.socket.emit('admin:equipo', { id, equipo });
   }
 
   menuJugador(id, boton) {
@@ -384,7 +407,7 @@ export class Vestibulo {
     const r = boton.getBoundingClientRect();
     menu.style.left = Math.min(window.innerWidth - 200, Math.max(6, r.left - 40)) + 'px';
     menu.style.top = Math.max(6, Math.min(window.innerHeight - menu.offsetHeight - 6, r.bottom + 4)) + 'px';
-    menu.querySelectorAll('[data-eq]').forEach((b) => b.addEventListener('click', () => { this.socket.emit('admin:equipo', { id, equipo: b.dataset.eq }); menu.classList.add('oculto'); sonido.clic(); }));
+    menu.querySelectorAll('[data-eq]').forEach((b) => b.addEventListener('click', () => { this.cambiarEquipo(id, b.dataset.eq); menu.classList.add('oculto'); sonido.clic(); }));
     menu.querySelector('[data-echar]').addEventListener('click', () => { menu.classList.add('oculto'); if (confirm(`¿Echar a ${j.nombre} de la sala?`)) this.socket.emit('admin:expulsar', { id }); });
   }
 
@@ -528,7 +551,7 @@ export class Vestibulo {
           <button class="m-elegir" data-modo="${m.id}" ${m.disponible ? '' : 'disabled'}>
             <span class="m-foto-caja">${foto ? `<img src="${m.id === sala.modo ? this.fotoViva(m.id) : foto}" alt="">` : '<div class="m-foto"></div>'}</span>
             <span class="m-nombre">${esc(corto(m.nombre))}</span>
-            <span class="m-marcas">${m.id === sala.modo ? '<em class="m-marca">ELEGIDO</em>' : ''}${yo.voto === m.id ? '<em class="m-marca verde">LO PIDES</em>' : ''}${!m.disponible ? '<em class="m-marca">PRÓXIMAMENTE</em>' : ''}
+            <span class="m-tipo">${TIPOS[m.tipo] || ''}</span><span class="m-marcas">${m.id === sala.modo ? '<em class="m-marca">ELEGIDO</em>' : ''}${yo.voto === m.id ? '<em class="m-marca verde">LO PIDES</em>' : ''}${!m.disponible ? '<em class="m-marca">PRÓXIMAMENTE</em>' : ''}
               ${piden.map((j) => `<i class="m-pide" style="background:${j.color}" title="${esc(j.nombre)} lo pide"></i>`).join('')}</span>
           </button>
           <button class="m-interroga" data-info="${m.id}" aria-label="¿De qué va ${esc(corto(m.nombre))}?">?</button>

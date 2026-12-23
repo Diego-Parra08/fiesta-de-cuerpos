@@ -102,7 +102,7 @@ export function ponerReal(g, id) {
     const armada = () => u.mano && u.mano.children.length > 0;
     function moverDedos() {
       dedos.forEach((m, i) => {
-        const tipo = (u.gestoAhora && u.gestoAhora[i]) || (i === 1 && armada() ? 'puno' : 'rel'), des = DEDOS[tipo] || DEDOS.rel;
+        const tipo = (u.gestoAhora && u.gestoAhora[i]) || (u.agarre || (i === 1 && armada()) ? 'puno' : 'rel'), des = DEDOS[tipo] || DEDOS.rel;
         m.d.forEach((f, a) => f.forEach((b, k) => { if (!b) return; m.act[a][k] += (des[a][k] - m.act[a][k]) * 0.35; reposo.get(b).local.copy(m.rep[a][k]).multiply(qd.setFromAxisAngle(ejeX, m.act[a][k])); }));
         m.act[4] += (des[4] - m.act[4]) * 0.35;
         m.p.forEach((b, k) => { if (b) reposo.get(b).local.copy(m.rp[k]).multiply(qd.setFromAxisAngle(ejeX, m.act[4] * [0.5, 0.8, 0.9][k])); });
@@ -146,9 +146,10 @@ export function ponerReal(g, id) {
         enG(J['muneca' + L], P.WA); enG(J['hombro' + L], P.SA); enG(hu, P.SB); enG(co, P.EB); enG(ma, P.WB);
         const a = P.EB.distanceTo(P.SB), b = P.WB.distanceTo(P.EB), rat = (a + b) / 0.535;
         const wc = 1 - suave(0.3, 0.46, P.WA.distanceTo(P.HA));
-        if (wc < 0.01 && juntas < 0.01) continue;
+        if (wc < 0.01 && juntas < 0.01 && !u.agarre) continue;
         P.T.copy(P.WB).lerp(P.v1.copy(P.WA).sub(P.CA).multiplyScalar(rat).add(P.CB), juntas);
         P.T.lerp(P.v1.copy(P.WA).sub(P.HA).multiplyScalar(0.9).add(P.HB), wc);
+        if (u.agarre) P.T.copy(P.WA);                 // con un arma: la mano, justo donde está la empuñadura
         P.d.copy(P.T).sub(P.SB); const d = Math.min(Math.max(P.d.length(), Math.abs(a - b) + 0.02), (a + b) * 0.998); P.d.normalize();
         P.po.copy(P.EB).sub(P.SB); P.po.addScaledVector(P.d, -P.po.dot(P.d)); if (P.po.lengthSq() < 1e-6) P.po.set(-1, -0.4, 0).addScaledVector(P.d, 0); P.po.normalize();
         const ca = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))), sa = Math.sqrt(1 - ca * ca);
@@ -182,7 +183,7 @@ export function ponerReal(g, id) {
         if (des) { b.quaternion.copy(tmp2.copy(Wp).invert().multiply(des)); mundo.set(b, des); }
         else { b.quaternion.copy(r.local); mundo.set(b, Wp.clone().multiply(r.local)); }
       }
-      if (u.calidad === 'alta') ajustarBrazos();
+      if (u.calidad === 'alta' || u.agarre) ajustarBrazos();
     }
     // rotación (relativa al muñeco) de un objeto que no es hueso (contenedores del modelo)
     function mundoDe(o) {

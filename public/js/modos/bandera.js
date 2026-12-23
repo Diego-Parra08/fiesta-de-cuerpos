@@ -14,6 +14,7 @@ import { construirBandera } from '../mapas3d.js';
 import { girarEntrada } from '../compartido/fps.mjs';
 import { BAN, pasoBandera, direccion, primera3, rayoJugador, posFlecha, escaleraEn } from '../compartido/bandera.mjs';
 import * as Bombas from '../bombas3d.js';
+import { empunar, soltar } from '../empunar.js';
 import { sonido, vibrar } from '../audio.js';
 import { fotoCara } from '../personaje.js';
 
@@ -233,7 +234,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
       g = M.crearPersonaje(info.color, info.nombre, COLOR[d.eq], info.quien);
       // cada uno con un traje distinto (según su puesto en la sala), con detalles del color de su equipo
       const puesto = Math.max(0, [...vista.jugadoresSala.keys()].indexOf(p.id));
-      M.vestir(g, M.TRAJES.includes(info.traje) ? info.traje : M.TRAJES[puesto % M.TRAJES.length], { acento: COLOR[d.eq], tinte: 0.6 });
+      M.vestirJugador(g, info, COLOR[d.eq]);
       E.mundo.add(g); B.modelos.set(p.id, g);
     }
     g.visible = !d.m;
@@ -260,9 +261,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     a += dif * Math.min(1, dt * 15); B.giros.set(p.id, a);
     const u = g.userData, esc = d.es3 ? escaleraEn(I.mapa, { x: p.x, y: p.y, z: p.z || 0 }) : null;
     g.rotation.y = esc ? -Math.atan2(esc.dy, esc.dx) : -a;
-    if (u.enMano !== d.ar) { u.mano.clear(); u.mano.add(M.modeloArma(d.ar)); u.enMano = d.ar; }
+    if (u.enMano !== d.ar) { u.mano.clear(); u.mano.add(M.modeloArma(d.ar)); u.enMano = d.ar; if (u.pistola2) { u.pistola2.parent.remove(u.pistola2); u.pistola2 = null; } }
     M.animarPersonaje(g, esc || d.su < 0 ? 0 : Math.hypot(p.vx, p.vy) / 40, dt);
-    posturaCombate(u, d, esc, p, t);
+    posturaCombate(u, d, esc, p, t, dt);
     // sombra redonda a los pies (también encima de un coche o de la torre)
     if (!u.sombra) { u.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })); u.sombra.rotation.x = -Math.PI / 2; E.mundo.add(u.sombra); }
     u.sombra.visible = true; u.sombra.position.set(g.position.x, M.m(d.su >= 0 ? p.z || 0 : 0) + 0.04, g.position.z);
@@ -366,17 +367,20 @@ function apuntando(vista, estado, datos, yo, yoD) {
 }
 
 // los brazos (y la cabeza) siguen la inclinación con la que apunta; en la escalera, trepa
-function posturaCombate(u, d, esc, p, t) {
-  const J = u.J, inc = d.p || 0;
+function posturaCombate(u, d, esc, p, t, dt) {
+  const J = u.J;
   if (esc) {
     const q = (p.z || 0) / 14; J.hombroI.rotation.set(-0.12, 0, 2.35 + Math.sin(q) * 0.5); J.hombroD.rotation.set(0.12, 0, 2.35 - Math.sin(q) * 0.5); J.codoI.rotation.z = 0.55 + Math.sin(q) * 0.35; J.codoD.rotation.z = 0.55 - Math.sin(q) * 0.35;
     J.musloI.rotation.z = 0.75 - Math.sin(q) * 0.45; J.musloD.rotation.z = 0.75 + Math.sin(q) * 0.45; J.rodillaI.rotation.z = -1.15 + Math.sin(q) * 0.5; J.rodillaD.rotation.z = -1.15 - Math.sin(q) * 0.5;
-    u.mano.visible = false; if (u.real) u.real.actualizar(); return;
+    u.mano.visible = false; soltar(u); if (u.real) u.real.actualizar(); return;
   }
   u.mano.visible = true;
-  J.hombroI.rotation.z += inc; J.hombroD.rotation.z += inc; J.cabeza.rotation.z += inc * 0.55; J.pecho.rotation.z += inc * 0.12;
   if (d.su < 0) { J.musloI.rotation.z = 0.65; J.rodillaI.rotation.z = -0.9; J.musloD.rotation.z = -0.1; J.rodillaD.rotation.z = -0.55; }     // en el aire
   if (d.ar === 'arco') { const a = u.mano.children[0]; a?.userData.tensar?.(d.tn || 0, d.mu[0] > 0); }
+  if (d.ar === 'minigun') { const a = u.mano.children[0]?.userData.giro; if (a) { u.vGiro = (u.vGiro || 0) + ((d.gm || u.golpe > 0 ? 30 : 0) - (u.vGiro || 0)) * Math.min(1, dt * 4); a.rotation.x += u.vGiro * dt; } }
+  // coge el arma con las dos manos y, si apunta, se la lleva a la cara (un rato también después de disparar)
+  u.tDisparo = Math.max(0, (u.tDisparo || 0) - dt);
+  empunar(u, d.ar, { apunta: d.ap || u.tDisparo > 0, incl: d.p || 0, tension: d.tn || 0, recarga: d.rc || 0, corre: Math.min(1, Math.hypot(p.vx, p.vy) / 90), t, dt });
   if (u.real) u.real.actualizar();
 }
 
@@ -624,6 +628,7 @@ export function efecto(vista, e) {
         M.trazadora(E, x1, y1, x2, y2, e.arma === 'ballesta' ? 0xffffff : 0xffe066, M.m(z1), M.m(z2));
         if (!toca && z2 >= 0) M.chispas(E, x2, y2, z2 < 2 ? 0xc9b48c : 0xdddddd, 3, M.m(z2) + 0.02);
       }
+      { const g = B.modelos.get(e.id); if (g) { g.userData.golpe = 1; g.userData.tDisparo = 0.7; } }
       const vol = lejos(e.x, e.y);
       if (e.arma === 'sniper') sonido.boom?.(); else if (e.arma === 'escopeta') sonido.pum(vol); else if (e.arma === 'ballesta') sonido.fiu(vol * 0.7); else sonido.toc(vol * 0.6);
       if (soyYo) {
@@ -646,7 +651,7 @@ export function efecto(vista, e) {
       return true;
     }
     case 'recarga': if (soyYo) { sonido.clic?.(); vista.alternar?.('d', false); } return true;
-    case 'cuchillo': sonido.fiu(soyYo ? 1 : lejos(e.x, e.y) * 0.6); if (soyYo) M.estocada(E); if (e.toca) sonido.plof(soyYo ? 0.8 : 0.4); return true;
+    case 'cuchillo': { const g = B.modelos.get(e.id); if (g) g.userData.golpe = 1.4; } sonido.fiu(soyYo ? 1 : lejos(e.x, e.y) * 0.6); if (soyYo) M.estocada(E); if (e.toca) sonido.plof(soyYo ? 0.8 : 0.4); return true;
     case 'herido':
       M.chispas(E, e.x, e.y, e.cb ? 0xffd23f : 0xff3b3b, e.cb ? 10 : 6, M.m(e.z || 0) + (e.cb ? 1.65 : 1.2));
       if (soyYo) { B.flash = Math.min(1, B.flash + e.d / 40); vibrar(60); }

@@ -48,7 +48,7 @@ Party game para jugar desde el navegador del móvil.
 - **Alguien sale como «(se fue)» en el marcador**: se salió de la sala; sus puntos se quedan.
 
 ## Novedades de la fase 4: La Marioneta
-Cada equipo mueve **una marioneta de trapo** vista de lado. Cada jugador lleva una parte del cuerpo y **cada extremidad se pinta del color de quien la lleva** (la tuya brilla y pone «TÚ»).
+Cada equipo mueve **un títere de madera** visto de lado. Cada jugador lleva una parte del cuerpo y **cada extremidad se pinta del color de quien la lleva** (la tuya brilla y pone «TÚ»).
 
 | Jugadores en el equipo | Reparto |
 |---|---|
@@ -465,6 +465,18 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
+
+## Versión 4.4 — Tu personaje en todos los juegos, sumo e infectado en 3D
+
+- **Tu personaje, en todas partes**: fútbol, zona de pruebas, carreras, lava, bandera, coches de choque, podio, premios y ayudas usan el outfit, la cara y el color que cada uno eligió en el vestíbulo. Excepciones: atraco (policía o ladrón), sumo (luchador) y la marioneta. En los modos que se dibujan en 2D lo hace `public/js/munecos.js`: pinta los muñecos 3D en un lienzo escondido y los copia donde toca.
+- **Vestíbulo**: sales con el personaje con el que vas a jugar (luchador, zombi, policía…) y los jugadores se ven repartidos según el modo: por equipos, todos contra todos, todos juntos, zombis y civiles o policías y ladrones. El admin arrastra para cambiarlos.
+- **Sumo en 3D** (tercera persona, por detrás): luchadores con el taparrabos del color de cada uno, en un mar con islas, barcas de público y 5 plataformas.
+- **Infectado en 3D**: hospital abandonado, linterna, zombis de verdad y radar redondo con la cara de los que tienes cerca (o un icono de zombi).
+- **Carreras**: quitamiedos a los dos lados en todos los circuitos (`quitamiedos()` en `server/modos/carrera.js`) y 11 vehículos en 3D con su piloto (`public/js/vehiculos3d.js`).
+- **Coches de choque**: volante abajo a la izquierda y botón de marcha adelante / atrás encima.
+- **Bandera**: las dos manos en el arma (`public/js/empunar.js`) y postura de apuntar que ven los demás.
+- **Marioneta**: títere de madera nuevo (`public/js/titere.js`).
+- **Bailes y emotes**: sorpresa nueva, Griddy rehecho, pasito lateral y molinillo fluidos, la Macarena empieza de frente, y los bailes se paran solos a los 10 segundos más o menos.
 
 ## Versión 4.3 — Apuntar de verdad, mapas nuevos, sala de bombas y personajes clásicos
 

@@ -15,7 +15,7 @@
 import * as THREE from './lib/three.module.min.js';
 import { ESCALA, ALTO_PARED, OJOS } from './compartido/fps.mjs';
 import { calidad } from './calidad.js';
-import { crearAvatar, vestirAvatar, animarAndar, OUTFITS } from './avatar3d.js';
+import { crearAvatar, vestirAvatar, animarAndar, cartelNombre, OUTFITS } from './avatar3d.js';
 
 export { THREE };
 export const m = (px) => px / ESCALA;   // px del mundo -> metros
@@ -278,6 +278,7 @@ export function cartelito(texto, color = '#ffffff', ancho = 2.2) {
 //  Personaje 3D: el muñeco articulado de avatar3d.js (el mismo
 //  que en el vestíbulo, con materiales más ligeros para la partida)
 // ============================================================
+export { cartelNombre };
 export function crearPersonaje(color, nombre, colorNombre = '#ffffff', quien = null) {
   return crearAvatar({ calidad: 'juego', color, nombre, colorNombre, quien, semilla: nombre });
 }
@@ -440,6 +441,7 @@ export function actualizarEfectos(E, dt) {
     if (e.vida <= 0) { E.mundo.remove(e.obj); if (e.tipo !== 'chispa') liberar(e.obj); return false; }
     if (e.tipo === 'linea') e.obj.material.opacity = e.vida / e.total;
     if (e.tipo === 'chispa') { e.v.y -= 12 * dt; e.obj.position.addScaledVector(e.v, dt); if (e.obj.position.y < 0.03) { e.obj.position.y = 0.03; e.v.multiplyScalar(0.5); } }
+    if (e.tipo === 'gota') { e.v.y -= 14 * dt; e.obj.position.addScaledVector(e.v, dt); }
     if (e.tipo === 'nube') { const k = e.vida / e.total; e.obj.material.opacity = Math.min(0.9, k * 3); e.obj.scale.setScalar(1 + (1 - k) * 0.3); }
     return true;
   });
@@ -722,6 +724,14 @@ export function fusionar(grupo, quedan = []) {
 // ============================================================
 export const TRAJES = OUTFITS.filter((o) => o.id).map((o) => o.id);
 
+// El personaje tal como lo ha dejado cada uno en el vestíbulo: outfit, sombrero y complemento de la cara
+export function vestirJugador(g, info, acento = info.color) {
+  return vestirAvatar(g, TRAJES.includes(info.traje) ? info.traje : null, { acento, tinte: 0.6, sombrero: info.sombrero, cara: info.cara });
+}
+// Luchador de sumo: gordo y con el mawashi de su color (conserva la cara, el sombrero y el complemento)
+export function vestirSumo(g, info) { return vestirAvatar(g, 'sumo', { acento: info.color, tinte: 1, sombrero: info.sombrero, cara: info.cara }); }
+// Infectado: su cara, pero de zombi, con la ropa hecha jirones de su color
+export function vestirZombi(g, info) { return vestirAvatar(g, 'zombi', { acento: info.color, tinte: 0.75, sombrero: info.sombrero, cara: info.cara }); }
 export function vestir(g, traje, { acento = 0xffd23f, tinte = 0 } = {}) {
   return vestirAvatar(g, traje, { acento, tinte });
 }
