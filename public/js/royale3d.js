@@ -11,7 +11,7 @@
 import * as M from './motor3d.js';
 import * as O from './objetos3d.js';
 import { OBJETOS, RAREZAS, salidaGranada, pasoGranada } from './compartido/royale.mjs';
-import { alturaTerreno, sueloBan } from './compartido/bandera.mjs';
+import { alturaTerreno, sueloBan, rayoMapa } from './compartido/bandera.mjs';
 import { sonido } from './audio.js';
 
 const { THREE } = M, m = M.m, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -46,6 +46,21 @@ function ponerCofre(vista, id, c) {
 }
 
 // ============================================================
+//  ¿Se ve desde la cámara? Lo que está detrás de una pared o de una cuesta no se dibuja.
+//  Se mira a varios puntos (a los lados también, para que nadie aparezca de golpe por una
+//  esquina) y cada cierto tiempo: seguido si está tapado, de vez en cuando si se ve.
+// ============================================================
+const _di = { x: 0, y: 0, z: 0 };
+function libre(mapa, ox, oy, oz, x, y, z) { const dx = x - ox, dy = y - oy, dz = z - oz, L = Math.hypot(dx, dy, dz) || 1; if (L < 60) return true; _di.x = dx / L; _di.y = dy / L; _di.z = dz / L; return rayoMapa(mapa, ox, oy, oz, _di, L) >= L - 14; }
+function seVe(vista, q, x, y, z, alto, lado, ahora) {
+  if (ahora < (q.tv || 0)) return q.ve; const c = vista.ban.E.camera.position, ox = c.x * 40, oy = c.z * 40, oz = c.y * 40, mapa = vista.init.mapa, dx = x - ox, dy = y - oy, D = Math.hypot(dx, dy) || 1, lx = -dy / D * lado, ly = dx / D * lado;
+  q.ve = D < 120 || libre(mapa, ox, oy, oz, x, y, z + alto) || libre(mapa, ox, oy, oz, x + lx, y + ly, z + alto * 0.7) || libre(mapa, ox, oy, oz, x - lx, y - ly, z + alto * 0.7) || (lado > 30 && (libre(mapa, ox, oy, oz, x, y, z + 14) || libre(mapa, ox, oy, oz, x + lx * 0.5, y + ly * 0.5, z + alto + 12) || libre(mapa, ox, oy, oz, x - lx * 0.5, y - ly * 0.5, z + alto + 12)));
+  q.tv = ahora + (q.ve ? 0.35 : lado > 30 ? 0.05 : 0.1) * (0.8 + Math.random() * 0.4); return q.ve;
+}
+// para los personajes (lo llama combate3d.js): true = está tapado del todo
+export function tapado(vista, u, p, t) { return !seVe(vista, (u.vis = u.vis || {}), p.x, p.y, p.z || 0, 66, 46, t); }
+
+// ============================================================
 //  Cada imagen: poner cada cosa en su sitio según la última foto
 // ============================================================
 export function actualizar(vista, f, yoD, yo, dt, t) {
@@ -56,18 +71,18 @@ export function actualizar(vista, f, yoD, yo, dt, t) {
     for (const [id, x, y, z, c, ab, r, eq] of f.cx) { hay.add(id); let q = R.cofres.get(id); if (!q) { q = ponerCofre(vista, id, { x, y, z, c, r }); q.dinamico = true; q.eq = eq; if (c === 3 && yoD && eq === yoD.eq) { const s = M.cartelito('💣 cofre bomba', '#ff8080', 1.5); s.position.y = 1.15; q.g.add(s); } } q.abierto = !!ab; }
     for (const [id, q] of R.cofres) if (q.dinamico && !hay.has(id)) { E.mundo.remove(q.g); R.cofres.delete(id); }
   }
-  for (const q of R.cofres.values()) { q.g.visible = Math.hypot(q.x - cx, q.y - cy) < (q.c === 2 ? 1e9 : LEJOS_COFRE); if (!q.g.visible) continue; const quiere = q.abierto ? 1 : 0; if (q.k !== quiere) { q.k += Math.sign(quiere - q.k) * Math.min(Math.abs(quiere - q.k), dt * 3.6); const e = 1 - (1 - q.k) ** 3; q.g.userData.tapa.rotation.z = e * 1.95 + Math.sin(q.k * Math.PI) * 0.12; } if (q.rayo) { q.rayo.visible = !q.abierto; q.rayo.material.opacity = 0.16 + Math.sin(t * 3 + q.x) * 0.06; } }
+  for (const q of R.cofres.values()) { q.g.visible = Math.hypot(q.x - cx, q.y - cy) < (q.c === 2 ? 1e9 : LEJOS_COFRE) && (q.c === 2 || seVe(vista, q, q.x, q.y, q.z || 0, 30, 20, t)); if (!q.g.visible) continue; const quiere = q.abierto ? 1 : 0; if (q.k !== quiere) { q.k += Math.sign(quiere - q.k) * Math.min(Math.abs(quiere - q.k), dt * 3.6); const e = 1 - (1 - q.k) ** 3; q.g.userData.tapa.rotation.z = e * 1.95 + Math.sin(q.k * Math.PI) * 0.12; } if (q.rayo) { q.rayo.visible = !q.abierto; q.rayo.material.opacity = 0.16 + Math.sin(t * 3 + q.x) * 0.06; } }
 
   // ---------- cosas del suelo ----------
   if (R.fotoCosas !== f) {
     R.fotoCosas = f; const hay = new Set(); const primera = !R.yaHubo; R.yaHubo = true;
     for (const [id, x, y, z, tipo, rz, n] of f.bo) { hay.add(id); let q = R.cosas.get(id); if (!q) { q = { id, x, y, z, tipo, n, g: null, k: 1, rz: rz >= 0 ? rz : tipo === 'mun' ? 0 : OBJETOS[tipo].rz, arma: rz >= 0 }; if (!primera) { const s = R.saltos.find((o) => R.t - o.t < 1.2 && Math.hypot(o.x - x, o.y - y) < 210); if (s) { q.de = s; q.k = 0; } } R.cosas.set(id, q); } q.n = n; }
-    for (const [id, q] of R.cosas) if (!hay.has(id)) { if (q.g) { E.mundo.remove(q.g); if (q.arma) q.o.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } R.cosas.delete(id); }
+    for (const [id, q] of R.cosas) if (!hay.has(id)) { if (q.g) { E.mundo.remove(q.g); } R.cosas.delete(id); }
     R.saltos = R.saltos.filter((o) => R.t - o.t < 1.5);
   }
   for (const q of R.cosas.values()) {
-    const d = Math.hypot(q.x - cx, q.y - cy), ver = d < LEJOS_COSA; if (!ver) { if (q.g) q.g.visible = false; continue; }
-    if (!q.g) { q.g = new THREE.Group(); const o = q.arma ? M.modeloArma(q.tipo, B.tono(yoD ? yoD.eq : 'azul')) : O.modeloObjeto(q.tipo); o.scale.setScalar(q.arma ? 0.95 : q.tipo === 'mun' ? 1.15 : 1.75); q.o = o; const di = new THREE.Mesh(R.gDisco, R.brillo[q.rz].disco), ra = new THREE.Mesh(R.gRayo, R.brillo[q.rz].rayo); di.position.y = 0.05; ra.scale.y = 0.7 + q.rz * 0.55; q.g.add(o, di, ra); E.mundo.add(q.g); }
+    const d = Math.hypot(q.x - cx, q.y - cy), ver = d < LEJOS_COSA && (q.k < 1 || seVe(vista, q, q.x, q.y, q.z || 0, 24, 8, t)); if (!ver) { if (q.g) q.g.visible = false; continue; }
+    if (!q.g) { q.g = new THREE.Group(); const o = O.modeloSuelo(q.tipo, q.arma, q.arma ? B.tono(yoD ? yoD.eq : 'azul') : ''); o.scale.setScalar(q.arma ? 0.95 : q.tipo === 'mun' ? 1.15 : 1.75); q.o = o; const di = new THREE.Mesh(R.gDisco, R.brillo[q.rz].disco), ra = new THREE.Mesh(R.gRayo, R.brillo[q.rz].rayo); di.position.y = 0.05; ra.scale.y = 0.7 + q.rz * 0.55; q.g.add(o, di, ra); E.mundo.add(q.g); }
     q.g.visible = true; q.k = Math.min(1, q.k + dt * 2.1); const e = q.k, s = q.de; if (s && e < 1) q.g.position.set(m(s.x + (q.x - s.x) * e), m((s.z || 0) + ((q.z || 0) - (s.z || 0)) * e) + Math.sin(e * Math.PI) * 1.25 + (1 - e) * 0.4, m(s.y + (q.y - s.y) * e)); else q.g.position.set(m(q.x), m(q.z || 0), m(q.y));
     q.o.position.y = 0.42 + Math.sin(t * 2.2 + q.id) * 0.05; q.o.rotation.y = t * 1.1 + q.id;
   }

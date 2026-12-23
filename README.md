@@ -486,6 +486,8 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Piedra de la resurrección** (survival): por equipos se revive a un compañero junto a su cuerpo hasta 30 s después de caer; en solitario te revive una vez, en otro sitio y con media vida, y avisa a todos.
 - **Ficheros:** `server/modos/royale.js` (reglas), `royale-mapas.js` (los mapas), `royale-bots.js` (los robots), `combate.js` (armas y disparos, compartido con Captura la bandera); `public/js/compartido/royale.mjs` (tabla de objetos), `public/js/modos/royale.js` (pantalla e inventario), `royale3d.js`, `objetos3d.js`, `mapas-royale3d.js` y `combate3d.js` (compartido con la bandera). Para tocar el equilibrio: `OBJETOS` y `RAREZAS` en `royale.mjs`, y `FLOJA` en `server/modos/royale.js`.
 
+**5.0.1 · Mucho más ligero en el móvil:** cada imagen del battle royale se dibujaba en unos 470-590 trozos en los sitios cargados; ahora en 106-129. Las texturas del escenario van en una sola pila (`pila: true` en `obra3d.js`), los cofres y lo que hay por el suelo son una sola pieza pintada (`pintada` en `motor3d.js`) y lo que está detrás de una pared no se dibuja (`tapado` y `seVe` en `royale3d.js`).
+
 **Popeye**, rehecho a partir de las tiras originales de 1929: barbilla enorme, un ojo guiñado, pipa de mazorca, gorra blanca, antebrazos gigantes con el ancla, pantalón ancho y zapatones. Si llevas tu foto, se respeta tu cara.
 
 **El Griddy**, copiado de cómo se baila de verdad: pies juntos clavando el talón, brazos que se cruzan delante y se abren detrás, las gafas en los ojos, de lado a lado mirando al suelo e inclinado señalando abajo.

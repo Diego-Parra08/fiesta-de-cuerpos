@@ -819,6 +819,23 @@ export function fusionar(grupo, quedan = []) {
 }
 
 
+// Todo un grupo en UNA sola malla: el color de cada pieza va pintado en los vértices, así se dibuja de
+// un golpe. Lo transparente y lo que lleva dibujo queda aparte. No toca el grupo original.
+const _pintura = {};
+export function pintada(grupo, brillo = 45) {
+  grupo.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(grupo.matrixWorld).invert(), pos = [], nor = [], col = [], idx = [], sueltas = [], v = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
+  grupo.traverse((o) => {
+    if (!o.isMesh || !o.visible) return; const M = o.material, mt = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    if (Array.isArray(M) || M.transparent || M.map) { sueltas.push({ g: o.geometry, M, mt }); return; }
+    c.copy(M.color); if (M.emissive) c.add(M.emissive); if (M.isMeshBasicMaterial) c.multiplyScalar(1.25); const P = o.geometry.attributes.position, N = o.geometry.attributes.normal, n0 = pos.length / 3; nm.getNormalMatrix(mt);
+    for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(mt); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+    const I = o.geometry.index; if (I) for (let k = 0; k < I.count; k++) idx.push(I.getX(k) + n0); else for (let k = 0; k < P.count; k++) idx.push(k + n0);
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere();
+  const mat = _pintura[brillo] || (_pintura[brillo] = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: brillo, specular: brillo > 60 ? 0x9a8f70 : 0x3a3a3a }));
+  return () => { const q = new THREE.Group(); if (idx.length) q.add(new THREE.Mesh(g, mat)); for (const w of sueltas) { const o = new THREE.Mesh(w.g, w.M); o.applyMatrix4(w.mt); q.add(o); } return q; };      // cada llamada da una copia (comparten geometría y material)
+}
+
 // ============================================================
 //  TRAJES (outfits) de los personajes 3D: están en avatar3d-trajes.js
 //  vestir(g, traje, { acento, tinte }) — acento = color del equipo o del

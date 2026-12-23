@@ -52,6 +52,10 @@ export function modeloObjeto(id) {
   const o = _hechos.get(id), c = new THREE.Group(); for (const h of o.children) if (h.isMesh) c.add(new THREE.Mesh(h.geometry, h.material.clone())); c.userData = { ...o.userData }; return c;
 }
 
+// lo mismo, pero para el suelo: una sola pieza pintada (también las armas), que se comparte entre todas
+const _suelo = new Map();
+export function modeloSuelo(id, arma = false, eq = 'azul') { const k = arma ? `${id}|${eq}` : id; if (!_suelo.has(k)) _suelo.set(k, M.pintada(arma ? M.modeloArma(id, eq) : modeloObjeto(id))); return _suelo.get(k)(); }
+
 // ------------------------------------------------------------
 //  Cofres: 0 normal (madera), 1 dorado, 2 caja del cielo, 3 = igual que el 0 (cofre bomba)
 //  La tapa es un grupo aparte (userData.tapa) que gira por la bisagra de atrás. Mira hacia +x
@@ -71,9 +75,9 @@ export function modeloCofre(c) {
       a.pon(caja(0.57, 0.02, 0.9), B(t ? 0x9a5f10 : 0x4a2810), 0.3, 0.0, 0);
       a.pon(caja(0.05, 0.13, 0.14), P(0xe9edf2), 0.62, -0.02, 0); a.pon(cil(0.02, 0.02, 0.02, 10), B(0x1b1b2f), 0.65, -0.03, 0, 0, 0, PI / 2); if (t) for (let k = 0; k < 5; k++) a.pon(new THREE.OctahedronGeometry(0.035, 0), P([0xff3b5c, 0x4cc9f0, 0x5bd66b, 0xb264ff, 0xff3b5c][k], { flatShading: true }), 0.3, 0.255, (k - 2) * 0.13);
     }
-    M.fusionar(b); M.fusionar(a); _cofres[t] = { b, a, bis: t === 2 ? [-0.43, 0.52] : [-0.3, 0.42] };
+    const br = t === 1 ? 110 : 45; _cofres[t] = { b: M.pintada(b, br), a: M.pintada(a, br), bis: t === 2 ? [-0.43, 0.52] : [-0.3, 0.42] };
   }
-  const q = _cofres[t], g = new THREE.Group(), base = new THREE.Group(), tapa = new THREE.Group(); for (const o of q.b.children) base.add(new THREE.Mesh(o.geometry, o.material)); for (const o of q.a.children) tapa.add(new THREE.Mesh(o.geometry, o.material)); tapa.position.set(q.bis[0], q.bis[1], 0); g.add(base, tapa); g.userData = { tapa, abre: 0 }; return g;
+  const q = _cofres[t], g = new THREE.Group(), base = q.b(), tapa = q.a(); tapa.position.set(q.bis[0], q.bis[1], 0); g.add(base, tapa); g.userData = { tapa, abre: 0 }; return g;
 }
 // ------------------------------------------------------------
 //  Trampas puestas en el suelo (a tamaño real)

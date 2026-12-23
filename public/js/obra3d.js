@@ -114,15 +114,15 @@ export class Obra {
 
   // trozos: [ancho, alto, columnas, filas] parte cada malla por zonas (comparten los vértices):
   // así lo que queda a la espalda no se dibuja. adorno: se puede quitar si el móvil va justo.
-  terminar(E, { sombra = true, trozos = null, adorno = 0 } = {}) {
-    const out = [];
+  terminar(E, { sombra = true, trozos = null, adorno = 0, pila = false } = {}) {
+    const out = []; if (pila) this.apilar();
     for (const [mat, L] of this.lotes) {
       if (!L.idx.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(L.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(L.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(L.col, 3));
       g.setIndex(L.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(L.idx, 1) : new THREE.Uint16BufferAttribute(L.idx, 1));
-      const [tipo, modo] = mat.split(':');
-      const M = modo === 'luz' ? new THREE.MeshBasicMaterial({ map: textura(tipo), vertexColors: true, fog: false }) : new THREE.MeshLambertMaterial({ map: textura(tipo), vertexColors: true, side: modo === 'doble' ? THREE.DoubleSide : THREE.FrontSide });
+      const [tipo, modo] = mat.split(':'); if (L.capa) g.setAttribute('capa', new THREE.Float32BufferAttribute(L.capa, 1));
+      const M = L.capa ? materialPila(L.tipos, modo) : modo === 'luz' ? new THREE.MeshBasicMaterial({ map: textura(tipo), vertexColors: true, fog: false }) : new THREE.MeshLambertMaterial({ map: textura(tipo), vertexColors: true, side: modo === 'doble' ? THREE.DoubleSide : THREE.FrontSide });
       const mete = (geo) => { const o = new THREE.Mesh(geo, M); o.castShadow = sombra && modo !== 'luz'; o.receiveShadow = modo !== 'luz'; if (adorno && E.adornos) { o.userData.desde = adorno; E.adornos.push(o); } E.mundo.add(o); out.push(o); };
       if (!trozos || L.idx.length < 1500) { mete(g); continue; }
       const [W, H, nx, ny] = trozos, celdas = new Map(), P = L.pos;
@@ -133,12 +133,37 @@ export class Obra {
         for (const v of [L.idx[k], L.idx[k + 1], L.idx[k + 2]]) { l.i.push(v); l.b.expandByPoint(_v.set(P[v * 3], P[v * 3 + 1], P[v * 3 + 2])); }
       }
       for (const l of celdas.values()) {
-        const s = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'color']) s.setAttribute(n, g.attributes[n]);
+        const s = new THREE.BufferGeometry(); for (const n of Object.keys(g.attributes)) s.setAttribute(n, g.attributes[n]);
         s.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(l.i, 1) : new THREE.Uint16BufferAttribute(l.i, 1)); s.boundingBox = l.b; s.boundingSphere = l.b.getBoundingSphere(new THREE.Sphere()); mete(s);
       }
     }
     this.lotes.clear(); return out;
   }
+  // junta los lotes que solo se diferencian en la textura: cada vértice lleva el número de su textura
+  apilar() {
+    const juntos = new Map(), tipos = [...new Set([...this.lotes.keys()].map((k) => k.split(':')[0]))].sort();
+    for (const [mat, L] of this.lotes) {
+      if (!L.idx.length) continue; const [tipo, modo = ''] = mat.split(':'), k = `*:${modo}`; let J = juntos.get(k); if (!J) { J = { pos: [], nor: [], uv: [], col: [], idx: [], capa: [], tipos }; juntos.set(k, J); }
+      const n0 = J.pos.length / 3, c = tipos.indexOf(tipo); for (const q of ['pos', 'nor', 'uv', 'col']) { const A = J[q], D = L[q]; for (let i = 0; i < D.length; i++) A.push(D[i]); }
+      for (let i = L.pos.length / 3; i > 0; i--) J.capa.push(c); for (let i = 0; i < L.idx.length; i++) J.idx.push(L.idx[i] + n0);
+    }
+    this.lotes = juntos;
+  }
+}
+// una textura con varias capas (una por dibujo) y el material que elige la capa de cada vértice
+const _pilas = new Map();
+function pilaTexturas(tipos) {
+  const k = tipos.join('|'); if (_pilas.has(k)) return _pilas.get(k); const n = 256, D = new Uint8Array(n * n * 4 * tipos.length);
+  tipos.forEach((t, c) => { const o = c * n * n * 4; if (t === 'liso') { D.fill(255, o, o + n * n * 4); return; } const im = textura(t).image.getContext('2d').getImageData(0, 0, n, n).data; for (let f = 0; f < n; f++) D.set(im.subarray((n - 1 - f) * n * 4, (n - f) * n * 4), o + f * n * 4); });
+  const T = new THREE.DataArrayTexture(D, n, n, tipos.length); T.colorSpace = THREE.SRGBColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = 4; T.eterna = true; T.needsUpdate = true; _pilas.set(k, T); return T;
+}
+function materialPila(tipos, modo) {
+  const map = pilaTexturas(tipos), M = modo === 'luz' ? new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false }) : new THREE.MeshLambertMaterial({ map, vertexColors: true, side: modo === 'doble' ? THREE.DoubleSide : THREE.FrontSide });
+  M.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float capa;\nvarying float vCapa;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvCapa = capa;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCapa;').replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray map;').replace('#include <map_fragment>', 'diffuseColor *= texture(map, vec3(vMapUv, floor(vCapa + 0.5)));');
+  };
+  M.customProgramCacheKey = () => 'pila'; return M;
 }
 const CAJA = new THREE.BoxGeometry(1, 1, 1), CAJA2 = new THREE.BoxGeometry(1, 1, 1, 1, 2, 1), CILS = new Map();
 // las que están en el suelo, sin la cara de abajo (no se ve nunca)

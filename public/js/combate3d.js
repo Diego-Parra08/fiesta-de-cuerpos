@@ -95,6 +95,8 @@ export function otros(vista, estado, datos, yoD, yo, dt, t) {
     g.visible = !d.m; g.userData.vivo = !d.m; g.userData.tEspera = 0;
     if (d.m) { Cuerpos.despegar(g.userData); if (g.userData.sombra) g.userData.sombra.visible = false; if (g.userData.laser) g.userData.laser.visible = false; continue; }
     g.position.set(M.m(p.x), M.m(p.z || 0), M.m(p.y));
+    // detrás de una pared: ni se dibuja ni se anima (menos trabajo para el móvil)
+    if (B.tapado && B.tapado(g.userData, p, t)) { g.visible = false; if (g.userData.sombra) g.userData.sombra.visible = false; if (g.userData.laser) g.userData.laser.visible = false; B.giros.set(p.id, d.r); continue; }
     // láser rojo cuando un sniper está apuntando (¡cuidado!)
     const apunta = d.ar === 'sniper' && d.ap;
     if (apunta && !g.userData.laser) {

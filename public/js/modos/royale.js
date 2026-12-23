@@ -40,6 +40,7 @@ export function iniciar(vista) {
     // cómo se pinta cada uno: del color de su equipo o, si es todos contra todos, del suyo
     color: (eq) => COLOR[eq] || (vista.jugadoresSala.get(eq) || {}).color || '#ffffff', tono: (eq) => (solo ? B.color(eq) : eq === 'robots' ? COLOR.robots : eq),
     colorDe: (id) => { const q = B.foto && B.foto.mapa && B.foto.mapa.get(id); return B.color(q ? q.eq : id); },
+    tapado: (u, p, t) => R3.tapado(vista, u, p, t),
     enMano: (d) => (OBJETOS[d.ar] ? O.modeloObjeto(d.ar) : null), agarre: (d) => (OBJETOS[d.ar] ? 'objeto' : d.ar), kRecarga: (d) => RAREZAS[d.rz || 0].recarga, usando: (d) => ({ usa: d.cu || (d.rv ? 1 : 0), carga: B.cargaG || 0 }),
     alVer: (g, d, p, t, dt) => R3.alVer(vista, g, d, p, t, dt), alQuitar: (g) => { for (const [id, q] of B.modelos) if (q === g) R3.alQuitar(vista, id); },
     textoMuerte: (e, n) => ({ zona: '🌀 Te ha matado la zona', molotov: '🔥 Te has quemado', meteoro: '☄️ Te ha caído un meteorito', falso: '🎁 ¡Ese cofre era una bomba!', cepo: '🪤 Has caído en un cepo', hielo: '❄️ Te has quedado helado' })[e.como] || (e.de === e.id ? '💥 Te has volado tú solo' : e.como === 'granada' && e.de ? `💣 Una granada de ${n(e.de)}` : null),

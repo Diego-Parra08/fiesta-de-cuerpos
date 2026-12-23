@@ -51,7 +51,7 @@ export function construirRoyale(E, mapa) {
     if (!PIEZAS[r.t] && y0 > 0.05) f(subir(c, y0), r, m(r.x), m(r.y), m(r.w), m(r.h), 0, y1 - y0, azr); else f(c, r, m(r.x), m(r.y), m(r.w), m(r.h), y0, y1, azr);
   }
   for (const s of mapa.escaleras || []) escalera(s.z0 ? subir(c, m(s.z0)) : c, s.z0 ? { ...s, z1: s.z1 - s.z0 } : s);
-  O.terminar(E, { trozos: [W, H, 4, 4] }); A.terminar(E, { sombra: false, trozos: [W, H, 3, 3], adorno: 0.5 });
+  O.terminar(E, { trozos: [W, H, 4, 4], pila: true }); A.terminar(E, { sombra: false, trozos: [W, H, 3, 3], adorno: 0.5, pila: true });
   sombrasFijas(E, W, H, dir, { color: tema.luz, ...({ ciudad: { fuerza: 2.5, ambiente: 2.0, cieloC: 0xe6f0ff, sueloC: 0xa49a90 }, muralla: { fuerza: 2.6, ambiente: 1.9, cieloC: 0xf0e8ff, sueloC: 0xa59a70 }, laberinto: { fuerza: 2.3, ambiente: 1.95, cieloC: 0xf0e4ff, sueloC: 0x9a8c84 }, montana: { fuerza: 2.5, ambiente: 1.95, cieloC: 0xe8f2ff, sueloC: 0x93a08a } })[id] });
 }
 // el mismo contexto, pero con todo más arriba
