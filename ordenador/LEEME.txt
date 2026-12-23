@@ -1,0 +1,29 @@
+﻿FIESTA DE CUERPOS EN TU ORDENADOR
+=================================
+
+Para cuando la web se quede sin uso (o no tengáis internet).
+Es el mismo juego, gratis y sin límite.
+
+CÓMO SE USA
+1. Haz doble clic en JUGAR.
+   La primera vez descarga Node.js (85 MB, de su web oficial).
+   Hazlo una vez con internet y ya queda listo para siempre.
+2. Si Windows pregunta si permites el acceso a la red, di que SÍ
+   y marca las dos casillas (privada y pública) si salen.
+3. Se abre una página con un código QR. Conectad los móviles al mismo
+   wifi que este ordenador y escaneadlo.
+4. Uno crea la sala y los demás entran con las 4 letras.
+
+Para apagarlo, cierra la ventana negra.
+
+MIENTRAS JUGÁIS
+- No cierres la ventana negra ni la tapa del ordenador.
+- Mejor con el ordenador enchufado.
+
+SI ALGÚN MÓVIL NO ENTRA
+En la página del QR, pulsa "¿Algún móvil no consigue entrar?".
+
+IMPORTANTE
+- No separes JUGAR de la carpeta "juego": van juntos.
+- Es la versión 4.5.2. Si el juego cambia, esta carpeta no se
+  actualiza sola: hay que copiar otra vez la nueva.

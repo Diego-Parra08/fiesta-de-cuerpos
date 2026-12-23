@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiesta de Cuerpos, en tu ordenador</title>
+<style>
+  :root { --fondo: #1b1b2f; --tarjeta: #2f2f5a; --texto: #fdfdff; --suave: #b9b9e0; --amarillo: #ffd23f; --verde: #7ae582; --linea: #12122a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--fondo); color: var(--texto); font: 18px/1.5 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; display: grid; place-items: center; padding: 28px 20px; }
+  main { width: 100%; max-width: 980px; display: grid; grid-template-columns: minmax(260px, 400px) 1fr; gap: 28px 48px; align-items: center; }
+  h1 { grid-column: 1 / -1; margin: 0; font-size: clamp(28px, 4vw, 40px); line-height: 1.15; }
+  #qr { background: #fff; border: 4px solid var(--linea); border-radius: 20px; padding: 22px; aspect-ratio: 1; display: grid; place-items: center; color: #333; text-align: center; }
+  #qr svg { width: 100%; height: 100%; display: block; }
+  ol { margin: 0; padding-left: 1.3em; } li { margin-bottom: 12px; } li::marker { color: var(--amarillo); font-weight: bold; }
+  #url { display: block; width: fit-content; max-width: 100%; margin: 4px 0; font-size: clamp(22px, 3.2vw, 32px); font-weight: bold; color: var(--amarillo); overflow-wrap: anywhere; user-select: all; }
+  #dentro { margin: 20px 0 0; font-weight: bold; color: var(--suave); } #dentro.hay { color: var(--verde); }
+  .btn { display: inline-block; margin-top: 18px; border: 3px solid var(--linea); border-radius: 16px; background: var(--amarillo); color: var(--linea); font-weight: bold; padding: 10px 18px; box-shadow: 0 5px 0 var(--linea); text-decoration: none; }
+  .btn:focus-visible, summary:focus-visible { outline: 3px solid var(--verde); outline-offset: 3px; }
+  details { grid-column: 1 / -1; background: var(--tarjeta); border-radius: 16px; padding: 14px 20px; }
+  summary { cursor: pointer; font-weight: bold; } details ul { margin: 12px 0 4px; padding-left: 1.2em; } details li { margin-bottom: 10px; }
+  @media (max-width: 720px) { main { grid-template-columns: 1fr; } #qr { max-width: 340px; width: 100%; margin: 0 auto; } }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="titulo">El juego está encendido</h1>
+  <div id="qr">Buscando el wifi…</div>
+  <div>
+    <ol>
+      <li>Conectad los móviles al <b>mismo wifi</b> que este ordenador.</li>
+      <li>Escanead el código con la cámara, o escribid en el navegador: <span id="url">…</span></li>
+      <li>Uno crea la sala y los demás entran con las 4 letras, como siempre.</li>
+    </ol>
+    <p id="dentro">Todavía no ha entrado nadie</p>
+    <a class="btn" id="jugar" target="_blank" rel="noopener">Jugar también desde aquí</a>
+  </div>
+  <details>
+    <summary>¿Algún móvil no consigue entrar?</summary>
+    <ul>
+      <li><b>Ninguno entra:</b> casi siempre es el firewall de Windows. En el buscador de Windows escribe «Permitir una aplicación a través de Firewall», pulsa «Cambiar la configuración», busca <b>Node.js</b> y marca las dos casillas (privada y pública).</li>
+      <li><b>Uno solo no entra:</b> tiene puestos los datos móviles u otro wifi. Que quite los datos un momento.</li>
+      <li><b>Estáis en la uni o en un wifi público:</b> esos wifis no dejan que los aparatos se vean entre ellos. Que uno comparta internet desde su móvil y conectad ahí este ordenador y los demás móviles.</li>
+      <li><b>No uséis el icono del juego que tenéis instalado:</b> ese abre la web, no este ordenador.</li>
+      <li id="otras" hidden></li>
+    </ul>
+  </details>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let ultima = null;
+  async function mirar() {
+    try {
+      const e = await (await fetch('/estado')).json();
+      $('titulo').textContent = e.url ? 'El juego está encendido' : 'Conecta este ordenador al wifi';
+      if (e.url !== ultima) {
+        ultima = e.url;
+        if (e.url) $('qr').innerHTML = e.qr; else $('qr').textContent = 'Sin wifi. En cuanto lo conectes, aquí sale el código.';
+        $('url').textContent = e.url ? e.url.replace('http://', '') : '…';
+        $('jugar').href = e.url || '#';
+      }
+      $('otras').hidden = !e.otras.length;
+      if (e.otras.length) $('otras').textContent = 'Si nada de esto funciona, probad con esta otra dirección: ' + e.otras.map((u) => u.replace('http://', '')).join(' o ');
+      $('dentro').className = e.dentro.length ? 'hay' : '';
+      $('dentro').textContent = e.dentro.length ? `Dentro (${e.dentro.length}): ${e.dentro.join(', ')}` : 'Todavía no ha entrado nadie';
+    } catch {
+      $('titulo').textContent = 'El juego está apagado'; ultima = null;
+      $('qr').textContent = 'Vuelve a hacer doble clic en JUGAR para encenderlo.'; $('url').textContent = '…';
+      $('dentro').className = ''; $('dentro').textContent = '';
+    }
+  }
+  mirar(); setInterval(mirar, 2500);
+  // Mientras se ve esta página, el ordenador no se duerme (si se durmiera, se cortaría la partida)
+  const despierto = () => navigator.wakeLock?.request('screen').catch(() => {});
+  despierto(); document.addEventListener('visibilitychange', () => { if (!document.hidden) despierto(); });
+</script>
+</body>
+</html>

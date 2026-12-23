@@ -45,6 +45,7 @@ async function arrancar() {
   servidor.listen(PUERTO, () => {
     console.log(`Servidor listo en http://localhost:${PUERTO}`);
   });
+  return { io, gestor };
 }
 
-arrancar();
+module.exports = arrancar();   // ordenador/encender.js lo usa para saber quién ha entrado

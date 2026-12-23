@@ -251,6 +251,14 @@ juego-fiesta/
 
 ## 2. Probarlo en tu ordenador
 
+### La forma fácil (Windows): doble clic en JUGAR
+Para jugar con la pandilla **sin internet y sin gastar el uso de Render**. La carpeta se prepara así: `JUGAR.bat` y `LEEME.txt` (están en `ordenador/`) y, al lado, una carpeta `juego` con el resto del proyecto y sus `node_modules`. Al hacer doble clic:
+1. si no hay Node.js, descarga el oficial de nodejs.org y comprueba que es auténtico (solo la primera vez),
+2. enciende el servidor (`ordenador/encender.js`),
+3. abre una página con la dirección y un **código QR** para que entren los móviles del mismo wifi.
+
+Lo de abajo es lo mismo hecho a mano.
+
 ### Una sola vez: instalar Node.js
 1. Descarga la versión **LTS** de https://nodejs.org e instálala (siguiente, siguiente…).
 2. Abre una terminal (en Windows: "Símbolo del sistema" o PowerShell) y comprueba que funciona: `node -v`. Debe salir algo como `v22.x.x`.
