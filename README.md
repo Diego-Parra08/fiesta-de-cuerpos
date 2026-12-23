@@ -477,6 +477,8 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Bandera**: ves salir tu propia flecha, y se queda clavada 12 s donde da.
 - **Infectado**: se ve la mano en el pomo y la puerta girando, y ya no hay puertas encima de otras.
 
+**4.5.1 · Diez veces menos datos:** lo que manda el servidor durante la partida va comprimido (`perMessageDeflate` en `server/index.js`). El juego no cambia; con 10 jugadores se pasa de unos 62 a unos 5,5 KB/s por jugador. Render regala 5 GB al mes: se ve en *Billing → Monthly Included Usage*.
+
 ## Versión 4.4 — Tu personaje en todos los juegos, sumo e infectado en 3D
 
 - **Tu personaje, en todas partes**: fútbol, zona de pruebas, carreras, lava, bandera, coches de choque, podio, premios y ayudas usan el outfit, la cara y el color que cada uno eligió en el vestíbulo. Excepciones: atraco (policía o ladrón), sumo (luchador) y la marioneta. En los modos que se dibujan en 2D lo hace `public/js/munecos.js`: pinta los muñecos 3D en un lienzo escondido y los copia donde toca.

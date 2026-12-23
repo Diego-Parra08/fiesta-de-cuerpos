@@ -37,6 +37,14 @@ async function arrancar() {
     // Si en 20 s no responde, lo da por desconectado.
     pingInterval: 10000,
     pingTimeout: 20000,
+    // Lo que se manda durante la partida va COMPRIMIDO: el juego es exactamente el mismo, pero gasta
+    // unas 10 veces menos datos (Render solo regala 5 GB al mes). El navegador lo descomprime solo.
+    // Nivel 1 = el que menos trabajo da al servidor. Los mensajes muy cortos van tal cual.
+    perMessageDeflate: { threshold: 200, zlibDeflateOptions: { level: 1, memLevel: 7 }, serverMaxWindowBits: 13 },
+  });
+  // Los iPhone con iOS 15 tienen un fallo con los mensajes comprimidos: a esos se les manda sin comprimir
+  servidor.prependListener('upgrade', (req) => {
+    if (/(iPhone|CPU) OS 15_|Version\/15\./.test(req.headers['user-agent'] || '')) delete req.headers['sec-websocket-extensions'];
   });
 
   const gestor = new GestorSalas(io);
