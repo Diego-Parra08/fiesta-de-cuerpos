@@ -964,33 +964,68 @@ export function ponerTraje(g, id, op) {
     // =========================================================
     //  CLÁSICOS de dominio público, con diseño propio
     // =========================================================
-    case 'popeye': {   // el marinero de las tiras de prensa de 1929
-      const osc = T(0x1f2a44, tinte * 0.08), pielM = m.antebrazo;
-      col('camiseta', osc); col('manga', osc); pantalonLargo(0xefe9da); col('zapatos', 0x5b3519); col('cint', 0x3a2412);
-      // cuello marinero abierto con ribete, y dos botones
-      R(J.pecho, toro(0.095, 0.022, 26), M(0xc8302c, { tela: true }), 0.012, 0.3, 0, 1, 1.12, 1, Math.PI / 2, 0, 0.18);
-      for (const y of [0.12, 0.05]) R(J.pecho, esfera(10), M(0xf4c430, { metal: 0.5, rugoso: 0.35 }), 0.158, y, 0, 0.008, 0.017, 0.017);
+    case 'popeye': {   // el marinero tuerto de las tiras de Segar (1929): todo barbilla y antebrazos
+      const negro = 0x17171d, azul = 0x2f5f92, rojo = M(0xd8352f, { tela: true }), pielM = m.antebrazo, cuero = M(0x9a5a30, { rugoso: 0.55 });
+      col('camiseta', negro); col('pantalon', azul); col('pantInf', azul); col('zapatos', 0x8a4a26); col('cint', 0x8f5230);
+      if (!conFoto) for (const k of ['piel', 'manos', 'antebrazo']) col(k, 0xf3c09c);
+      col('manga', m.antebrazo.color.getHex());   // el brazo es piel; la manga corta va por encima
+      // cuerpo: hombros estrechos y pecho pequeño, para que los brazos parezcan aún más grandes
+      escalar(g, J.pecho, 0.95, 1, 0.93); escalar(g, J.cuello, 1 / 0.95, 1, 1 / 0.93);
+      const azulM = M(azul, { tela: true }), negM = M(negro, { tela: true });
+      // cuello rojo abierto en pico, con su ribete, y el pecho al aire
+      R(J.pecho, toro(0.1, 0.03, 26), rojo, 0.004, 0.292, 0, 1, 1.16, 0.8, Math.PI / 2, 0, 0.16);
+      for (const s of [-1, 1]) R(J.pecho, caja(0.02, 0.15, 0.052), rojo, 0.153, 0.215, s * 0.036, 1, 1, 1, s * 0.42, 0, 0.13);
+      R(J.pecho, cono(0.044, 0.12, 4), m.piel, 0.147, 0.245, 0, 0.35, 1, 1, Math.PI, 0, 0.12);
+      R(J.pecho, esfera(10), M(ac, { tela: true }), 0.172, 0.135, 0, 0.018, 0.022, 0.022);          // botón del color de su equipo
+      R(J.cadera, caja(0.018, 0.05, 0.062), M(0xe3b53c, { metal: 0.8, rugoso: 0.3 }), 0.158, 0.075, 0); R(J.cadera, caja(0.02, 0.026, 0.034), cuero, 0.161, 0.075, 0);
       ambos((s, L) => {
-        // ¡los antebrazos enormes! con el ancla tatuada
-        R(J['codo' + L], torno('antebPop', [[0.046, 0.03], [0.062, -0.01], [0.088, -0.07], [0.103, -0.13], [0.1, -0.175], [0.078, -0.22], [0.05, -0.25], [0.0, -0.262]], 20), pielM, 0.006, 0, 0, 1, 1, 0.95);
-        escalar(g, J['muneca' + L], 1.22);
-        R(J['hombro' + L], toro(0.055, 0.012, 18), M(0xc8302c, { tela: true }), 0, -0.262, 0, 1, 1, 1, Math.PI / 2);
-        const tinta = M(0x22335c, { rugoso: 0.8 }), an = grupoRopa(g, J['codo' + L], 0.012, -0.135, s * 0.0975);
-        pieza(an, caja(0.008, 0.07, 0.006), tinta); pieza(an, caja(0.036, 0.008, 0.006), tinta, 0, 0.022, 0); pieza(an, toro(0.01, 0.0035, 12), tinta, 0, 0.043, 0);
-        pieza(an, toro(0.027, 0.0042, 14, Math.PI), tinta, 0, -0.012, -0.002, 1, 1, 1, 0, 0, Math.PI); for (const q of [-1, 1]) pieza(an, cono(0.01, 0.017, 3), tinta, q * 0.027, -0.007, -0.002, 1, 1, 0.5);
-        R(J['rodilla' + L], cil(0.075, 0.085, 0.05, 16), M(0xe3dcc8, { tela: true }), 0, -0.33, 0);      // bajos del pantalón
+        // manga corta y, debajo, el brazo fino
+        R(J['hombro' + L], torno('mangaPop', [[0.0, 0.078], [0.05, 0.062], [0.078, 0.012], [0.078, -0.09], [0.08, -0.14], [0.05, -0.145]], 20), negM);
+        R(J['hombro' + L], torno('brazoPop', [[0.05, -0.12], [0.057, -0.135], [0.055, -0.2], [0.058, -0.27], [0.0, -0.3]], 16), pielM);
+        R(J['hombro' + L], cil(0.083, 0.085, 0.036, 20), azulM, 0, -0.142, 0);   // vuelta azul de la manga
+        // ¡los antebrazos! más anchos que la cabeza, con el ancla tatuada por fuera y por delante
+        escalar(g, J['muneca' + L], 1.42);
+        R(J['codo' + L], torno('antebPop2', [[0.0, 0.045], [0.042, 0.035], [0.058, 0.0], [0.086, -0.045], [0.118, -0.1], [0.131, -0.15], [0.124, -0.196], [0.096, -0.232], [0.062, -0.254], [0.0, -0.262]], 24), pielM, 0.008, 0, 0, 1, 1, 0.94);
+        R(J['codo' + L], esfera(12), pielM, -0.05, -0.02, 0, 0.032);
+        const tinta = M(0x23345c, { rugoso: 0.8 });
+        for (const [a, inc] of [[s * 0.72, 0]]) {
+          const an = grupoRopa(g, J['codo' + L], 0.008, -0.142, 0); an.rotation.set(0, -a, inc); const e = new THREE.Group(); e.position.set(0.1285, 0, 0); e.rotation.y = Math.PI / 2; an.add(e);
+          pieza(e, caja(0.0095, 0.084, 0.006), tinta); pieza(e, caja(0.044, 0.0095, 0.006), tinta, 0, 0.026, 0); pieza(e, toro(0.0125, 0.0042, 14), tinta, 0, 0.052, 0);
+          pieza(e, toro(0.033, 0.0052, 16, Math.PI), tinta, 0, -0.012, -0.002, 1, 1, 1, 0, 0, Math.PI); for (const q of [-1, 1]) pieza(e, cono(0.0125, 0.021, 3), tinta, q * 0.033, -0.006, -0.002, 1, 1, 0.5);
+        }
+        // pantalón ancho: se hincha por debajo de la rodilla y se recoge en el tobillo
+        R(J['muslo' + L], torno('musloPop', [[0.0, 0.02], [0.092, 0.0], [0.101, -0.12], [0.1, -0.3], [0.092, -0.42], [0.0, -0.45]], 30), azulM, 0, 0, 0);
+        R(J['rodilla' + L], torno('pantPop', [[0.0, 0.08], [0.085, 0.06], [0.1, 0.0], [0.118, -0.12], [0.124, -0.21], [0.108, -0.285], [0.08, -0.33], [0.0, -0.335]], 30), azulM, 0.004, 0, 0);
+        R(J['rodilla' + L], cil(0.088, 0.092, 0.04, 18), M(0x3f73a8, { tela: true }), 0.002, -0.325, 0);
+        // zapatones redondos con suela
+        const zap = M(0x9a5429, { rugoso: 0.45 }); escalar(g, J['tobillo' + L], 1.22, 1.1, 1.24); R(J['tobillo' + L], esfera(18), zap, 0.122, -0.03, 0, 0.086, 0.052, 0.07); R(J['tobillo' + L], esfera(16), zap, 0.0, -0.022, 0, 0.076, 0.058, 0.062);
       });
-      R(J.pecho, cono(0.05, 0.12, 4), M(ac, { tela: true }), 0.168, 0.225, 0, 0.35, 1, 1, Math.PI, 0, 0.1); R(J.pecho, esfera(10), M(ac, { tela: true }), 0.15, 0.283, 0, 0.026, 0.022, 0.03);
-      // pipa de mazorca con su brasa
-      const pip = grupoRopa(g, u.craneo, 0.138, -0.09, -0.04); pip.rotation.set(0, 0.6, -0.12);
-      pieza(pip, cil(0.006, 0.007, 0.13, 8), M(0x3a2412), 0.06, 0, 0, 1, 1, 1, 0, 0, Math.PI / 2 - 0.1);
-      pieza(pip, cil(0.031, 0.025, 0.066, 14), M(0xd9a441, { rugoso: 0.95 }), 0.135, 0.022, 0); for (const y of [0.0, 0.022, 0.044]) pieza(pip, toro(0.0295, 0.0045, 14), M(0xb8822c, { rugoso: 1 }), 0.135, y, 0, 1, 1, 1, Math.PI / 2);
-      pieza(pip, cil(0.024, 0.024, 0.006, 12), M(0x401808, { brillo: 0xff5a1a, brilloInt: 0.9 }), 0.135, 0.054, 0);
+      if (!conFoto) {
+        // LA CARA: calvo, un ojo guiñado y el otro bien abierto, nariz de patata, mofletes y una barbilla enorme
+        u.cara.visible = false; u.pelo.visible = false; const pl = m.piel, li = M(0x3a1c14, { rugoso: 0.9 }), cr = u.craneo;
+        R(cr, esfera(22), pl, 0.05, -0.12, 0, 0.13, 0.076, 0.124, 0, 0, 0.12); R(cr, esfera(22), pl, 0.135, -0.146, 0, 0.082, 0.06, 0.086);                      // mandíbula y barbilla que sale hacia delante
+        for (const s of [-1, 1]) { R(cr, esfera(16), pl, 0.104, -0.05, s * 0.078, 0.056, 0.05, 0.05); R(cr, esfera(14), pl, -0.012, -0.012, s * 0.158, 0.022, 0.044, 0.02); R(cr, esfera(10), li, 0.0, -0.012, s * 0.172, 0.008, 0.02, 0.006); }
+        R(cr, esfera(18), M(new THREE.Color(m.piel.color).lerp(new THREE.Color(0xe86a50), 0.12).getHex(), { rugoso: 0.6 }), 0.19, -0.006, 0, 0.047, 0.04, 0.042);
+        // ojo abierto (a su izquierda) con la ceja levantada
+        R(cr, esfera(16), blancoM, 0.127, 0.052, -0.052, 0.03, 0.043, 0.036); R(cr, esfera(12), negroM, 0.152, 0.05, -0.048, 0.01, 0.017, 0.014); R(cr, toro(0.036, 0.0065, 16, Math.PI * 0.8), li, 0.139, 0.082, -0.052, 1, 0.9, 1, 0, Math.PI / 2, Math.PI * 0.1);
+        // ojo guiñado: párpado apretado con sus arrugas
+        R(cr, esfera(14), pl, 0.126, 0.044, 0.056, 0.032, 0.034, 0.038); R(cr, toro(0.03, 0.0058, 16, Math.PI * 0.86), li, 0.147, 0.03, 0.056, 1, 0.62, 1, 0, Math.PI / 2, Math.PI * 0.07);
+        for (const [y, z, a] of [[0.05, 0.098, 0.5], [0.036, 0.103, 0.0], [0.022, 0.098, -0.5]]) R(cr, caja(0.005, 0.0055, 0.026), li, 0.118, y, z, 1, 1, 1, a, -0.55, 0); R(cr, caja(0.012, 0.009, 0.058), li, 0.144, 0.086, 0.054, 1, 1, 1, 0.3, 0, 0);
+        // sonrisa torcida hacia el lado de la pipa
+        R(cr, toro(0.066, 0.0075, 20, Math.PI * 0.78), li, 0.184, -0.052, 0.004, 1, 0.62, 1, 0, Math.PI / 2 - 0.0, Math.PI * 1.11); R(cr, toro(0.018, 0.005, 12, Math.PI), li, 0.216, -0.152, 0, 1, 0.7, 1, 0, Math.PI / 2, Math.PI);
+        for (const [z, a] of [[-0.03, 0.4], [0, 0], [0.03, -0.4]]) R(cr, cono(0.006, 0.055, 5), M(0xb5552c, { rugoso: 1 }), -0.152, -0.03, z, 1, 1, 1, a, 0, 1.9);                            // los cuatro pelos de la nuca
+      } else tapaPelo();
+      // pipa de mazorca en la comisura, con su brasa
+      const pip = grupoRopa(g, u.craneo, conFoto ? 0.12 : 0.155, conFoto ? -0.098 : -0.075, conFoto ? 0.07 : 0.066); pip.rotation.set(0, -1.02, 0.2);
+      pieza(pip, cil(0.0068, 0.0078, 0.12, 8), M(0x3a2412), 0.056, 0, 0, 1, 1, 1, 0, 0, Math.PI / 2 - 0.08);
+      pieza(pip, cil(0.034, 0.027, 0.07, 16), M(0xb8622e, { rugoso: 0.9 }), 0.128, 0.024, 0); for (const y of [-0.006, 0.056]) pieza(pip, toro(0.033, 0.0045, 16), M(0x8a431c, { rugoso: 1 }), 0.128, y, 0, 1, 1, 1, Math.PI / 2);
+      pieza(pip, cil(0.027, 0.027, 0.006, 12), M(0x401808, { brillo: 0xff5a1a, brilloInt: 0.9 }), 0.128, 0.058, 0);
       if (cab) {
-        tapaPelo(); const h = grupoRopa(g, J.cabeza, -0.01, 0.262, 0); h.rotation.z = 0.1;
-        pieza(h, cil(0.158, 0.156, 0.055, 26), M(0x17213a, { tela: true }), 0, 0.0, 0); pieza(h, torno('gorraPop', [[0.156, 0], [0.205, 0.045], [0.21, 0.065], [0.17, 0.09], [0.0, 0.1]], 26), blancoM, -0.006, 0.02, 0);
-        pieza(h, geo('viseraPop', () => { const q = new THREE.CylinderGeometry(0.16, 0.16, 0.012, S(26), 1, false, 0.25, Math.PI - 0.5); const P = q.attributes.position; for (let k = 0; k < P.count; k++) { const x = P.getX(k); if (x > 0.02) { P.setX(k, x * 1.42); P.setY(k, P.getY(k) - x * 0.28); } } q.computeVertexNormals(); return q; }), negroM, 0.0, -0.012, 0);
-        const o2 = new THREE.Group(); o2.position.set(0.168, 0.012, 0); h.add(o2); pieza(o2, caja(0.006, 0.04, 0.008), oro); pieza(o2, caja(0.006, 0.007, 0.026), oro, 0, 0.012, 0); pieza(o2, toro(0.017, 0.004, 12, Math.PI), oro, 0, -0.006, 0, 1, 1, 1, 0, Math.PI / 2, Math.PI);
+        // gorra de marinero: copa blanca y mullida caída hacia atrás, cinta negra, visera corta y un botón
+        const h = grupoRopa(g, J.cabeza, -0.022, 0.262, 0); h.rotation.set(-0.05, 0, 0.17);
+        pieza(h, cil(0.15, 0.149, 0.05, 28), M(0x15151b, { tela: true }), 0, 0.0, 0); pieza(h, torno('gorraPop2', [[0.15, 0], [0.196, 0.026], [0.216, 0.058], [0.206, 0.09], [0.16, 0.112], [0.0, 0.12]], 28), blancoM, -0.012, 0.016, 0);
+        pieza(h, geo('viseraPop2', () => { const q = new THREE.CylinderGeometry(0.152, 0.152, 0.014, S(26), 1, false, 0.32, Math.PI - 0.64); const P = q.attributes.position; for (let k = 0; k < P.count; k++) { const x = P.getX(k); if (x > 0.02) { P.setX(k, x * 1.36); P.setY(k, P.getY(k) - x * 0.1); } } q.computeVertexNormals(); return q; }), negroM, 0.0, -0.016, 0);
+        pieza(h, esfera(12), M(0xc4552c, { rugoso: 0.4 }), 0.153, 0.008, 0, 0.012, 0.02, 0.02);
       }
       break;
     }

@@ -111,7 +111,7 @@ class Sala {
         equipos: this.equiposDelModo(),
         // cómo se juega: 'equipos', 'roles' (zombis y civiles, policías y ladrones…), 'individual' o 'juntos'
         tipo: info.tipo || (this.equiposDelModo().length ? 'equipos' : 'individual'),
-        pistaGrupos: info.pistaGrupos || null,
+        pistaGrupos: info.pistaGrupos || null, eligenEquipo: !!info.eligenEquipo,
         ajustes: info.ajustes,
         minJugadores: info.minJugadores,
         personajes: info.personajes || null,
@@ -587,6 +587,13 @@ class GestorSalas {
 
     // ---- salir voluntariamente ----
     socket.on('salir', () => this.salirDeSalaActual(socket, true));
+
+    // ---- elegir equipo (en los modos que lo permiten: cada uno el suyo) ----
+    socket.on('miEquipo', (datos) => {
+      const s = this.salaDe(socket), j = s && datos && s.jugador(socket.data.jugadorId);
+      if (!j || s.fase !== 'vestibulo' || !MODOS[s.modo].info.eligenEquipo || !s.equiposDelModo().some((e) => e.id === datos.equipo)) return;
+      j.equipo = datos.equipo; s.enviarSala();
+    });
 
     // ---- accesorios (cada jugador los suyos) ----
     socket.on('accesorio', (datos) => {

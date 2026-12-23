@@ -68,6 +68,11 @@ const PINTAR = {
   paja(c, n) { c.fillStyle = '#d9b968'; c.fillRect(0, 0, n, n); const az = azarDe(71); for (let k = 0; k < 1300; k++) { c.strokeStyle = az() > 0.5 ? 'rgba(255,236,170,0.7)' : 'rgba(120,84,30,0.45)'; c.lineWidth = 1.2; const x = az() * n, y = az() * n; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (az() - 0.5) * 40, y + (az() - 0.5) * 12); c.stroke(); } },
   tejas(c, n) { const az = azarDe(75), F = 8; for (let f = 0; f < F; f++) for (let k = -1; k < 8; k++) { const t = 0.8 + az() * 0.35; c.fillStyle = `rgb(${225 * t | 0},${225 * t | 0},${225 * t | 0})`; c.fillRect(k * n / 8 + (f % 2 ? n / 16 : 0), f * n / F, n / 8 - 1.5, n / F); c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(k * n / 8 + (f % 2 ? n / 16 : 0), (f + 1) * n / F - 4, n / 8, 4); } },
   liso(c, n) { c.fillStyle = '#ffffff'; c.fillRect(0, 0, n, n); },
+  // enlucido limpio (casas del battle royale), chapa pintada sin óxido
+  pared(c, n) { c.fillStyle = '#f1ede6'; c.fillRect(0, 0, n, n); ensuciar(c, n, 16, 141, [3, 12, 60]); const az = azarDe(142); for (let k = 0; k < 240; k++) { c.strokeStyle = az() > 0.5 ? 'rgba(255,255,255,0.3)' : 'rgba(120,100,80,0.1)'; c.lineWidth = 1 + az() * 2; const x = az() * n, y = az() * n, a = az() * 6.28, l = 6 + az() * 16; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 0.5); c.stroke(); } },
+  // madera clara (tarimas, casas y muebles)
+  tabla(c, n) { PINTAR.madera(c, n); c.globalCompositeOperation = 'screen'; c.fillStyle = '#8f7f6a'; c.fillRect(0, 0, n, n); c.globalCompositeOperation = 'source-over'; },
+  chapa(c, n) { c.fillStyle = '#f4f4f4'; c.fillRect(0, 0, n, n); ensuciar(c, n, 10, 151, [24, 80]); },
 };
 export function textura(tipo, n = 256) {
   if (cache.has(tipo)) return cache.get(tipo);
@@ -177,11 +182,11 @@ export function geoCopa(az, det = 1) {
 //  Suelo: textura repetida + una capa pintada a mano (caminos,
 //  carreteras, manchas y la sombra de contacto de cada caja)
 // ============================================================
-export function suelo(E, mapa, { tipo = 'hierba', color = 0x6aa84f, tam = 3, pinta = null, fuera = 140 }) {
+export function suelo(E, mapa, { tipo = 'hierba', color = 0x6aa84f, tam = 3, pinta = null, fuera = 140, hundido = false }) {
   const W = m(mapa.ancho), H = m(mapa.alto);
   const t = textura(tipo).clone(); t.needsUpdate = true; t.repeat.set((W + fuera * 2) / tam, (H + fuera * 2) / tam);
   const o = new THREE.Mesh(new THREE.PlaneGeometry(W + fuera * 2, H + fuera * 2), new THREE.MeshLambertMaterial({ map: t, color }));
-  o.rotation.x = -Math.PI / 2; o.position.set(W / 2, 0, H / 2); o.receiveShadow = true; E.mundo.add(o);
+  o.rotation.x = -Math.PI / 2; o.position.set(W / 2, hundido ? -0.05 : 0, H / 2); o.receiveShadow = true; E.mundo.add(o);
   const K = 2048 / mapa.ancho, cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(mapa.alto * K);
   const c = cv.getContext('2d'); c.scale(K, K);
   if (pinta) pinta(c, mapa);
@@ -190,8 +195,8 @@ export function suelo(E, mapa, { tipo = 'hierba', color = 0x6aa84f, tam = 3, pin
   for (const r of mapa.cajas) if (!(r.z0 > 4) && r.t !== 'puente') { c.beginPath(); if (r.t === 'arbol') c.arc(r.x, r.y, r.w * 0.6, 0, 7); else c.rect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h); c.fill(); }
   c.restore();
   const tc = new THREE.CanvasTexture(cv); tc.colorSpace = THREE.SRGBColorSpace; tc.anisotropy = 8;
-  const capa = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: tc, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-  capa.rotation.x = -Math.PI / 2; capa.position.set(W / 2, 0.006, H / 2); capa.receiveShadow = true; capa.renderOrder = -1; E.mundo.add(capa);
+  const capa = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: tc, transparent: true, depthWrite: false, polygonOffset: !hundido, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  capa.rotation.x = -Math.PI / 2; capa.position.set(W / 2, hundido ? 0 : 0.006, H / 2); capa.receiveShadow = true; capa.renderOrder = -1; E.mundo.add(capa);
   return capa;
 }
 

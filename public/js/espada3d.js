@@ -15,7 +15,15 @@ const TONO = {
   azul: { hoja: [0x0f8fd6, 0x23b8f2, 0x63dcff, 0xa9f1ff, 0xe4fcff], luz: 0x0a4a78, brillo: 0x4fd8ff, gema: 0x37c6ff },
   rojo: { hoja: [0x8f0a22, 0xc4122f, 0xee2b49, 0xff6b7f, 0xffc2cb], luz: 0x5a0616, brillo: 0xff3355, gema: 0xff2f4f },
 };
-export const colorEspada = (eq) => TONO[eq === 'rojo' ? 'rojo' : 'azul'].brillo;
+// esmeralda, topacio… o del color que lleve cada uno (en css), cuando se juega todos contra todos
+TONO.verde = { hoja: [0x0b7a3a, 0x18a94f, 0x43d67c, 0x93f5b6, 0xdffff0], luz: 0x064a22, brillo: 0x3dff8f, gema: 0x2fe07c };
+TONO.amarillo = { hoja: [0xb8790a, 0xe6a316, 0xffcf3a, 0xffe58a, 0xfffbe0], luz: 0x5a3a04, brillo: 0xffd23f, gema: 0xffc01f };
+function tonoDe(eq) {
+  if (TONO[eq]) return TONO[eq]; if (typeof eq !== 'string' || eq[0] !== '#') return TONO.azul;
+  const h = {}; new THREE.Color(eq).getHSL(h); const s = Math.min(1, h.s * 1.15 + 0.05), c = (l, q = 1) => new THREE.Color().setHSL(h.h, s * q, l).getHex();
+  return (TONO[eq] = { hoja: [c(0.24), c(0.38), c(0.55), c(0.74), c(0.92)], luz: c(0.13), brillo: c(0.62), gema: c(0.55) });
+}
+export const colorEspada = (eq) => tonoDe(eq).brillo;
 
 // ---------- modelo: la hoja va hacia +x, el filo en ±y y el canto en ±z ----------
 // Está tallada a caras planas, como una gema: cada cara lleva un tono un poco distinto
@@ -39,7 +47,7 @@ function geoHoja(tonos) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
 export function modeloEspada(eq) {
-  const T = TONO[eq === 'rojo' ? 'rojo' : 'azul'], g = new THREE.Group();
+  const T = tonoDe(eq), g = new THREE.Group();
   const hoja = new THREE.Mesh(geoHoja(T.hoja), new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 140, specular: 0xffffff, emissive: T.luz, side: THREE.DoubleSide }));
   // el brillo de alrededor
   const halo = new THREE.Mesh(hoja.geometry, new THREE.MeshBasicMaterial({ color: T.brillo, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide }));

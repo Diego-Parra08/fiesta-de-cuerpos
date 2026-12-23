@@ -22,6 +22,8 @@ const AGARRES = {
   escopeta: { ...LARGA, d: [-0.15, -0.055, 0], i: [0.33, -0.05, 0], cara: [0.36, 0.43, 0.06], giro: 0.7 },
   ballesta: { ...LARGA, d: [-0.075, -0.105, 0], i: [0.17, -0.03, 0], cara: [0.34, 0.42, 0.06] },
   minigun: { d: [-0.12, -0.15, 0], i: [0.02, 0.165, 0], arriba: true, cadera: [0.24, -0.13, 0.2], cara: [0.3, 0.0, 0.16], giro: 0.25 },
+  // botiquín, granada, varita…: en la mano derecha; la izquierda queda libre
+  objeto: { d: [0, -0.07, 0], i: null, cadera: [0.32, 0.02, 0.17], cara: [0.42, 0.34, 0.14], giro: 0.1 },
   taser: { d: [-0.055, -0.1, 0], i: [-0.045, -0.12, -0.035], cadera: [0.36, 0.06, 0.1], cara: [0.46, 0.38, 0.04], giro: 0.1 },
 };
 const _M = new THREE.Matrix4(), _I = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -69,6 +71,7 @@ export function empunar(u, tipo, st) {
     J.cuello.rotation.z -= 0.3 * k; J.cabeza.rotation.z += 0.12 * k; J.cabeza.rotation.x += 0.22 * k; J.cuello.position.x = 0.035 * k;
     coge(1, A.d, [0.72, -0.35, -0.55], [0.1, 0, -1], [-0.55, -0.75, mz(0.55, 0.95, k)]);
     if (rec > 0.05) coge(0, [mz(A.i[0], 0.05, rec), mz(A.i[1], -0.24 - Math.sin(st.t * 9) * 0.05, rec), -0.02], [0.4, 0.75, 0.5], [0.2, 0.3, 1], [-0.1, -1, -0.5]);
+    else if (!A.i) mano(J, 0, V(0.24, -0.1 + k * 0.16, -0.2), V(0.45, -0.75, 0.1), V(0.6, 0.6, 0.3), V(0, 0.2, 1));
     else if (A.arriba) coge(0, A.i, [0.35, -0.8, 0.5], [0, -0.4, 1], [-0.1, -0.4, -1]);
     else coge(0, A.i, [0.42, 0.62, 0.66], [0, 1, 0.35], [0.05, -1, -0.45]);
   } else if (tipo === 'pistolas') {

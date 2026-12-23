@@ -117,6 +117,21 @@ export const INFO_MODOS = {
       '4 mapas: bosque, laberinto, castillo y ciudad en ruinas. Gana quien llegue a 3 capturas (o más a los 5 min).',
     ],
   },
+  royale: {
+    resumen: 'En PRIMERA PERSONA (3D): empiezas con la espada, buscas cofres por un mapa enorme… ¡y gana el último en pie!',
+    puntos: [
+      'SURVIVAL: una sola vida y una zona que se va cerrando (fuera, pierdes vida). A KILLS: reapareces y gana quien llegue antes al número de kills. Al morir sueltas todo lo que llevabas.',
+      'Todos contra todos, por equipos (2, 3 o 4: toca en el vestíbulo el color que quieras) o un solo equipo contra robots. También se pueden añadir robots en cualquier partida.',
+      'INVENTARIO: la espada siempre va contigo y tienes 4 huecos más. Toca uno para sacarlo; mantenlo pulsado para soltarlo.',
+      'COFRES: los marrones llevan cosas normales; los dorados, armas mejores y objetos raros. De vez en cuando cae una caja del cielo con lo mejor.',
+      'RAREZAS: gris, azul, morado y dorado. Cuanto más rara es el arma, más daño hace y antes recarga.',
+      'CURAS: hierbas (+20), vendas (+45), botiquín (toda la vida) y refresco (+40 de escudo). Mientras te curas estás indefenso: si te mueves mucho o te dan, se corta.',
+      'GRANADAS (mantén para lanzar más lejos): explosiva, humo, fuego, hielo y cegadora. TRAMPAS: cepo, mina, trampolín y un cofre bomba que parece de verdad.',
+      'RAROS: propulsor para volar, gancho, capa invisible, escudo burbuja, lluvia de meteoritos, varita que convierte en gallina, botas de canguro y dron espía.',
+      '💎 PIEDRA DE RESURRECCIÓN: por equipos, revive a un compañero que haya caído hace menos de 30 segundos. Si juegas solo, te devuelve a la vida una vez, en otro sitio y con media vida.',
+      '4 mapas con casas en las que se entra: montaña, muralla, laberinto y ciudad. Con ordenador: E coge y abre, 1-4 los objetos, Q la espada, G suelta y M el mapa.',
+    ],
+  },
   atraco: {
     resumen: 'En PRIMERA PERSONA (3D): ladrones contra policías en un museo lleno de obras muy raras.',
     puntos: [

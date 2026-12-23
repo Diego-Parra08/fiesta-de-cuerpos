@@ -100,7 +100,7 @@ export class Controles {
     ];
     this.textosBoton = {};
     botones.filter((b) => b.lado === 'izq').forEach((b, i) => {
-      const el = document.createElement('div'); el.className = 'boton-juego boton-izq'; el.dataset.boton = b.id; el.textContent = b.texto; el.style.top = `calc(50% - ${34 - i * 76}px)`;
+      const el = document.createElement('div'); el.className = 'boton-juego boton-izq'; el.dataset.boton = b.id; el.textContent = b.texto; el.style.top = `calc(50% - ${34 - i * 76 - (b.baja || 0)}px)`;
       this.textosBoton[b.id] = b.texto; this.raiz.appendChild(el);
     });
     botones.filter((b) => b.lado !== 'izq').slice(0, 6).forEach((b, i) => {

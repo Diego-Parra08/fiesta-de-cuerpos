@@ -16,7 +16,7 @@ import * as M from './motor3d.js';
 import { mano } from './avatar3d-gestos.js';
 import { soltar } from './empunar.js';
 import { calidad } from './calidad.js';
-import { sueloBan, primera3 } from './compartido/bandera.mjs';
+import { sueloBan, rayoMapa } from './compartido/bandera.mjs';
 
 const { THREE } = M, m = M.m, PI = Math.PI;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -250,7 +250,7 @@ function ponerRaiz(J, pel, q) { J.raiz.quaternion.copy(q); J.raiz.position.copy(
 // ============================================================
 //  Morir
 // ============================================================
-function fondo(vista, x, y, z, ang, d) { return primera3(vista.init.mapa.cajas, x, y, z + 26, { x: Math.cos(ang), y: Math.sin(ang), z: 0 }, d); }
+function fondo(vista, x, y, z, ang, d) { return rayoMapa(vista.init.mapa, x, y, z + 26, { x: Math.cos(ang), y: Math.sin(ang), z: 0 }, d); }
 
 export function morir(vista, e) {
   const B = vista.ban, C = B.C, E = B.E, soyYo = e.id === vista.miId; let g = soyYo ? miCuerpo(vista) : B.modelos.get(e.id); if (!g) return;
@@ -258,7 +258,7 @@ export function morir(vista, e) {
   terminar(vista, C.ultimo.get(e.id));
   if (soyYo) {
     despegar(u); g.position.set(m(x), m(z), m(y)); g.rotation.y = -e.r; if (!g.parent) E.mundo.add(g); M.animarPersonaje(g, 0, 0.016); const f = B.foto && B.foto.j.find((q) => q.id === e.id);
-    u.mano.clear(); u.mano.position.set(0.3, 1.2, 0.2); u.mano.add(M.modeloArma((f && f.ar) || 'rifle', f && f.eq)); u.enMano = null;
+    u.mano.clear(); u.mano.position.set(0.3, 1.2, 0.2); u.mano.add((f && B.enMano && B.enMano(f)) || M.modeloArma((f && f.ar) || 'rifle', f && (B.tono ? B.tono(f.eq) : f.eq))); u.enMano = null;
     if (e.como === 'arco' || e.como === 'ballesta') { const o = e.como === 'arco' ? M.flechaModelo(1.5) : M.viroteModelo(1.5); g.updateMatrixWorld(true); clavar2(vista, g, o, V(m(x), m(z) + (e.cb ? 1.62 : 1.2), m(y)), V(Math.cos(ang), -0.08, Math.sin(ang)).normalize(), e.como === 'arco' ? 0.4 : 0.25); }
   } else if (e.como === 'ballesta' || e.como === 'arco') u.flechaMortal = true;
   if (u.opacAnt !== undefined && u.opacAnt !== 1) { u.opacAnt = 1; g.traverse((o) => { if (o.material && !o.isSprite) { o.material.transparent = !!o.material.userData.transAnt; o.material.opacity = 1; } }); }      // si era invisible, se le ve al caer
@@ -330,7 +330,7 @@ function soltarArma(vista, g, ang, azar) {
 }
 function moverArma(vista, a, dt) {
   if (!a || a.quieta) return; const o = a.o; a.v.y -= 10 * dt;
-  const nx = o.position.x + a.v.x * dt, nz = o.position.z + a.v.z * dt; if (primera3(vista.init.mapa.cajas, o.position.x * 40, o.position.z * 40, o.position.y * 40, { x: Math.sign(a.v.x), y: 0, z: 0 }, 8) > 7) o.position.x = nx; else a.v.x = 0; if (primera3(vista.init.mapa.cajas, o.position.x * 40, o.position.z * 40, o.position.y * 40, { x: 0, y: Math.sign(a.v.z), z: 0 }, 8) > 7) o.position.z = nz; else a.v.z = 0;
+  const nx = o.position.x + a.v.x * dt, nz = o.position.z + a.v.z * dt; if (rayoMapa(vista.init.mapa, o.position.x * 40, o.position.z * 40, o.position.y * 40, { x: Math.sign(a.v.x), y: 0, z: 0 }, 8) > 7) o.position.x = nx; else a.v.x = 0; if (rayoMapa(vista.init.mapa, o.position.x * 40, o.position.z * 40, o.position.y * 40, { x: 0, y: Math.sign(a.v.z), z: 0 }, 8) > 7) o.position.z = nz; else a.v.z = 0;
   o.position.y += a.v.y * dt; _q.setFromEuler(new THREE.Euler(a.w.x * dt, a.w.y * dt, a.w.z * dt)); o.quaternion.premultiply(_q);
   const s = suelo(vista, o.position.x, o.position.z, o.position.y + 0.3) + 0.045;
   if (a.v.y < 0 && o.position.y < s + 0.25) { // acaba tumbada
@@ -472,12 +472,12 @@ function* cocer(vista, c) {
 // ============================================================
 export function miCuerpo(vista) {
   const B = vista.ban, C = B.C; if (C.mio) return C.mio; const info = vista.jugadoresSala.get(vista.miId), f = B.foto && B.foto.j.find((q) => q.id === vista.miId); if (!info || !f) return null;
-  const color = f.eq === 'rojo' ? '#ff4d6d' : '#4cc9f0'; C.mio = M.crearPersonaje(info.color, info.nombre, color, info.quien); M.vestirJugador(C.mio, info, color); M.animarPersonaje(C.mio, 0, 0.016); C.mio.visible = false; return C.mio;
+  const color = B.color ? B.color(f.eq) : f.eq === 'rojo' ? '#ff4d6d' : '#4cc9f0'; C.mio = M.crearPersonaje(info.color, info.nombre, color, info.quien); M.vestirJugador(C.mio, info, color); M.animarPersonaje(C.mio, 0, 0.016); C.mio.visible = false; return C.mio;
 }
 // Cámara al morir: desde atrás y arriba, mirando tu cuerpo (se puede girar arrastrando)
 export function camaraMuerte(vista, yo, dt) {
   const B = vista.ban, C = B.C, E = B.E, c = C.ultimo.get(vista.miId); if (!c || c.fase === 'fuera') return false;
-  const x = c.px, z = c.pz, y = c.suelo + 0.35, a = B.mira.giro, quiere = 3.1, inc = Math.max(0.32, Math.min(1.1, 0.55 - B.mira.incl * 0.7)), L = m(primera3(vista.init.mapa.cajas, x * 40, z * 40, c.suelo * 40 + 60, { x: -Math.cos(a), y: -Math.sin(a), z: 0 }, quiere * 40)) - 0.25, d = Math.max(0.5, Math.min(quiere * Math.cos(inc), L));
+  const x = c.px, z = c.pz, y = c.suelo + 0.35, a = B.mira.giro, quiere = 3.1, inc = Math.max(0.32, Math.min(1.1, 0.55 - B.mira.incl * 0.7)), L = m(rayoMapa(vista.init.mapa, x * 40, z * 40, c.suelo * 40 + 60, { x: -Math.cos(a), y: -Math.sin(a), z: 0 }, quiere * 40)) - 0.25, d = Math.max(0.5, Math.min(quiere * Math.cos(inc), L));
   _a.set(x - Math.cos(a) * d, y + quiere * Math.sin(inc), z - Math.sin(a) * d); C.cam = C.cam && c.camOk ? C.cam.lerp(_a, Math.min(1, dt * 6)) : V(E.camera.position.x, E.camera.position.y, E.camera.position.z).lerp(_a, 0.25); c.camOk = true;
   E.camera.position.copy(C.cam); E.camera.lookAt(x, y, z); return true;
 }

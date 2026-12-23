@@ -373,7 +373,8 @@ export function viroteModelo(g = 1) {
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), ABAJO = new THREE.Vector3(0, -1, 0);
 const tramo = (x, a, b) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const mezcla = (a, b, k) => a + (b - a) * k;
-export function ponerArmaMano(E, tipo, eq) {
+// objeto: (opcional) un modelo cualquiera —botiquín, granada…— que se sujeta con una mano
+export function ponerArmaMano(E, tipo, eq, objeto = null) {
   E.mano.userData.estela?.quitar();
   for (const h of [...E.mano.children]) { E.mano.remove(h); liberar(h); }
   E.mano.position.set(0, 0, 0); E.mano.rotation.set(0, 0, 0);
@@ -382,6 +383,10 @@ export function ponerArmaMano(E, tipo, eq) {
   // las manos que la sujetan (guantes), con su antebrazo hacia (bx, by, bz)
   const piel = new THREE.MeshLambertMaterial({ color: 0x3a3f4a }), manga = new THREE.MeshLambertMaterial({ color: E.colorManga || 0x4b5563 });
   const manoEn = (x, y, z, bx, by, bz) => { const h = new THREE.Group(); h.position.set(x, y, z); const p = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), piel); p.scale.set(0.95, 1.05, 1.2); h.add(p); for (let k = 0; k < 4; k++) { const d = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.032, 3, 6), piel); d.position.set(-0.03, 0.018 - k * 0.021, -0.014); d.rotation.set(0.2, 0, Math.PI / 2); h.add(d); } const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.043, 0.42, 9), manga); h.add(b); h.userData.brazo = b; brazoHacia(h, bx, by, bz); arma.add(h); return h; };
+  if (objeto) {
+    arma.add(objeto); objeto.scale.setScalar(0.62); objeto.position.set(0.19, -0.19, -0.5); objeto.rotation.y = Math.PI / 2; const h = manoEn(0.19, -0.27, -0.44, 0.3, -0.5, 0.9), h2 = manoEn(-0.3, -0.62, -0.3, -0.3, -0.6, 0.9); const b = objeto.userData.agarre || [0, -0.07, 0]; h.position.set(0.19 + b[2] * 0.62, -0.215 + b[1] * 0.62, -0.5 - b[0] * 0.62);
+    E.mano.userData = { retroceso: 0, tipo: 'objeto', flashes: [], tFlash: 0, arma, modelo: objeto, mano1: h, mano2: h2, apunta: 0, tension: 0, recarga: 0, q: 0, usa: 0, carga: 0 }; return;
+  }
   const cu = tipo === 'cuchillo', ar = tipo === 'arco', ba = tipo === 'ballesta', a = modeloArma(tipo, eq);
   a.scale.setScalar(cu ? 0.92 : ar ? 0.8 : 0.72);
   const u = { retroceso: 0, tipo, flashes: [], tFlash: 0, arma, modelo: a, apunta: 0, tension: 0, recarga: 0, q: 0 };
@@ -444,8 +449,18 @@ export function animarMano(E, dt, andando, op = {}) {
   if (u.modelo.userData.giro) { u.vgiro = (u.vgiro || 0) + ((op.gira ? 34 : 0) - (u.vgiro || 0)) * Math.min(1, dt * 4); u.modelo.userData.giro.rotation.x += u.vgiro * dt; }
   // la recarga avanza sola, sin saltos, y se va ajustando a lo que dice el servidor
   if (op.recarga > 0 && op.prog !== undefined) { u.q = u.q > 0 ? u.q + dt / (op.dur || 1) : 0.001; u.q = Math.min(1, u.q + (op.prog - u.q) * Math.min(1, dt * 6)); } else u.q = 0;
-  if (u.tipo === 'arco') manoArco(E, u, dt, op); else if (u.tipo === 'ballesta') manoBallesta(E, u, dt, op); else if (u.tipo === 'cuchillo') manoEspada(u, dt);
+  if (u.tipo === 'objeto') manoObjeto(u, dt, op); else if (u.tipo === 'arco') manoArco(E, u, dt, op); else if (u.tipo === 'ballesta') manoBallesta(E, u, dt, op); else if (u.tipo === 'cuchillo') manoEspada(u, dt);
 }
+
+// Un objeto: se queda quieto en la mano; al usarlo se lleva al centro (curarse) o hacia atrás (coger impulso para lanzar)
+//   op.usa: 0..1 (por dónde va la cura) · op.carga: 0..1 (fuerza del lanzamiento)
+function manoObjeto(u, dt, op) {
+  const k = u.usa += ((op.usa > 0 ? 1 : 0) - u.usa) * Math.min(1, dt * 8), c = u.carga += ((op.carga || 0) - u.carga) * Math.min(1, dt * 16), t = performance.now() / 1000, a = u.arma;
+  u.lanza = Math.max(0, (u.lanza || 0) - dt * 4.5); const l = u.lanza > 0 ? Math.sin((1 - u.lanza) * Math.PI) : 0;
+  a.position.set(-0.15 * k + 0.03 * c, 0.02 * k + Math.sin(t * 9) * 0.012 * k + 0.07 * c + l * 0.12, 0.06 * k + 0.07 * c - l * 0.34); a.rotation.set(0.25 * k + 0.1 * c - l * 0.5, 0.35 * k, 0.18 * Math.sin(t * 7) * k);
+  u.mano2.position.set(mezcla(-0.34, -0.02 + Math.sin(t * 9) * 0.05, k), mezcla(-0.66, -0.24 + Math.cos(t * 9) * 0.03, k), mezcla(-0.3, -0.44, k)); brazoHacia(u.mano2, -0.45, -0.55, 0.9);
+}
+export function lanzamiento(E) { const u = E.mano.userData; if (u && u.tipo === 'objeto') { u.lanza = 1; u.carga = 0; } }
 
 // El arco: la mano derecha va siempre en la cuerda; al recargar baja a por otra flecha y la coloca
 function manoArco(E, u, dt, op) {
@@ -570,7 +585,7 @@ export function controlMirar(vista, mira, opciones = {}) {
   const rBaja = (e) => { if (e.pointerType !== 'mouse' && e.type !== 'mousedown') return; if (e.target.closest && e.target.closest('[data-boton]')) return; if (!capturado()) { if (opciones.zonaMapa && opciones.zonaMapa(e.clientX, e.clientY)) return; try { const q = raiz.requestPointerLock?.(); q?.catch?.(() => {}); } catch {} return; } vista.pulsar?.(e.button === 2 ? 'd' : 'a', true); };
   const rSube = (e) => { if (capturado() || e.button === 0 || e.button === 2) vista.pulsar?.(e.button === 2 ? 'd' : 'a', false); };
   const rMueve = (e) => { if (capturado()) girar(e.movementX || 0, e.movementY || 0, true); };
-  const rRueda = (e) => { if (!capturado()) return; const a = performance.now(); if (a - (rRueda.t || 0) < 250) return; rRueda.t = a; vista.pulsar?.('c', true); setTimeout(() => vista.pulsar?.('c', false), 60); };
+  const rRueda = (e) => { if (!capturado()) return; const a = performance.now(); if (a - (rRueda.t || 0) < 250) return; rRueda.t = a; if (opciones.rueda) { opciones.rueda(e.deltaY > 0 ? 1 : -1); return; } vista.pulsar?.('c', true); setTimeout(() => vista.pulsar?.('c', false), 60); };
   if (opciones.raton) { raiz.addEventListener('mousedown', rBaja); window.addEventListener('mouseup', rSube); window.addEventListener('mousemove', rMueve); window.addEventListener('wheel', rRueda, { passive: true }); }
   const arriba = (e) => dedos.delete(e.pointerId);
   // el minimapa se toca para ampliarlo (antes de que lo vea el joystick)

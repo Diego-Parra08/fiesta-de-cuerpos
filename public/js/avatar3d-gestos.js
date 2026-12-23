@@ -89,8 +89,8 @@ export function apuntar(J, i, dir, codo = 0.08, k = 1) {
 }
 
 // Pie i en (x, y, z) respecto al suelo bajo el muñeco (y = altura de la planta).
-//  punta: >0 = de puntillas (talón arriba); <0 = punta arriba (apoya el talón)
-export function pie(J, i, x, y, z, punta = 0) {
+//  punta: >0 = de puntillas (talón arriba); <0 = punta arriba (apoya el talón) · abre: >0 = la punta mira hacia fuera
+export function pie(J, i, x, y, z, punta = 0, abre = 0) {
   const L = i ? 'D' : 'I', s = i ? 1 : -1;
   const mu = J['muslo' + L], ro = J['rodilla' + L], to = J['tobillo' + L];
   const qc = J.cadera.quaternion, inv = qc.clone().invert();
@@ -99,14 +99,14 @@ export function pie(J, i, x, y, z, punta = 0) {
   const ax = punta > 0 ? lp * (1 - Math.cos(punta)) : 0;
   const T = V(x + ax, y + ay, z + s * 0.092).sub(J.raiz.position).sub(J.cadera.position).applyQuaternion(inv);
   _S.copy(mu.position);
-  const ang = dosHuesos(T, MU, PA, V(1, 0, 0).applyQuaternion(inv));
+  const ang = dosHuesos(T, MU, PA, V(1, 0, s * abre * 0.6).applyQuaternion(inv));
   // la rodilla se dobla hacia atrás: +x local mira al contrario de la espinilla
   const atras = _f.clone().negate(); if (ang < 0.02) atras.set(1, 0, 0).applyQuaternion(inv);
   base(_u, atras, mu.quaternion);
   ro.quaternion.setFromAxisAngle(V(0, 0, 1), -ang);
   // el pie, plano respecto al suelo (más la punta)
   const mundo = qc.clone().multiply(mu.quaternion).multiply(ro.quaternion).invert();
-  to.quaternion.copy(mundo).multiply(_q.setFromAxisAngle(V(0, 0, 1), -punta));
+  to.quaternion.copy(mundo); if (abre) to.quaternion.multiply(_q.setFromAxisAngle(V(0, 1, 0), -s * abre)); to.quaternion.multiply(_q.setFromAxisAngle(V(0, 0, 1), -punta));
 }
 
 // ------------------------------------------------------------
@@ -498,29 +498,37 @@ export const BAILAR2 = {
       mano(J, i, m[0], m[1], m[2], m[3]); gesto(u, i, 'plana');
     }
   },
-  // EL GRIDDY: taconazos delante a saltitos con los brazos de péndulo… y las gafas
+  // EL GRIDDY, como lo baila su gente: pies juntos y casi en el sitio, clavando el talón un poco
+  // delante con la punta arriba y hacia fuera (uno y otro, 2,3 veces por segundo). Por arriba:
+  //  0-6 los dos brazos a la vez, se cruzan delante y se abren detrás · 6-8,6 las gafas
+  //  8,6-14,6 brazos de lado a lado mirando al suelo · 14,6-17 inclinado, señalando abajo · 17-19,4 gafas
   griddy(J, t, u) {
-    // Taconazos delante, un pie y luego el otro, dando un botecito en cada uno; los brazos se
-    // columpian juntos adelante y atrás y, sin parar los pies, las manos hacen unas gafas.
-    const b = t * 3.0, c = b % 14, gaf = suave((c - 8) / 0.8) * suave((13.4 - c) / 0.8);
-    const rit = 0.5 - 0.5 * Math.cos(b * P2);                       // 0 en cada taconazo, 1 entre medias (arriba)
-    const pen = Math.cos(b * Math.PI);                              // +1 brazos delante, -1 detrás
-    J.raiz.position.y = -0.115 + rit * 0.07; J.raiz.position.x = -0.05;
-    J.raiz.rotation.y = 0.42 * Math.sin(t * 0.75);
-    J.cadera.rotation.z = 0.07 - rit * 0.05; J.cadera.rotation.x = pen * 0.07 ; J.torso.rotation.z = 0.05; J.pecho.rotation.z = -0.13 + rit * 0.1;
-    J.torso.rotation.y = pen * 0.24 * (1 - gaf * 0.6); J.pecho.rotation.x = -pen * 0.1; J.pecho.rotation.y = pen * 0.1 * (1 - gaf);
-    J.cabeza.rotation.z = 0.03 + rit * 0.12; J.cabeza.rotation.y = -pen * 0.18 * (1 - gaf) + Math.sin(b * Math.PI / 2) * 0.42 * gaf; J.cabeza.rotation.x = pen * 0.08;
+    const b = t * 2.3, c = b % 20, e = (x) => suave((c - x + 0.42) / 0.84), K = [e(6), e(8.6), e(14.6), e(17), e(19.4)];
+    const mez = (bal, gaf, lat, sen) => { let v = bal; [gaf, lat, sen, gaf, bal].forEach((w, n) => { v = lerp(v, w, K[n]); }); return v; };
+    const pen = Math.cos(b * Math.PI), rit = 0.5 - 0.5 * Math.cos(b * P2);      // pen: +1 talón izquierdo, -1 derecho · rit: 0 en cada taconazo
+    J.raiz.position.y = -0.105 + rit * 0.045 - mez(0, 0, 0.02, 0.035); J.raiz.position.z = pen * 0.03; J.raiz.position.x = -0.03;
+    J.raiz.rotation.y = 0.28 * Math.sin(c / 20 * P2);
+    J.cadera.rotation.x = pen * 0.05; J.cadera.rotation.z = mez(-0.03, 0, -0.12, -0.1) + rit * 0.03; J.cadera.rotation.y = mez(0, 0, pen * 0.1, 0);
+    J.torso.rotation.z = mez(-0.06 - pen * 0.08, 0.02, -0.15, -0.15) + rit * 0.04; J.torso.rotation.y = mez(0, 0, -pen * 0.4, -0.26); J.torso.rotation.x = mez(0, pen * 0.03, pen * 0.09, 0.25);
+    J.pecho.rotation.z = mez(-0.04 - pen * 0.05, -0.02, -0.035, -0.03); J.pecho.rotation.y = mez(0, 0, -pen * 0.05, -0.03); J.pecho.rotation.x = mez(0, 0, pen * 0.03, 0.06);
+    J.cabeza.rotation.z = mez(-0.08, 0.05, -0.24, -0.2) - rit * 0.06; J.cabeza.rotation.y = mez(0, pen * 0.16, pen * 0.18, 0.12); J.cabeza.rotation.x = mez(0, 0, -pen * 0.06, -0.1);
+    const tres = (A, M, B, q) => M.clone().addScaledVector(B.clone().sub(A), q / 2).add(A.clone().add(B).multiplyScalar(0.5).sub(M).multiplyScalar(q * q));      // curva por tres puntos (q = -1, 0, 1)
     for (let i = 0; i < 2; i++) {
-      const s = i ? 1 : -1, p = (((b + i) % 2) + 2) % 2, d = p > 1 ? p - 2 : p;      // d: distancia (en tiempos) a su taconazo
-      const del = Math.exp(-((d / 0.42) ** 2)), ap = 1 - del, sube = Math.exp(-(((Math.abs(d) - 0.5) / 0.2) ** 2));
-      pie(J, i, -0.09 + 0.47 * del, 0.075 * sube, s * 0.012, -0.62 * del + 0.34 * ap * (0.4 + 0.6 * rit));
-      // péndulo grande con los codos doblados: delante a la altura del pecho, detrás pasada la cadera
-      const x = 0.1 + pen * 0.25, y = -0.13 + (pen > 0 ? 0.24 : 0.05) * pen * pen;
-      // de los brazos a las gafas se pasa moviendo el destino de la mano (por delante), no a saltos
-      const A = [V(x, y, s * (0.25 - 0.07 * Math.max(0, pen))), V(-0.9, -0.45, s * 0.5), V(0.9, 0.35 + pen * 0.4, -s * 0.15), V(0, 0, -s)];
-      const Z = [deCabeza(J, 0.12, -0.03, s * 0.175), V(0.05, -0.35, s), dirCabeza(J, 0.75, 0.5, -s * 0.7), dirCabeza(J, -0.65, 0.1, -s)];
-      A.forEach((v, n) => v.lerp(Z[n], gaf)); A[0].x += Math.sin(gaf * Math.PI) * 0.24; A[1].y -= Math.sin(gaf * Math.PI) * 0.5; mano(J, i, ...A);
-      gesto(u, i, gaf > 0.5 ? 'gafas' : 'puno');
+      const s = i ? 1 : -1, p = (((b + i) % 2) + 2) % 2, d = p > 1 ? p - 2 : p, a = Math.abs(d);      // d: tiempos que faltan o sobran para su taconazo
+      const del = suave((0.72 - a) / 0.5), sube = Math.exp(-(((a - 0.52) / 0.17) ** 2));
+      pie(J, i, -0.07 + 0.25 * del, 0.045 * sube, s * (-0.026 + 0.035 * del), -0.52 * del + 0.16 * (1 - del) * rit, 0.12 + 0.46 * del);
+      const q = s * pen;
+      // brazos juntos delante y detrás
+      const bal = [tres(V(-0.2, -0.07, s * 0.47), V(0.09, -0.27, s * 0.31), V(0.31, -0.09 + s * 0.035, -s * 0.035), pen), V(-0.7, -0.35, s * 0.8), V(0.1 + pen * 0.6, -0.75, s * (0.1 - pen * 0.5)), V(-0.35, 0, -s)];
+      // de lado a lado: uno se estira hacia fuera y el otro cruza la barriga
+      const lat = [tres(V(0.235, -0.1, -s * 0.05), V(0.2, -0.2, s * 0.25), V(-0.02, -0.06, s * 0.6), q), V(-0.55, -0.5, s * 0.8), V(0.25, -0.35, s * q), V(-0.6, -0.3, -s * 0.5)];
+      // señala abajo con uno; el otro antebrazo, cruzado en el pecho
+      const bot = rit * 0.03, sen = i ? [V(0.15, -0.29 - bot, 0.3), V(-0.5, 0.1, 1), V(0.2, -1, 0.1), V(-0.4, 0, -1)] : [V(0.215, 0.06 + bot, 0.05), V(0.1, -0.35, -1), V(0.12, -0.1, 1), V(-1, 0, 0.1)];
+      const gaf = [deCabeza(J, 0.2, -0.062, s * 0.066), V(-0.1, -1, s * 0.75), dirCabeza(J, -0.12, 0.85, s * 0.5), dirCabeza(J, 1, 0.1, s * 0.15)];      // el aro de los dedos, delante del ojo
+      const A = bal.map((v) => v.clone()); [gaf, lat, sen, gaf, bal].forEach((Z, n) => { if (K[n] <= 0) return; A.forEach((v, m) => v.lerp(Z[m], K[n])); });
+      // al subir a las gafas y al bajar, las manos pasan por delante y no a través del cuerpo
+      const w = Math.sin(K[0] * Math.PI) + Math.sin(K[1] * Math.PI) + Math.sin(K[3] * Math.PI) + Math.sin(K[4] * Math.PI); A[0].x += w * 0.12; A[1].y -= w * 0.4; mano(J, i, ...A);
+      const g = (K[0] > 0.5 && K[1] < 0.5) || (K[3] > 0.5 && K[4] < 0.5); gesto(u, i, g ? 'gafas' : i && K[2] > 0.5 && K[3] < 0.5 ? 'indice' : 'puno');
     }
   },
   // EL CABALLITO: a galope tendido, con las riendas, el lazo girando en el aire y algún latigazo

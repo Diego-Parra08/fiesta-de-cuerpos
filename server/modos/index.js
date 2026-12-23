@@ -18,6 +18,7 @@ const bandera = require('./bandera');
 const atraco = require('./atraco');
 const lava = require('./lava');
 const choques = require('./choques');
+const royale = require('./royale');
 
 const MODOS = {
   pruebas,
@@ -28,6 +29,7 @@ const MODOS = {
   infectado,
   carrera,
   bandera,
+  royale,
   atraco,
   lava,
   choques,
@@ -51,6 +53,8 @@ const CATALOGO = [
     desc: 'Compra trampas y poderes, elige vehículo… ¡y a correr!' },
   { id: 'bandera', nombre: 'Captura la bandera (3D)', disponible: true,
     desc: 'En primera persona: roba la bandera rival y llévala a tu base.' },
+  { id: 'royale', nombre: 'Battle royale (3D)', disponible: true,
+    desc: 'Cofres, armas y una zona que se cierra. Solo o por equipos: ¡gana el último en pie!' },
   { id: 'atraco', nombre: 'Atraco al museo (3D)', disponible: true,
     desc: 'En primera persona: ladrones contra policías. ¡Roba las obras más valiosas!' },
   { id: 'lava', nombre: 'El suelo es lava (3D)', disponible: true,

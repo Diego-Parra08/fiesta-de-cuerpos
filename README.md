@@ -474,6 +474,22 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.0 — Battle royale, Popeye y el Griddy de verdad
+**Battle royale (3D, primera persona).** Mapa abierto de 110 × 110 metros; gana quien mata mejor.
+- **Dos formas de ganar:** *Survival* (una vida, gana el último en pie; la zona se cierra y hace daño) o *A kills* (el primero que llega; al morir sueltas todo y vuelves con la espada).
+- **Equipos:** todos contra todos, 2, 3 o 4 equipos de color, o 1 equipo contra robots. En el vestíbulo cada uno toca el equipo que quiere y el admin puede mover a la gente. Los **robots** (ajuste del admin) rellenan si sois pocos.
+- **Cuatro mapas:** Montaña, Muralla, Laberinto y Ciudad, con casas en las que se entra, cofres (normales y dorados), objetos por el suelo y una caja que cae del cielo de vez en cuando.
+- **Inventario** de 4 huecos aparte de la espada: se toca un hueco para sacarlo y se mantiene pulsado para soltarlo. Con teclado: 1-4, Q espada, E coger, G soltar, M mapa.
+- **Armas** en cuatro rarezas (gris, azul, morado y dorado): cuanto más rara, más daño y recarga más corta.
+- **Curas:** cada una cura distinto y tarda distinto; si te mueves mucho o te dan, se corta.
+- **Granadas, trampas y objetos raros:** jetpack, capa, burbuja, meteoritos, gancho, gallina, hielo, humo, fuego…
+- **Piedra de la resurrección** (survival): por equipos se revive a un compañero junto a su cuerpo hasta 30 s después de caer; en solitario te revive una vez, en otro sitio y con media vida, y avisa a todos.
+- **Ficheros:** `server/modos/royale.js` (reglas), `royale-mapas.js` (los mapas), `royale-bots.js` (los robots), `combate.js` (armas y disparos, compartido con Captura la bandera); `public/js/compartido/royale.mjs` (tabla de objetos), `public/js/modos/royale.js` (pantalla e inventario), `royale3d.js`, `objetos3d.js`, `mapas-royale3d.js` y `combate3d.js` (compartido con la bandera). Para tocar el equilibrio: `OBJETOS` y `RAREZAS` en `royale.mjs`, y `FLOJA` en `server/modos/royale.js`.
+
+**Popeye**, rehecho a partir de las tiras originales de 1929: barbilla enorme, un ojo guiñado, pipa de mazorca, gorra blanca, antebrazos gigantes con el ancla, pantalón ancho y zapatones. Si llevas tu foto, se respeta tu cara.
+
+**El Griddy**, copiado de cómo se baila de verdad: pies juntos clavando el talón, brazos que se cruzan delante y se abren detrás, las gafas en los ojos, de lado a lado mirando al suelo e inclinado señalando abajo.
+
 ## Versión 4.5 — Coches de choque a muerte, estadio, nave y teatro nuevos
 
 - **Coches de choque**, otro juego: todos contra todos y gana el último al que no le haya explotado el coche. Solo se hace daño con el **morro**; las paredes y los obstáculos también restan. Tu vida sale arriba, los coches van más lentos, y el **rey** (el que más vida tiene) lleva una corona que flota y brilla. Los eliminados ven la partida desde el rey. Al principio no hay rey. A los 80 s, muerte súbita.

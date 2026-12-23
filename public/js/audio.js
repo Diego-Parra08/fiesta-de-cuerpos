@@ -419,7 +419,7 @@ let listaCanciones = null;     // { futbol: ['futbol/01.mp3', ...], ... }
 const cargaLista = fetch('/musica/lista.json').then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({})).then((l) => { listaCanciones = l || {}; if (temaPedido) musica.reintentar(); });
 // la zona de pruebas usa la música de la sala; el sumo, la de circo; el infectado, la épica de la nave
-const ALIAS_LISTA = { pruebas: 'vestibulo', sumo: 'marioneta', infectado: 'nave', carrera: 'vestibulo', bandera: 'nave', atraco: 'vestibulo', lava: 'marioneta', choques: 'futbol' };
+const ALIAS_LISTA = { pruebas: 'vestibulo', sumo: 'marioneta', infectado: 'nave', carrera: 'vestibulo', bandera: 'nave', royale: 'nave', atraco: 'vestibulo', lava: 'marioneta', choques: 'futbol' };
 const cacheBuffers = new Map();                  // ruta -> Promise<AudioBuffer> (solo unos pocos)
 
 function listaDe(nombre) {

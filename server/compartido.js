@@ -10,7 +10,7 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const compartido = { fisica: null, sumo: null, pistas: null, fps: null, lava: null, choques: null, bandera: null };
+const compartido = { fisica: null, sumo: null, pistas: null, fps: null, lava: null, choques: null, bandera: null, royale: null };
 
 compartido.cargar = async function () {
   const dir = path.join(__dirname, '..', 'public', 'js', 'compartido');
@@ -21,6 +21,7 @@ compartido.cargar = async function () {
   compartido.lava = await import(pathToFileURL(path.join(dir, 'lava.mjs')).href);
   compartido.choques = await import(pathToFileURL(path.join(dir, 'choques.mjs')).href);
   compartido.bandera = await import(pathToFileURL(path.join(dir, 'bandera.mjs')).href);
+  compartido.royale = await import(pathToFileURL(path.join(dir, 'royale.mjs')).href);
 };
 
 module.exports = compartido;

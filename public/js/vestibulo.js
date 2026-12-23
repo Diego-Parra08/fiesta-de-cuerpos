@@ -262,7 +262,7 @@ export class Vestibulo {
   pintarEquipos() {
     if (this.arrastre) return;              // con alguien cogido no se repinta (se hace al soltar)
     const sala = this.sala, admin = this.soyAdmin();
-    const tipo = sala.modoInfo.tipo, varios = sala.modoInfo.equipos.length > 1, pista = varios ? (admin ? sala.modoInfo.pistaGrupos || 'Mantén pulsado a un jugador y arrástralo para cambiarlo de equipo' : '') : sala.modoInfo.pistaGrupos || (tipo === 'individual' ? 'Cada uno va por su cuenta: solo puede ganar uno' : '');
+    const tipo = sala.modoInfo.tipo, varios = sala.modoInfo.equipos.length > 1, pista = varios && sala.modoInfo.eligenEquipo ? `Toca un equipo para unirte${admin ? ' · mantén pulsado a alguien para moverlo' : ''}` : varios ? (admin ? sala.modoInfo.pistaGrupos || 'Mantén pulsado a un jugador y arrástralo para cambiarlo de equipo' : '') : sala.modoInfo.pistaGrupos || (tipo === 'individual' ? 'Cada uno va por su cuenta: solo puede ganar uno' : '');
     $('v-pista-arrastrar').textContent = pista; $('v-pista-arrastrar').classList.toggle('oculto', !pista);
     $('v-equipos').dataset.tipo = tipo;
     $('v-equipos').classList.toggle('se-arrastra', admin && sala.modoInfo.equipos.length > 1);
@@ -272,11 +272,11 @@ export class Vestibulo {
       sala.jugadores.map((j) => [j.id, j.nombre, j.color, j.equipo, j.listo, j.voto, j.conectado])]);
     if (clave === this.claveEquipos) return;
     this.claveEquipos = clave;
-    const caja = $('v-equipos');
+    const caja = $('v-equipos'), yo = sala.jugadores.find((j) => j.id === this.app.miId), unirse = (e) => varios && sala.modoInfo.eligenEquipo && yo && yo.equipo !== e.id;
     caja.innerHTML = equipos.map((e) => {
       const js = sala.jugadores.filter((j) => (e.id === null ? true : j.equipo === e.id));
       return `<div class="v-equipo" data-equipo="${e.id ?? ''}" style="background:${e.id === null ? 'rgba(255,255,255,0.05)' : e.color + '26'}">
-        <h4 style="color:${e.color}">${esc(e.nombre)}${tipo === 'roles' ? ` <small>(${js.length})</small>` : ''}</h4>
+        <h4 style="color:${e.color}">${esc(e.nombre)}${tipo === 'roles' ? ` <small>(${js.length})</small>` : ''}${unirse(e) ? `<button class="v-unirse" data-unirse="${e.id}" style="--suyo:${e.color}">UNIRME</button>` : ''}</h4>
         <div class="v-fichas">${js.map((j) => `
           <div class="v-ficha ${j.conectado ? '' : 'desconectado'}" data-id="${j.id}" style="--suyo:${j.color}">
             <div class="v-mini" data-mini="${j.id}"></div>
@@ -291,6 +291,8 @@ export class Vestibulo {
     // zombis y civiles (o policías y ladrones): más sitio para el grupo que tiene más gente
     caja.style.gridTemplateColumns = tipo === 'roles' ? equipos.map((e) => `minmax(92px, ${1 + sala.jugadores.filter((j) => j.equipo === e.id).length * 0.5}fr)`).join(' ') : '';
     caja.querySelectorAll('[data-mini]').forEach((el) => this.visor.atar(el, el.dataset.mini));
+    // tocar un equipo (su botón o cualquier hueco libre) para pasarse a él
+    caja.querySelectorAll('.v-equipo').forEach((el) => { el.classList.toggle('se-elige', !!el.querySelector('.v-unirse')); el.onclick = (ev) => { if (el.querySelector('.v-unirse') && !ev.target.closest('.v-ficha')) this.socket.emit('miEquipo', { equipo: el.dataset.equipo }); }; });
     caja.querySelectorAll('.v-ficha-nombre.admin-puede').forEach((b) => b.addEventListener('click', (e) => this.menuJugador(b.dataset.id, b)));
     this.ajustarFichas();
   }
@@ -431,7 +433,7 @@ export class Vestibulo {
     const sala = this.sala, admin = this.soyAdmin();
     const cat = sala.catalogo.find((m) => m.id === sala.modo);
     const claveMapa = cat && cat.mapas ? cat.mapas.clave : null;
-    const lista = sala.modoInfo.ajustes.filter((a) => a.clave !== claveMapa);
+    const lista = sala.modoInfo.ajustes.filter((a) => a.clave !== claveMapa && (!a.si || Object.entries(a.si).every(([k, v]) => sala.ajustes[k] === v)));      // si: solo sale con otro ajuste puesto
     $('v-ajustes-nota').textContent = admin ? '' : 'Solo el admin los cambia';
     if (!lista.length) { $('v-ajustes').innerHTML = '<p class="ayuda izq">Este modo no tiene ajustes.</p>'; return; }
     $('v-ajustes').innerHTML = lista.map((a) => {

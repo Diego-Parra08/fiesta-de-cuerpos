@@ -10,7 +10,7 @@ import * as THREE from './lib/three.module.min.js';
 import { ESCALA } from './compartido/fps.mjs';
 import { Obra, geoRoca, geoCopa, suelo, horizonte, cielo, sombrasFijas, llama, humo, estandarte, azarDe, textura } from './obra3d.js';
 
-const m = (px) => px / ESCALA;
+export const m = (px) => px / ESCALA;
 const COL = { rojo: 0xff4d6d, azul: 0x4cc9f0 };
 const esfera = new THREE.SphereGeometry(1, 14, 10), saco = new THREE.SphereGeometry(1, 7, 5), dode = new THREE.IcosahedronGeometry(1, 0), octa = new THREE.OctahedronGeometry(1, 0), toro = new THREE.TorusGeometry(1, 0.12, 8, 24), prisma = new THREE.CylinderGeometry(1, 1, 1, 3);
 
@@ -32,7 +32,7 @@ export function construirBandera(E, mapa) {
 //  Piezas: una función por tipo de caja
 //  (c, r, x, z, w, d, y0, y1, az) en metros
 // ============================================================
-const PIEZAS = {
+export const PIEZAS = {
   pared(c, r, x, z, w, d, y0, y1) { c.O.caja('sillar', x, y0, z, w, y1 - y0, d, { tam: 3 }); },
 
   // ---------- sala de bombas ----------
@@ -223,11 +223,11 @@ function PIEZAS_dintel(c, x, z, w, d, y0, y1, r) {
 }
 
 // ---------- ayudas ----------
-function inflar(g, az, f) { const P = g.attributes.position, mp = new Map(); for (let k = 0; k < P.count; k++) { const kx = `${P.getX(k).toFixed(2)},${P.getY(k).toFixed(2)},${P.getZ(k).toFixed(2)}`; if (!mp.has(kx)) mp.set(kx, [(az() - 0.5) * f * 2, (az() - 0.5) * f, (az() - 0.5) * f * 3]); const q = mp.get(kx); P.setXYZ(k, P.getX(k) + q[0], P.getY(k) + q[1], P.getZ(k) + q[2]); } g.computeVertexNormals(); return g; }
+export function inflar(g, az, f) { const P = g.attributes.position, mp = new Map(); for (let k = 0; k < P.count; k++) { const kx = `${P.getX(k).toFixed(2)},${P.getY(k).toFixed(2)},${P.getZ(k).toFixed(2)}`; if (!mp.has(kx)) mp.set(kx, [(az() - 0.5) * f * 2, (az() - 0.5) * f, (az() - 0.5) * f * 3]); const q = mp.get(kx); P.setXYZ(k, P.getX(k) + q[0], P.getY(k) + q[1], P.getZ(k) + q[2]); } g.computeVertexNormals(); return g; }
 let _jersey = null;
 function geoJersey() { if (_jersey) return _jersey; const s = new THREE.Shape(); [[-0.5, 0], [-0.5, 0.12], [-0.24, 0.4], [-0.15, 1], [0.15, 1], [0.24, 0.4], [0.5, 0.12], [0.5, 0]].forEach(([x, y], k) => s[k ? 'lineTo' : 'moveTo'](x, y)); _jersey = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2); return _jersey; }
-function rueda(o, x, y, z, R, eje) { o.malla('madera', toro, x, y, z, { sx: R * 0.9, sy: R * 0.9, sz: R, ry: eje === 'z' ? 0 : Math.PI / 2, color: 0x9a6f48 }); for (let k = 0; k < 4; k++) o.caja('madera', x, y - 0.03, z, R * 1.7, 0.06, 0.05, { rz: k * Math.PI / 4, color: 0xb98c5e, ao: 0 }); o.cil('metal', x, y, z, 0.07, 0.07, 0.16, { centro: true, rx: Math.PI / 2, seg: 8, color: 0x6a625a }); }
-function tonel(o, x, y, z, R, h, color) { o.cil('madera', x, y, z, R, R * 0.86, h / 2, { seg: 14, tam: 1, color }); o.cil('madera', x, y + h / 2, z, R * 0.86, R, h / 2, { seg: 14, tam: 1, color }); for (const f of [0.14, 0.42, 0.58, 0.86]) o.malla('metal', toro, x, y + h * f, z, { sx: R * (0.9 + 0.1 * (1 - Math.abs(f - 0.5) * 2)), sy: R * (0.9 + 0.1 * (1 - Math.abs(f - 0.5) * 2)), sz: 0.25, rx: Math.PI / 2, color: 0x6a625a }); }
+export function rueda(o, x, y, z, R, eje) { o.malla('madera', toro, x, y, z, { sx: R * 0.9, sy: R * 0.9, sz: R, ry: eje === 'z' ? 0 : Math.PI / 2, color: 0x9a6f48 }); for (let k = 0; k < 4; k++) o.caja('madera', x, y - 0.03, z, R * 1.7, 0.06, 0.05, { rz: k * Math.PI / 4, color: 0xb98c5e, ao: 0 }); o.cil('metal', x, y, z, 0.07, 0.07, 0.16, { centro: true, rx: Math.PI / 2, seg: 8, color: 0x6a625a }); }
+export function tonel(o, x, y, z, R, h, color) { o.cil('madera', x, y, z, R, R * 0.86, h / 2, { seg: 14, tam: 1, color }); o.cil('madera', x, y + h / 2, z, R * 0.86, R, h / 2, { seg: 14, tam: 1, color }); for (const f of [0.14, 0.42, 0.58, 0.86]) o.malla('metal', toro, x, y + h * f, z, { sx: R * (0.9 + 0.1 * (1 - Math.abs(f - 0.5) * 2)), sy: R * (0.9 + 0.1 * (1 - Math.abs(f - 0.5) * 2)), sz: 0.25, rx: Math.PI / 2, color: 0x6a625a }); }
 
 export function arbol(c, x, z, s, az, tipo, y = 0) {
   const o = c.O, t = tipo ?? (az() < 0.55 ? 1 : 2), giro = az() * 6.28;
@@ -245,7 +245,7 @@ export function arbol(c, x, z, s, az, tipo, y = 0) {
 const _pinos = [];
 function geoPino(az) { if (_pinos.length < 5) { const g = new THREE.ConeGeometry(1, 1, 11, 2, true), P = g.attributes.position, col = []; for (let k = 0; k < P.count; k++) { const y = P.getY(k), f = y < -0.4 ? 0.82 + ((k * 7) % 5) * 0.09 : 1; P.setXYZ(k, P.getX(k) * f, y - (y < -0.4 ? ((k * 7) % 5) * 0.035 : 0), P.getZ(k) * f); const s = y < -0.4 ? 1.12 : y < 0.1 ? 0.8 : 0.66; col.push(s, s, s); } g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); _pinos.push(g); } return _pinos[az() * _pinos.length | 0]; }
 
-function escalera(c, s) {
+export function escalera(c, s) {
   // escalera de mano de madera, bien visible, apoyada en la pared
   const x = m(s.x) - s.dx * 0.12, z = m(s.y) - s.dy * 0.12, h = m(s.z1), ry = Math.atan2(s.dx, s.dy), px = Math.cos(ry), pz = -Math.sin(ry), o = c.O;
   for (const q of [-1, 1]) { o.caja('madera', x + px * q * 0.36, 0, z + pz * q * 0.36, 0.1, h + 0.85, 0.1, { ry, color: 0xffd9a0, tam: 1 }); }
@@ -255,13 +255,13 @@ function escalera(c, s) {
 
 // agua que se mueve (río, foso, fuente)
 let texAgua = null;
-function agua(E, x, y, z, w, d, redonda = false) {
+export function agua(E, x, y, z, w, d, redonda = false) {
   if (!texAgua) { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = '#3f97b5'; c.fillRect(0, 0, 256, 256); const az = azarDe(12); for (let k = 0; k < 150; k++) { c.strokeStyle = az() > 0.45 ? `rgba(215,245,255,${0.12 + az() * 0.3})` : `rgba(10,60,95,${0.12 + az() * 0.2})`; c.lineWidth = 1 + az() * 3; const px = az() * 256, py = az() * 256, l = 14 + az() * 34; for (const dx of [0, -256, 256]) for (const dy of [0, -256, 256]) { c.beginPath(); c.moveTo(px + dx - l, py + dy); c.quadraticCurveTo(px + dx, py + dy - 5 - az() * 4, px + dx + l, py + dy); c.stroke(); } } texAgua = new THREE.CanvasTexture(cv); texAgua.colorSpace = THREE.SRGBColorSpace; texAgua.wrapS = texAgua.wrapT = THREE.RepeatWrapping; texAgua.eterna = true; }
   const t = texAgua.clone(); t.needsUpdate = true; t.repeat.set(w / 4, d / 4);
   const o = new THREE.Mesh(redonda ? new THREE.CircleGeometry(w / 2, 28) : new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0.9, emissive: 0x0a2a3a }));
   o.rotation.x = -Math.PI / 2; o.position.set(x, y, z); o.receiveShadow = true; E.mundo.add(o); E.vivos.push((q) => { t.offset.set(Math.sin(q * 0.3) * 0.05, (q * 0.09) % 1); }); return o;
 }
-function chorros(E, x, y, z, R) { const n = 90, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); const o = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xe6f8ff, size: 0.09, transparent: true, opacity: 0.85 })); o.frustumCulled = false; E.mundo.add(o); E.vivos.push((t) => { for (let k = 0; k < n; k++) { const f = (t * 0.8 + k / n * 7) % 1, a = (k % 10) / 10 * 6.283; P[k * 3] = x + Math.cos(a) * R * f * 1.5; P[k * 3 + 1] = y + f * 1.1 - f * f * 3.4; P[k * 3 + 2] = z + Math.sin(a) * R * f * 1.5; } g.attributes.position.needsUpdate = true; }); }
+export function chorros(E, x, y, z, R) { const n = 90, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); const o = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xe6f8ff, size: 0.09, transparent: true, opacity: 0.85 })); o.frustumCulled = false; E.mundo.add(o); E.vivos.push((t) => { for (let k = 0; k < n; k++) { const f = (t * 0.8 + k / n * 7) % 1, a = (k % 10) / 10 * 6.283; P[k * 3] = x + Math.cos(a) * R * f * 1.5; P[k * 3 + 1] = y + f * 1.1 - f * f * 3.4; P[k * 3 + 2] = z + Math.sin(a) * R * f * 1.5; } g.attributes.position.needsUpdate = true; }); }
 
 // ---------- coches ----------
 const PERFIL = [ // silueta lateral (x de -1 a 1, y de 0 a 1): sedán, furgoneta, ranchera, deportivo
@@ -277,10 +277,10 @@ function geoPerfil(k, parte) {
   if (parte === 'c') { s.lineTo(0.84, 0.22); s.absarc(0.62, 0.22, 0.2, 0, Math.PI, false); s.lineTo(-0.42, 0.22); s.absarc(-0.62, 0.22, 0.2, 0, Math.PI, false); s.lineTo(-0.98, 0.22); }
   const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: parte === 'c', bevelSize: 0.03, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -0.5); _coches.set(id, g); return g;
 }
-export function cocheRoto(c, x, z, ry, L, A, H, v, az, { color = null, sano = false, y = 0, rx = 0 } = {}) {
-  const o = c.O, col = color ?? [0x9c5a44, 0x8a8f8f, 0x6f7f6a, 0x7a6a86][v % 4], cx = Math.cos(ry), sx = Math.sin(ry), en = (lx, lz) => [x + lx * cx + lz * sx, z - lx * sx + lz * cx];
+export function cocheRoto(c, x, z, ry, L, A, H, v, az, { color = null, sano = false, limpio = false, y = 0, rx = 0 } = {}) {
+  const o = c.O, mat = limpio ? 'chapa' : 'metal', col = color ?? [0x9c5a44, 0x8a8f8f, 0x6f7f6a, 0x7a6a86][v % 4], cx = Math.cos(ry), sx = Math.sin(ry), en = (lx, lz) => [x + lx * cx + lz * sx, z - lx * sx + lz * cx];
   const inc = sano ? 0 : (az() - 0.5) * 0.05;
-  o.malla('metal', geoPerfil(v % 4, 'c'), x, y, z, { sx: L / 2 * 0.97, sy: H * 1.0, sz: A * 0.86, ry, rx: inc, tam: 2, color: col, ao: 0.35 });
+  o.malla(mat, geoPerfil(v % 4, 'c'), x, y, z, { sx: L / 2 * 0.97, sy: H * 1.0, sz: A * 0.86, ry, rx: inc, tam: 2, color: col, ao: 0.35 });
   for (const s of [-1, 1]) { const [a, b] = en(0, s * (A * 0.43 + 0.045)); o.malla('liso', geoPerfil(v % 4, 'v'), a, y, b, { sx: L / 2 * 0.97, sy: H, sz: 0.03, ry, color: 0x15181b }); const [e, f] = en(L * 0.06, s * (A * 0.43 + 0.07)); o.caja('liso', e, y + H * 0.24, f, 0.025, H * 0.7, 0.02, { ry, color: 0x2a2422, ao: 0 }); }
   // parabrisas y luna de atrás
   const P = PERFIL[v % 4].c, luna = (i, j) => { const [x0, y0] = P[i], [x1, y1] = P[j], mx = (x0 + x1) / 2 * L / 2 * 0.97, my = (y0 + y1) / 2 * H, l = Math.hypot((x1 - x0) * L / 2, (y1 - y0) * H), an = Math.atan2((y1 - y0) * H, (x1 - x0) * L / 2), [a, b] = en(mx, 0); o.caja('liso', a, y + my, b, l * 0.82, 0.03, A * 0.72, { ry, rz: an, color: 0x1b2024, ao: 0, orden: 'YZX' }); };
@@ -294,10 +294,10 @@ export function cocheRoto(c, x, z, ry, L, A, H, v, az, { color = null, sano = fa
     for (let k = 0; k < 10; k++) { const [a, b] = en((az() - 0.5) * L * 1.1, (az() < 0.5 ? -1 : 1) * (A / 2 + az() * 0.6)); o.malla('liso', prisma, a, 0.012, b, { sx: 0.05 + az() * 0.05, sy: 0.008, sz: 0.05, ry: az() * 6, color: 0xcfe9ef }); }
   }
 }
-function autobus(c, x, z, L, A, H, ry, az) {
-  const o = c.O, cx = Math.cos(ry), sx = Math.sin(ry), en = (lx, lz) => [x + lx * cx + lz * sx, z - lx * sx + lz * cx], col = 0xc9803c;
+export function autobus(c, x, z, L, A, H, ry, az, mat = 'metal', color = null) {
+  const o = c.O, cx = Math.cos(ry), sx = Math.sin(ry), en = (lx, lz) => [x + lx * cx + lz * sx, z - lx * sx + lz * cx], col = color ?? 0xc9803c;
   const sh = new THREE.Shape(); sh.moveTo(-0.5, 0.12); sh.lineTo(-0.5, 0.86); sh.quadraticCurveTo(-0.49, 1, -0.38, 1); sh.lineTo(0.38, 1); sh.quadraticCurveTo(0.49, 1, 0.5, 0.86); sh.lineTo(0.5, 0.12); const g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
-  o.malla('metal', g, x, 0, z, { sx: L, sy: H, sz: A, ry, tam: 2.4, color: col, ao: 0.35 }); { const [a, b] = en(0, 0); o.caja('metal', a, H * 0.44, b, L * 1.002, 0.16, A * 1.004, { ry, color: 0xe9dcc4, ao: 0 }); }
+  o.malla(mat, g, x, 0, z, { sx: L, sy: H, sz: A, ry, tam: 2.4, color: col, ao: 0.35 }); { const [a, b] = en(0, 0); o.caja('metal', a, H * 0.44, b, L * 1.002, 0.16, A * 1.004, { ry, color: 0xe9dcc4, ao: 0 }); }
   for (const s of [-1, 1]) { const n = 7; for (let k = 0; k < n; k++) { const [a, b] = en((k - (n - 1) / 2) * L / (n + 0.4), s * (A / 2 + 0.006)); if (s > 0 && (k === 1 || k === 5)) { o.caja('liso', a, H * 0.13, b, L / n * 0.72, H * 0.72, 0.02, { ry, color: 0x14161a, ao: 0 }); continue; } o.caja('liso', a, H * 0.54, b, L / n * 0.84, H * 0.3, 0.02, { ry, color: az() < 0.3 ? 0x50606a : 0x14161a, ao: 0 }); } }
   for (const s of [-1, 1]) { const [a, b] = en(s * (L / 2 + 0.006), 0); o.caja('liso', a, H * 0.48, b, 0.02, H * 0.36, A * 0.84, { ry, color: 0x20262b, ao: 0 }); o.caja('liso', a, H * 0.88, b, 0.03, H * 0.08, A * 0.6, { ry, color: 0x1a1a14, ao: 0 }); for (const q of [-1, 1]) { const [e, f] = en(s * (L / 2 + 0.012), q * A * 0.36); o.caja('liso', e, H * 0.24, f, 0.03, 0.18, 0.28, { ry, color: s > 0 ? 0xe6dfc6 : 0x8a2c22, ao: 0 }); } }
   for (const fx of [-0.3, 0.33]) for (const s of [-1, 1]) { const [a, b] = en(fx * L, s * A * 0.44); o.cil('liso', a, 0.42, b, 0.42, 0.42, 0.26, { centro: true, seg: 18, rx: Math.PI / 2, ry, color: 0x191817 }); const [e, f] = en(fx * L, s * (A * 0.44 + 0.14)); o.cil('metal', e, 0.42, f, 0.22, 0.22, 0.02, { centro: true, seg: 12, rx: Math.PI / 2, ry }); }
@@ -329,14 +329,14 @@ function bases(c) {
 // ============================================================
 //  Cada mapa: suelo pintado, bordes y paisaje
 // ============================================================
-const libre = (mapa, x, y, mg) => !mapa.cajas.some((r) => (r.z0 || 0) < 40 && Math.abs(x - r.x) < r.w / 2 + mg && Math.abs(y - r.y) < r.h / 2 + mg) && !Object.values(mapa.bases).some((b) => Math.hypot(b.x - x, b.y - y) < 130);
-const enAgua = (mapa, x, y, mg = 0) => (mapa.agua || []).some((r) => Math.abs(x - r.x) < r.w / 2 + mg && Math.abs(y - r.y) < r.h / 2 + mg);
+export const libre = (mapa, x, y, mg) => !(mapa.casas || []).some((r) => Math.abs(x - r.x) < r.w / 2 + mg && Math.abs(y - r.y) < r.h / 2 + mg) && !mapa.cajas.some((r) => (r.z0 || 0) < 40 && Math.abs(x - r.x) < r.w / 2 + mg && Math.abs(y - r.y) < r.h / 2 + mg) && !Object.values(mapa.bases || {}).some((b) => Math.hypot(b.x - x, b.y - y) < 130);
+export const enAgua = (mapa, x, y, mg = 0) => (mapa.agua || []).some((r) => Math.abs(x - r.x) < r.w / 2 + mg && Math.abs(y - r.y) < r.h / 2 + mg);
 // manchas suaves pintadas en el suelo
-function manchas(c, az, n, W, H, color, r0, r1, alfa) { for (let k = 0; k < n; k++) { const x = az() * W, y = az() * H, r = r0 + az() * (r1 - r0), g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${color},${alfa * (0.5 + az() * 0.5)})`); g.addColorStop(1, `rgba(${color},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } }
-function camino(c, pts, ancho, color, az, borde = 'rgba(70,50,30,0.25)') { c.lineJoin = c.lineCap = 'round'; for (const [w, col, bl] of [[ancho * 1.35, borde, 18], [ancho, color, 10]]) { c.save(); c.filter = `blur(${bl}px)`; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach(([x, y], k) => { if (!k) c.moveTo(x, y); else { const [a, b] = pts[k - 1]; c.quadraticCurveTo(a, b, (a + x) / 2, (b + y) / 2); } }); c.lineTo(...pts[pts.length - 1]); c.stroke(); c.restore(); } for (let k = 0; k < pts.length * 60; k++) { const i = Math.min(pts.length - 2, az() * (pts.length - 1) | 0), f = az(), x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f + (az() - 0.5) * ancho, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f + (az() - 0.5) * ancho; c.fillStyle = az() < 0.5 ? 'rgba(255,240,210,0.25)' : 'rgba(60,40,20,0.22)'; c.beginPath(); c.ellipse(x, y, 2 + az() * 5, 1.5 + az() * 3, az() * 3, 0, 7); c.fill(); } }
+export function manchas(c, az, n, W, H, color, r0, r1, alfa) { for (let k = 0; k < n; k++) { const x = az() * W, y = az() * H, r = r0 + az() * (r1 - r0), g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${color},${alfa * (0.5 + az() * 0.5)})`); g.addColorStop(1, `rgba(${color},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } }
+export function camino(c, pts, ancho, color, az, borde = 'rgba(70,50,30,0.25)') { c.lineJoin = c.lineCap = 'round'; for (const [w, col, bl] of [[ancho * 1.35, borde, 18], [ancho, color, 10]]) { c.save(); c.filter = `blur(${bl}px)`; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach(([x, y], k) => { if (!k) c.moveTo(x, y); else { const [a, b] = pts[k - 1]; c.quadraticCurveTo(a, b, (a + x) / 2, (b + y) / 2); } }); c.lineTo(...pts[pts.length - 1]); c.stroke(); c.restore(); } for (let k = 0; k < pts.length * 60; k++) { const i = Math.min(pts.length - 2, az() * (pts.length - 1) | 0), f = az(), x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f + (az() - 0.5) * ancho, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f + (az() - 0.5) * ancho; c.fillStyle = az() < 0.5 ? 'rgba(255,240,210,0.25)' : 'rgba(60,40,20,0.22)'; c.beginPath(); c.ellipse(x, y, 2 + az() * 5, 1.5 + az() * 3, az() * 3, 0, 7); c.fill(); } }
 // piezas repartidas por el borde de fuera del mapa: f(x, z, giro, k) — SIEMPRE por fuera
-function porElBorde(c, paso, sep, f) { const { W, H } = c; let k = 0; for (let x = -sep; x <= W + sep; x += paso) { f(x, -sep, 0, k++); f(x, H + sep, Math.PI, k++); } for (let z = -sep + paso; z <= H + sep - paso * 0.5; z += paso) { f(-sep, z, Math.PI / 2, k++); f(W + sep, z, -Math.PI / 2, k++); } }
-function matas(c, n, color, { flores = null, alto = 0.34, donde = null } = {}) {
+export function porElBorde(c, paso, sep, f) { const { W, H } = c; let k = 0; for (let x = -sep; x <= W + sep; x += paso) { f(x, -sep, 0, k++); f(x, H + sep, Math.PI, k++); } for (let z = -sep + paso; z <= H + sep - paso * 0.5; z += paso) { f(-sep, z, Math.PI / 2, k++); f(W + sep, z, -Math.PI / 2, k++); } }
+export function matas(c, n, color, { flores = null, alto = 0.34, donde = null } = {}) {
   const { E, mapa, az } = c, pts = []; for (let k = 0; k < n * 2 && pts.length < n; k++) { const x = 20 + az() * (mapa.ancho - 40), y = 20 + az() * (mapa.alto - 40); if (libre(mapa, x, y, 12) && !enAgua(mapa, x, y, 10) && !(donde && !donde(x, y))) pts.push([m(x), m(y), az()]); }
   // matojo: tres hojas cruzadas
   const g = new THREE.BufferGeometry(), pos = [], nor = [], ix = []; for (let k = 0; k < 5; k++) { const a = k * 1.257, i = pos.length / 3, cx = Math.cos(a), sx = Math.sin(a); pos.push(cx * 0.05 - sx * 0.035, 0, sx * 0.05 + cx * 0.035, cx * 0.05 + sx * 0.035, 0, sx * 0.05 - cx * 0.035, cx * 0.2, 1, sx * 0.2); for (let q = 0; q < 3; q++) nor.push(0, 1, 0); ix.push(i, i + 1, i + 2); }
@@ -345,7 +345,7 @@ function matas(c, n, color, { flores = null, alto = 0.34, donde = null } = {}) {
   pts.forEach(([x, z, f], k) => { e.set(0, f * 40, 0); q.setFromEuler(e); M4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(1 + f, alto * (0.6 + f * 0.9), 1 + f)); im.setMatrixAt(k, M4); im.setColorAt(k, cc.copy(b).multiplyScalar(0.75 + f * 0.5)); }); im.receiveShadow = true; im.userData.total = pts.length; E.adornos.push(im); E.mundo.add(im);
   if (flores) pts.slice(0, Math.round(n * 0.2)).forEach(([x, z, f]) => { c.A.malla('liso', octa, x + 0.1, 0.25 + f * 0.12, z, { sx: 0.06, sy: 0.05, sz: 0.06, color: flores[f * flores.length | 0] }); });
 }
-function piedrecitas(c, n, color) { const { mapa, az, A: O } = c; for (let k = 0; k < n; k++) { const x = az() * mapa.ancho, y = az() * mapa.alto; if (!libre(mapa, x, y, 8)) continue; const s = 0.04 + az() * 0.1; O.malla('roca', dode, m(x), s * 0.35, m(y), { sx: s * 1.3, sy: s * 0.7, sz: s, ry: az() * 6, color }); } }
+export function piedrecitas(c, n, color) { const { mapa, az, A: O } = c; for (let k = 0; k < n; k++) { const x = az() * mapa.ancho, y = az() * mapa.alto; if (!libre(mapa, x, y, 8)) continue; const s = 0.04 + az() * 0.1; O.malla('roca', dode, m(x), s * 0.35, m(y), { sx: s * 1.3, sy: s * 0.7, sz: s, ry: az() * 6, color }); } }
 
 function bosque(c) {
   const { E, mapa, W, H, az } = c, S = mapa.escala || 1;
