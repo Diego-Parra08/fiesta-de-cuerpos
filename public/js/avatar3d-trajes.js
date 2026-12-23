@@ -660,34 +660,62 @@ export function ponerTraje(g, id, op) {
     }
     // =========================================================
     case 'chica': {
-      // chica de fiesta: melena larga, vestido con vuelo, tacones, pendientes y labios pintados
-      const vest = T(0xd63a7a, tinte * 0.7), vestM = M(vest, { tela: true, doble: true, rugoso: 0.55 });
-      col('camiseta', vest); col('manga', u.m.piel.color.getHex()); col('pantalon', vest); col('pantInf', u.m.piel.color.getHex()); col('zapatos', 0x111111); col('cint', 0xe9b824);
-      col('boca', 0xc2185b);
-      escalar(g, J.pecho, 0.96, 1, 0.9); escalar(g, J.cuello, 1 / 0.96, 1, 1 / 0.9);
-      escalar(g, J.hombroI, 0.88, 1, 0.88); escalar(g, J.hombroD, 0.88, 1, 0.88);
-      escalar(g, J.musloI, 0.92, 1, 0.92); escalar(g, J.musloD, 0.92, 1, 0.92);
-      R(J.cadera, torno('vestido', [[0.165, 0.09], [0.17, 0.0], [0.22, -0.18], [0.28, -0.36]], 26), vestM, 0, 0, 0, EX * 1.05, 1, EZ);
-      R(J.cadera, toro(0.165, 0.012, 26), oro, 0, 0.075, 0, EX * 1.03, EZ * 1.02, 1, Math.PI / 2);
-      // tirantes y escote en V
-      ambos((s) => R(J.pecho, caja(0.02, 0.1, 0.025), vestM, 0.0, 0.29, s * 0.12, 1, 1, 1, s * 0.15, 0, 0));
-      R(J.pecho, cono(0.06, 0.09, 3), M(u.m.piel.color.getHex(), { rugoso: 0.6 }), 0.142, 0.27, 0, 1, 1, 0.9, Math.PI, Math.PI / 2, 0);
-      // tacones
-      ambos((s, L) => { R(J['tobillo' + L], cil(0.012, 0.008, 0.07, 8), negroM, -0.07, -0.04, 0); R(J['tobillo' + L], toro(0.05, 0.007, 14), negroM, 0, 0.02, 0, 1, 1, 1, Math.PI / 2); });
-      // pulsera y bolso
-      R(J.codoI, toro(0.04, 0.006, 14), oro, 0, -0.22, 0, 1, 1, 1, Math.PI / 2);
+      // chica de fiesta: figura de reloj de arena (cintura fina, caderas), vestido
+      // ajustado con vuelo, melena larga y brillante, tacones finos y maquillaje
+      const piel = u.m.piel.color.getHex();
+      const vest = T(0xd63a7a, tinte * 0.7), vestM = M(vest, { tela: true, doble: true, rugoso: 0.45 });
+      const brillo = M(vest, { rugoso: 0.25, metal: 0.15 });
+      col('camiseta', vest); col('manga', piel); col('pantalon', piel); col('pantInf', piel); col('zapatos', 0x151515); col('cint', vest);
+      col('boca', 0xd81b60);
+      // silueta de reloj de arena: cintura estrecha (la cadera del muñeco se estrecha
+      // y la falda le da la curva), pecho y hombros más finos, piernas juntas
+      const CX = 0.76, CZ = 0.74;
+      escalar(g, J.cadera, CX, 1, CZ);
+      escalar(g, J.torso, 0.9 / CX, 1, 0.86 / CZ);
+      escalar(g, J.cuello, 1 / 0.9, 1, 1 / 0.86);
+      escalar(g, J.hombroI, 0.82, 1, 0.82); escalar(g, J.hombroD, 0.82, 1, 0.82);
+      escalar(g, J.musloI, 0.94 / CX, 1, 0.94 / CZ); escalar(g, J.musloD, 0.94 / CX, 1, 0.94 / CZ);
+      escalar(g, J.tobilloI, 0.78, 0.9, 0.72); escalar(g, J.tobilloD, 0.78, 0.9, 0.72);
+      // busto discreto bajo el vestido
+      R(J.pecho, torno('cuerpoChica', [[0.118, -0.12], [0.135, -0.06], [0.15, -0.03], [0.168, 0.05], [0.205, 0.13], [0.207, 0.18], [0.185, 0.24], [0.15, 0.28], [0.09, 0.305], [0.0, 0.312]], 26), vestM, 0.012, 0, 0, EX * 1.04, 1, EZ * 0.96);   // curva del pecho y talle
+      ambos((s) => R(J.pecho, caja(0.012, 0.12, 0.018), vestM, 0.01, 0.3, s * 0.105, 1, 1, 1, s * 0.1, 0, 0));   // tirantes finos
+      // cintura marcada con un cinturón fino brillante
+      R(J.cadera, toro(0.15, 0.009, 26), oro, 0, 0.12, 0, EX * 1.02, EZ * 1.02, 1, Math.PI / 2);
+      // falda: se ciñe a las caderas y abre con vuelo hasta medio muslo
+      R(J.cadera, torno('faldaChica', [[0.15, 0.12], [0.185, 0.02], [0.2, -0.08], [0.215, -0.2], [0.25, -0.33], [0.255, -0.345]], 28), vestM, 0, 0, 0, EX * 1.12 / CX, 1, EZ * 1.06 / CZ);
+      R(J.cadera, toro(0.252, 0.006, 28), brillo, 0, -0.338, 0, EX * 1.12 / CX, EZ * 1.06 / CZ, 1, Math.PI / 2);
+      // tacones finos
+      ambos((s, L) => { R(J['tobillo' + L], cil(0.01, 0.006, 0.08, 8), negroM, -0.075, -0.045, 0); R(J['tobillo' + L], toro(0.045, 0.006, 14), M(0x151515, { rugoso: 0.2, metal: 0.3 }), 0, 0.02, 0, 1, 1, 1, Math.PI / 2); });
+      // pulseras y bolso de mano
+      R(J.codoI, toro(0.035, 0.006, 14), oro, 0, -0.22, 0, 1, 1, 1, Math.PI / 2);
+      R(J.codoI, toro(0.035, 0.004, 14), oro, 0, -0.2, 0, 1, 1, 1, Math.PI / 2);
       const bolso = grupoRopa(g, J.munecaD, 0, -0.06, 0);
-      pieza(bolso, caja(0.05, 0.11, 0.16), M(0x111111, { rugoso: 0.3, metal: 0.2 }), 0, -0.1, 0);
-      pieza(bolso, toro(0.05, 0.005, 12, Math.PI), oro, 0, -0.04, 0, 1, 1, 1, 0, Math.PI / 2, 0);
-      // melena larga
-      const pelo = u.m.pelo;
-      R(u.craneo, esfera(16), pelo, -0.07, -0.08, 0, 0.11, 0.2, 0.165);
-      ambos((s) => { R(u.craneo, esfera(14), pelo, -0.01, -0.07, s * 0.135, 0.06, 0.17, 0.045); R(u.craneo, esfera(10), pelo, -0.06, -0.24, s * 0.09, 0.07, 0.08, 0.07); });
+      pieza(bolso, caja(0.04, 0.09, 0.14), M(0x111111, { rugoso: 0.25, metal: 0.3 }), 0, -0.09, 0);
+      pieza(bolso, toro(0.045, 0.004, 12, Math.PI), oro, 0, -0.04, 0, 1, 1, 1, 0, Math.PI / 2, 0);
+      // melena larga y lisa (su propio pelo, no el peinado normal)
+      const pelo = M(u.m.pelo.color.getHex(), { rugoso: 0.35 });
+      u.pelo.visible = false;
+      const casco = geo('cascoMelena' + S(24), () => new THREE.SphereGeometry(1, S(28), S(16), 0, Math.PI * 2, 0, 1.45));
+      R(u.craneo, casco, pelo, -0.012, 0.0, 0, 0.17, 0.182, 0.172, 0, 0, conFoto ? 0.62 : 0.5);
+      // flequillo de lado (sin foto) o raya en medio enmarcando la cara (con foto)
+      if (!conFoto) R(u.craneo, esfera(16), pelo, 0.1, 0.115, -0.03, 0.075, 0.042, 0.12, 0.35, 0, -0.55);
+      ambos((s) => {
+        // mechones que caen por delante de los hombros
+        R(u.craneo, esfera(14), pelo, 0.02, -0.06, s * 0.14, 0.05, 0.16, 0.05, 0, 0, 0.12);
+        R(u.craneo, esfera(12), pelo, 0.035, -0.24, s * 0.14, 0.045, 0.1, 0.05, 0, 0, 0.25);
+      });
+      // melena por la espalda, con ondas al final
+      R(u.craneo, esfera(18), pelo, -0.085, -0.12, 0, 0.1, 0.23, 0.165);
+      for (let k = -2; k <= 2; k++) R(u.craneo, esfera(10), pelo, -0.085 + Math.abs(k) * 0.012, -0.33, k * 0.055, 0.06, 0.07, 0.04);
       if (!conFoto) {
-        R(u.craneo, esfera(14), pelo, 0.08, 0.12, 0.04, 0.09, 0.045, 0.11, 0.3, 0, -0.6);
-        ambos((s) => { R(u.craneo, caja(0.004, 0.006, 0.03), negroM, 0.152, 0.054, s * 0.054); R(u.craneo, esfera(8), M(0xff8fa3, { rugoso: 0.8 }), 0.138, -0.035, s * 0.085, 0.022, 0.016, 0.01); });   // pestañas y colorete
+        // maquillaje: pestañas largas, sombra de ojos, colorete y labios brillantes
+        ambos((s) => {
+          for (let k = 0; k < 3; k++) R(u.craneo, caja(0.003, 0.018, 0.004), negroM, 0.152, 0.062, s * (0.042 + k * 0.01), 1, 1, 1, s * (0.3 + k * 0.25), 0, 0.3);
+          R(u.craneo, esfera(10), M(0xb565a7, { rugoso: 0.5 }), 0.137, 0.058, s * 0.054, 0.012, 0.009, 0.022);
+          R(u.craneo, esfera(8), M(0xff8fa3, { rugoso: 0.8 }), 0.138, -0.03, s * 0.085, 0.02, 0.014, 0.01);
+        });
       }
-      ambos((s) => R(u.craneo, esfera(8), M(0xe9b824, { metal: 0.9, rugoso: 0.2 }), 0.0, -0.06, s * 0.152, 0.012));   // pendientes
+      ambos((s) => { R(u.craneo, esfera(8), oro, 0.0, -0.06, s * 0.152, 0.01); R(u.craneo, toro(0.012, 0.0025, 12), oro, 0.0, -0.078, s * 0.152, 1, 1, 1, 0, Math.PI / 2, 0); });   // pendientes de aro
       break;
     }
     // =========================================================

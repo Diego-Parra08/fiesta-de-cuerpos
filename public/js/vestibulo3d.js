@@ -260,8 +260,10 @@ export class Visor3D {
         R.render(this.escena, this.camara);
         continue;
       }
-      const extra = a.emote ? 0.6 : 0;      // sitio para el bocadillo del emote
-      const altoM = Math.max(h.grande ? 2.35 : 2.45, f.alto + 0.35) + extra, anchoM = Math.max(1.2, f.ancho + 0.35);
+      const extra = a.emote ? (h.grande ? 0.45 : 0.6) : 0;      // sitio para el bocadillo del emote
+      // tu muñeco (grande) va muy ajustado al hueco para que se vea lo más grande posible
+      const altoM = h.grande ? Math.max(2.06, f.alto + 0.16) + extra : Math.max(2.45, f.alto + 0.35) + extra;
+      const anchoM = h.grande ? Math.max(0.72, f.ancho + 0.1) : Math.max(1.2, f.ancho + 0.35);
       const tg = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2));
       const dist = Math.max((altoM / 2) / tg, (anchoM / 2) / (tg * asp)) * 1.02;
       this.camara.aspect = asp; this.camara.updateProjectionMatrix();

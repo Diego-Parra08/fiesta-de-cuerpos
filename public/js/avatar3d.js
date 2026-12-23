@@ -139,16 +139,30 @@ const ESTILOS_PELO = ['corto', 'rizado', 'tupe', 'largo', 'rapado', 'cresta'];
 function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 // ------------------------------------------------------------
-//  Caras de la pandilla para el 3D (caras3d/<id>.png): la cara de cada
+//  Caras de la pandilla para el 3D (caras/<id>.png, la foto con su pelo): la cara de cada
 //  uno colocada siempre igual (ojos y boca en el mismo sitio) con los
 //  bordes difuminados, y su tono de piel y de pelo (caras3d/tonos.json)
 // ------------------------------------------------------------
 const texCaras = new Map();
+let mascara = null;
+function mascaraCara() {
+  if (mascara) return mascara;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const c = cv.getContext('2d'); const im = c.createImageData(128, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const dx = (x / 128 - 0.5) / 0.37, dy = (y / 128 - (y < 60 ? 0.5 : 0.47)) / (y < 60 ? 0.5 : 0.45), d = Math.sqrt(dx * dx + dy * dy);
+    const a = Math.max(0, Math.min(1, (1 - d) / 0.22)) * 255;
+    const i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = a; im.data[i + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+  mascara = new THREE.CanvasTexture(cv);
+  return mascara;
+}
 let TONOS = null;
 const tonosListos = fetch('caras3d/tonos.json').then((r) => r.json()).then((d) => { TONOS = d; }).catch(() => { TONOS = {}; });
 function texturaCara(id) {
   if (!texCaras.has(id)) {
-    const t = new THREE.TextureLoader().load(`caras3d/${id}.png`);
+    const t = new THREE.TextureLoader().load(`caras/${id}.png`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     texCaras.set(id, t);
@@ -323,38 +337,36 @@ function hacerCara(g) {
 // pómulos, barbilla) que sigue la curva de la cabeza: así la iluminación le da
 // volumen y parece su cara, no una pegatina. Los ojos y la boca de la foto
 // caen justo donde estarían los del muñeco.
-const U_OJO = 0.18, V_OJO = 0.42, V_BOCA = 0.79, Y_OJO = 0.03, Y_BOCA = -0.07;
-const KU = U_OJO / Math.asin(0.054 / 0.155);          // u por radián
-const KV = (V_BOCA - V_OJO) / (Y_OJO - Y_BOCA);        // v por metro
 export function ponerFoto(g, quien) {
   const u = g.userData;
   const tex = texturaCara(quien);
   const alta = u.calidad === 'alta';
+  // la foto entera de la cara (con su pelo y su frente), fundida con la piel por los bordes
   const mat = alta
-    ? new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.62, metalness: 0, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.22, envMapIntensity: 0.35, depthWrite: false })
-    : new THREE.MeshLambertMaterial({ map: tex, transparent: true, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.25, depthWrite: false });
-  const decal = new THREE.Mesh(geo('mascaraCara' + (alta ? 'A' : 'J'), () => {
-    const NU = alta ? 40 : 22, NV = alta ? 40 : 22;
+    ? new THREE.MeshStandardMaterial({ map: tex, alphaMap: mascaraCara(), transparent: true, roughness: 0.8, metalness: 0, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12, envMapIntensity: 0.25, depthWrite: false })
+    : new THREE.MeshLambertMaterial({ map: tex, alphaMap: mascaraCara(), transparent: true, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.2, depthWrite: false });
+  // malla pegada a la cabeza, con un poco de relieve (nariz, cejas, pómulos, barbilla)
+  const decal = new THREE.Mesh(geo('caraFoto' + (alta ? 'A' : 'J'), () => {
+    const NU = alta ? 36 : 20, NV = alta ? 34 : 18, A = 1.05, yA = 0.14, yB = -0.168;
     const pos = [], uv = [], idx = [];
     const relieve = (uu, vv) => {
       const g2 = (x, y, sx, sy) => Math.exp(-(((uu - x) / sx) ** 2) - (((vv - y) / sy) ** 2));
-      return 0.019 * g2(0.5, 0.6, 0.06, 0.11)          // nariz
-        + 0.008 * g2(0.5, 0.67, 0.09, 0.05)            // punta y aletas de la nariz
-        + 0.005 * g2(0.5, 0.3, 0.3, 0.05)              // cejas / frente
-        + 0.004 * (g2(0.3, 0.62, 0.08, 0.08) + g2(0.7, 0.62, 0.08, 0.08))   // pómulos
-        + 0.004 * g2(0.5, 0.95, 0.12, 0.06)            // barbilla
-        - 0.004 * (g2(0.32, 0.42, 0.06, 0.04) + g2(0.68, 0.42, 0.06, 0.04)); // cuencas de los ojos
+      return 0.012 * g2(0.5, 0.6, 0.05, 0.1)                                    // nariz
+        + 0.004 * g2(0.5, 0.36, 0.28, 0.05)                                     // cejas
+        + 0.003 * (g2(0.32, 0.62, 0.08, 0.08) + g2(0.68, 0.62, 0.08, 0.08))     // pómulos
+        + 0.003 * g2(0.5, 0.95, 0.12, 0.06)                                     // barbilla
+        - 0.003 * (g2(0.36, 0.46, 0.06, 0.04) + g2(0.64, 0.46, 0.06, 0.04));    // cuencas
     };
     for (let j = 0; j <= NV; j++) {
-      const v = j / NV, y = Y_OJO - (v - V_OJO) / KV;
+      const v = j / NV, y = yA + (yB - yA) * v;
       for (let i = 0; i <= NU; i++) {
-        const uu = i / NU, a = (0.5 - uu) / KU;
-        const r = radioCabeza(Math.max(-0.168, Math.min(0.165, y))) * 1.012 + 0.0012 + relieve(uu, v);
+        const uu = i / NU, a = (uu - 0.5) * 2 * A;
+        const r = radioCabeza(y) * 1.012 + 0.0015 + relieve(uu, v);
         pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
-        uv.push(uu, 1 - v);
+        uv.push(0.13 + 0.74 * (1 - uu), 1 - (0.07 + 0.86 * v));
       }
     }
-    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + NU + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + NU + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

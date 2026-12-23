@@ -58,7 +58,6 @@ export class Vestibulo {
     this.visor.atar($('v-yo'), '__yo__', { grande: true });
 
     // ---- botones fijos ----
-    $('v-btn-modos').addEventListener('click', () => this.abrirModos());
     $('v-modo-elegido').addEventListener('click', () => this.abrirModos());
     $('v-btn-ajustes').addEventListener('click', () => this.abrirCapa('capa-ajustes'));
     $('v-btn-noche').addEventListener('click', () => this.abrirCapa('capa-noche'));
@@ -149,12 +148,15 @@ export class Vestibulo {
     const D = {
       emotes: { titulo: 'Emotes', valor: 'Toca uno y lo hace' },
       bailes: { titulo: 'Bailes', valor: nombreDe(BAILES, yo.baile) },
-      color: { titulo: 'Color y accesorios', valor: (NOMBRE_COLOR[yo.color] || 'Color') + (sombrero && sombrero.id !== 'ninguno' ? ' · ' + sombrero.texto : '') },
+      cara: { titulo: 'Tu cara', valor: yo.conCara ? '📸 Tu cara real' : 'Sin cara real' },
+      color: { titulo: 'Color', valor: NOMBRE_COLOR[yo.color] || 'Color' },
+      accesorios: { titulo: 'Accesorios', valor: sombrero && sombrero.id !== 'ninguno' ? sombrero.texto : 'Ninguno' },
       outfits: { titulo: 'Outfits', valor: nombreDe(OUTFITS, yo.traje) },
     };
+    if (!PANDILLA.length) delete D.cara;
     const boton = (k) => `<button class="v-desp ${this.desp === k ? 'abierto' : ''}" data-desp="${k}"><span><b>${D[k].titulo}</b><small>${esc(D[k].valor)}</small></span><span>${this.desp === k ? '▴' : '▾'}</span></button>`;
-    $('v-desp-izq').innerHTML = boton('emotes') + boton('bailes');
-    $('v-desp-der').innerHTML = boton('color') + boton('outfits');
+    $('v-desp-izq').innerHTML = boton('emotes') + boton('bailes') + (D.cara ? boton('cara') : '');
+    $('v-desp-der').innerHTML = boton('color') + boton('accesorios') + boton('outfits');
     this.pantalla.querySelectorAll('.v-desp').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.desp;
       if (this.desp === k) this.cerrarDesp();
@@ -188,16 +190,18 @@ export class Vestibulo {
         <p class="ayuda izq">Tócalo otra vez para quitarlo de tus 4.</p>`;
     } else if (k === 'bailes') {
       h = `<h4>Tu muñeco baila sin parar (todos lo ven)</h4><div class="v-opciones">${BAILES.map((b) => op((yo.baile || null) === b.id, `data-baile="${b.id || ''}"`, esc(b.nombre))).join('')}</div>`;
+    } else if (k === 'cara') {
+      const quien = PANDILLA.find((p) => p.id === yo.quienElegido);
+      h = `<h4>¿Quieres que salga tu cara real (la de tu foto) en el muñeco?</h4>
+        <div class="v-interruptor grande">${op(yo.conCara, 'data-cara="1"', `${quien ? `<img src="caras/${quien.id}.png" alt="">` : '📸'} Con mi cara`)}${op(!yo.conCara, 'data-cara="0"', '🙂 Sin cara real')}</div>
+        <h4>¿Quién eres?</h4><div class="v-opciones">${PANDILLA.map((p) => op(p.id === yo.quienElegido, `data-quien="${p.id}"`, `<img src="caras/${p.id}.png" alt="">${esc(p.nombre)}`)).join('')}${op(!yo.quienElegido, 'data-quien=""', 'Ninguno')}</div>
+        <p class="ayuda izq">${yo.quienElegido ? 'Puedes cambiarlo cuando quieras: los demás lo ven al momento.' : 'Elige quién eres para poder poner tu cara.'}</p>`;
     } else if (k === 'color') {
-      if (PANDILLA.length) {
-        h += `<h4>Tu cara real en el muñeco</h4>
-          <div class="v-interruptor">${op(yo.conCara, `data-cara="1" ${yo.quienElegido ? '' : 'disabled'}`, '📸 Sí')}${op(!yo.conCara, 'data-cara="0"', 'No')}</div>
-          <h4>¿Quién eres?</h4><div class="v-opciones">${PANDILLA.map((p) => op(p.id === yo.quienElegido, `data-quien="${p.id}"`, `<img src="caras/${p.id}.png" alt="">${esc(p.nombre)}`)).join('')}${op(!yo.quienElegido, 'data-quien=""', 'Ninguno')}</div>`;
-      }
       const usados = new Set(sala.jugadores.filter((j) => j.id !== yo.id).map((j) => j.color));
-      h += `<h4>Color</h4><div class="v-colores">${(sala.colores || []).map((c) => `<button class="v-color ${c === yo.color ? 'sel' : ''}" style="background:${c}" data-color="${c}" ${usados.has(c) ? 'disabled' : ''} aria-label="${NOMBRE_COLOR[c] || c}"></button>`).join('')}</div>
-        <h4>Cabeza</h4><div class="v-opciones">${SOMBREROS.map((s) => op(s.id === yo.sombrero, `data-tipo="sombrero" data-valor="${s.id}"`, esc(s.texto))).join('')}</div>
-        <h4>Cara</h4><div class="v-opciones">${CARAS.map((s) => op(s.id === yo.cara, `data-tipo="cara" data-valor="${s.id}"`, esc(s.texto))).join('')}</div>
+      h = `<h4>Tu color (cada jugador tiene uno distinto)</h4><div class="v-colores">${(sala.colores || []).map((c) => `<button class="v-color ${c === yo.color ? 'sel' : ''}" style="background:${c}" data-color="${c}" ${usados.has(c) ? 'disabled' : ''} aria-label="${NOMBRE_COLOR[c] || c}"></button>`).join('')}</div>`;
+    } else if (k === 'accesorios') {
+      h = `<h4>En la cabeza</h4><div class="v-opciones">${SOMBREROS.map((s) => op(s.id === yo.sombrero, `data-tipo="sombrero" data-valor="${s.id}"`, esc(s.texto))).join('')}</div>
+        <h4>En la cara (gafas, bigote…)</h4><div class="v-opciones">${CARAS.map((s) => op(s.id === yo.cara, `data-tipo="cara" data-valor="${s.id}"`, esc(s.texto))).join('')}</div>
         <p class="ayuda izq">Si llevas algo en la cabeza, se pone en lugar del gorro del outfit.</p>`;
     } else if (k === 'outfits') {
       const eq = this.equipoDe(yo);
@@ -212,7 +216,7 @@ export class Vestibulo {
           <div class="v-opciones">${op(yo.portero, 'data-portero="1"', yo.portero ? '🧤 Quiero ser portero (quitar)' : '🧤 Quiero ser portero')}</div>`;
       }
     }
-    const TIT = { emotes: 'Emotes', bailes: 'Bailes', color: 'Color y accesorios', outfits: 'Outfits' };
+    const TIT = { emotes: 'Emotes', bailes: 'Bailes', cara: 'Tu cara', color: 'Color', accesorios: 'Accesorios', outfits: 'Outfits' };
     h = `<div class="v-panel-cab"><b>${TIT[k]}</b><button data-cerrar-desp aria-label="Cerrar">✕</button></div>` + h;
     const scroll = panel.scrollTop;
     panel.innerHTML = h;
@@ -221,7 +225,10 @@ export class Vestibulo {
     panel.classList.remove('oculto');
     const on = (sel, f) => panel.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => { f(b); sonido.clic(); }));
     on('[data-cerrar-desp]', () => this.cerrarDesp());
-    on('[data-cara]', (b) => this.socket.emit('caraReal', { valor: b.dataset.cara === '1' }));
+    on('[data-cara]', (b) => {
+      if (b.dataset.cara === '1' && !yo.quienElegido) { const lista = panel.querySelector('.v-opciones'); if (lista) { lista.classList.add('parpadeo'); setTimeout(() => lista.classList.remove('parpadeo'), 900); } return; }
+      this.socket.emit('caraReal', { valor: b.dataset.cara === '1' });
+    });
     on('[data-fav]', (b) => {
       const id = b.dataset.fav;
       this.socket.emit('emote', id);   // tu muñeco lo hace

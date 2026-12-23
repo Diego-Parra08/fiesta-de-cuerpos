@@ -466,6 +466,13 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 4.2 — Vestíbulo más limpio y muñeco más grande
+
+- **Fuera la columna amarilla de MODOS**: los modos se eligen desde la tarjeta del *Modo elegido* (con su botón amarillo ▦ MODOS). El resto se ha recolocado y **tu muñeco se ve bastante más grande**.
+- **Botón nuevo «Tu cara»** en tu personaje: eliges quién eres y si quieres **con tu cara real o sin ella**. Color y Accesorios van ahora en botones separados.
+- **Caras reales mejoradas**: vuelve la foto con su propio pelo (se reconoce mejor), sobre una malla con un poco de relieve y fundida por los bordes.
+- **Chica de fiesta rehecha**: figura con cintura y caderas, vestido ajustado con vuelo, melena larga lisa, tacones finos, pendientes de aro y maquillaje.
+
 ## Versión 4.1 — Más outfits, bailes famosos, tu cara y fotos de los mapas
 
 - **Pantalla completa y horizontal desde el vestíbulo**: botón ⛶ arriba; en Android se pone sola al primer toque. En el móvil en vertical sale un aviso para girarlo (en iPhone, instala el juego como app desde Safari).

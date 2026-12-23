@@ -524,9 +524,9 @@ button, input { font-family: inherit; }
   padding-right: max(max(8px, calc(16 * var(--u))), env(safe-area-inset-right));
   padding-bottom: max(max(6px, calc(14 * var(--u))), env(safe-area-inset-bottom));
   display: grid; gap: max(6px, calc(14 * var(--u)));
-  grid-template-columns: max(56px, calc(104 * var(--u))) minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: max(36px, calc(56 * var(--u))) minmax(0, 1fr) max(96px, calc(200 * var(--u)));
-  grid-template-areas: "codigo codigo botones" "modos personaje jugadores" "modos elegido ajustes";
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  grid-template-rows: max(36px, calc(56 * var(--u))) minmax(0, 1fr) max(96px, calc(172 * var(--u)));
+  grid-template-areas: "codigo botones" "personaje jugadores" "elegido ajustes";
 }
 .v-tarjeta { background: var(--carta); border-radius: max(12px, calc(20 * var(--u))); position: relative; min-width: 0; min-height: 0; }
 .v-zona-codigo { grid-area: codigo; display: flex; align-items: center; gap: max(8px, calc(12 * var(--u))); }
@@ -539,10 +539,6 @@ button, input { font-family: inherit; }
 .v-btn-icono { position: relative; width: max(40px, calc(52 * var(--u))); height: max(40px, calc(52 * var(--u))); border-radius: 14px; border: none; background: var(--carta2); color: var(--texto); font-size: max(18px, calc(24 * var(--u))); display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; flex: none; }
 .v-btn-icono svg { width: 58%; height: 58%; }
 .v-btn-icono i { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #ff4d6d; }
-.v-zona-modos { grid-area: modos; border: none; border-radius: max(12px, calc(20 * var(--u))); background: var(--amarillo); color: var(--linea); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: max(8px, calc(14 * var(--u))); cursor: pointer; touch-action: manipulation; box-shadow: inset 0 -5px 0 rgba(0,0,0,0.18); }
-.v-zona-modos svg { width: max(24px, calc(34 * var(--u))); height: max(24px, calc(34 * var(--u))); }
-.v-zona-modos span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: max(20px, calc(34 * var(--u))); font-weight: 900; letter-spacing: 6px; }
-.v-zona-modos:active { transform: scale(0.97); }
 
 /* ---- tu personaje ---- */
 .v-zona-personaje { grid-area: personaje; display: flex; flex-direction: column; padding: max(8px, calc(14 * var(--u))) max(8px, calc(16 * var(--u))); gap: 4px; }
@@ -550,9 +546,9 @@ button, input { font-family: inherit; }
 .v-etiqueta { font-size: var(--t1); background: var(--amarillo); color: var(--linea); border-radius: 6px; padding: 1px 6px; font-weight: bold; }
 .v-etiqueta.gris { background: #8d8db8; }
 .v-pers-fila { flex: 1; min-height: 0; display: flex; align-items: center; gap: max(6px, calc(12 * var(--u))); }
-.v-desp-col { width: max(104px, calc(150 * var(--u))); flex: none; display: flex; flex-direction: column; justify-content: center; gap: max(6px, calc(12 * var(--u))); position: relative; z-index: 4; }
+.v-desp-col { width: max(92px, calc(138 * var(--u))); flex: none; display: flex; flex-direction: column; justify-content: center; gap: max(6px, calc(12 * var(--u))); position: relative; z-index: 4; }
 .v-yo { flex: 1; align-self: stretch; min-width: 0; transition: transform 0.3s ease; touch-action: none; cursor: grab; }
-.v-desp { border: 2px solid var(--borde); background: var(--fondo); color: var(--texto); border-radius: 12px; padding: max(5px, calc(8 * var(--u))) max(7px, calc(10 * var(--u))); text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 4px; min-height: max(40px, calc(60 * var(--u))); cursor: pointer; touch-action: manipulation; width: 100%; }
+.v-desp { border: 2px solid var(--borde); background: var(--fondo); color: var(--texto); border-radius: 12px; padding: max(5px, calc(8 * var(--u))) max(7px, calc(10 * var(--u))); text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 4px; min-height: max(36px, calc(54 * var(--u))); cursor: pointer; touch-action: manipulation; width: 100%; }
 .v-desp.abierto { border-color: var(--amarillo); }
 .v-desp b { display: block; font-size: var(--t2); line-height: 1.1; }
 .v-desp small { display: block; font-size: var(--t1); color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
@@ -690,17 +686,31 @@ button, input { font-family: inherit; }
   .v-rejilla {
     height: auto; min-height: 100%; flex: none;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto minmax(340px, 52vh) auto auto auto;
-    grid-template-areas: "codigo botones" "modos modos" "personaje personaje" "jugadores jugadores" "elegido elegido" "ajustes ajustes";
+    grid-template-rows: auto minmax(380px, 56vh) auto auto auto;
+    grid-template-areas: "codigo botones" "personaje personaje" "jugadores jugadores" "elegido elegido" "ajustes ajustes";
     align-content: start;
   }
-  .v-zona-modos { flex-direction: row; padding: 12px; }
-  .v-zona-modos span { writing-mode: horizontal-tb; transform: none; font-size: 24px; }
   .v-tarjeta { min-height: auto; }
   .v-zona-jugadores { min-height: 260px; }
-  .v-zona-personaje { min-height: 340px; }
+  .v-zona-personaje { min-height: 380px; }
+  .v-desp-col { width: 30%; }
   .v-equipos { overflow: visible; flex: none; }
   .v-zona-elegido { height: 130px; }
   .v-zona-ajustes { min-height: 150px; }
   .v-ajustes-fila { flex: none; }
 }
+
+/* botón amarillo de MODOS dentro de la tarjeta del modo elegido */
+.v-elegido-boton { position: absolute; right: max(8px, calc(14 * var(--u))); bottom: max(8px, calc(14 * var(--u))); display: inline-flex; align-items: center; gap: 6px; background: var(--amarillo); color: var(--linea); font-weight: 900; letter-spacing: 2px; font-size: max(12px, calc(18 * var(--u))); padding: max(5px, calc(8 * var(--u))) max(9px, calc(14 * var(--u))); border-radius: 10px; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.18); font-style: normal; }
+.v-elegido-boton svg { width: 1.1em; height: 1.1em; }
+.v-zona-elegido { position: relative; }
+.v-interruptor.grande .v-op { min-height: max(48px, calc(70 * var(--u))); font-size: var(--t3); display: flex; align-items: center; justify-content: center; gap: 8px; }
+.v-interruptor.grande .v-op img { width: max(34px, calc(48 * var(--u))); height: max(34px, calc(48 * var(--u))); border-radius: 50%; object-fit: cover; }
+.v-opciones.parpadeo { animation: parpadeo 0.3s 3; border-radius: 10px; }
+@keyframes parpadeo { 50% { box-shadow: 0 0 0 3px var(--amarillo); } }
+
+/* el nombre va encima (no ocupa fila): así tu muñeco usa toda la altura de la tarjeta */
+.v-zona-personaje { padding-top: max(4px, calc(6 * var(--u))); padding-bottom: max(4px, calc(6 * var(--u))); }
+.v-mi-nombre { position: absolute; top: max(8px, calc(14 * var(--u))); left: max(10px, calc(16 * var(--u))); }
+.v-pers-fila { padding-top: max(26px, calc(34 * var(--u))); }
+.v-pers-fila .v-yo { margin-top: calc(-1 * max(26px, calc(34 * var(--u)))); }
