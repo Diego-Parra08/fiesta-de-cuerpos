@@ -15,7 +15,8 @@
 import * as THREE from './lib/three.module.min.js';
 import { ESCALA, ALTO_PARED, OJOS } from './compartido/fps.mjs';
 import { calidad } from './calidad.js';
-import { crearAvatar, vestirAvatar, animarAndar, cartelNombre, OUTFITS } from './avatar3d.js';
+import { crearAvatar, vestirAvatar, animarAndar, cartelNombre, moverFalda, OUTFITS } from './avatar3d.js';
+import { modeloEspada, colorEspada, enClave, TUYA, CORTE, Estela } from './espada3d.js';
 
 export { THREE };
 export const m = (px) => px / ESCALA;   // px del mundo -> metros
@@ -278,7 +279,7 @@ export function cartelito(texto, color = '#ffffff', ancho = 2.2) {
 //  Personaje 3D: el muñeco articulado de avatar3d.js (el mismo
 //  que en el vestíbulo, con materiales más ligeros para la partida)
 // ============================================================
-export { cartelNombre };
+export { cartelNombre, moverFalda };
 export function crearPersonaje(color, nombre, colorNombre = '#ffffff', quien = null) {
   return crearAvatar({ calidad: 'juego', color, nombre, colorNombre, quien, semilla: nombre });
 }
@@ -290,7 +291,8 @@ export function animarPersonaje(g, vel, dt) { animarAndar(g, vel, dt); }
 //  Armas (modelos sencillos con cajas y cilindros)
 // ============================================================
 const METAL = 0x33373d, NEGRO = 0x1c1e22, ACERO = 0x8d959e, NOGAL = 0x7a4a28, TAN = 0xb79a68;
-export function modeloArma(tipo) {
+export function modeloArma(tipo, eq = 'azul') {
+  if (tipo === 'cuchillo') { const e = modeloEspada(eq); return fusionarArma(e, e.userData.quedan); }
   const g = new THREE.Group();
   const mats = new Map(), M = (c) => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
   const pon = (geo, c, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, M(c)); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
@@ -317,9 +319,21 @@ export function modeloArma(tipo) {
     case 'subfusil':
       caja(0.32, 0.09, 0.055, 0x3b4152, 0, 0.005); tubo(0.03, 0.14, NEGRO, 0.23, 0.01); tubo(0.012, 0.06, ACERO, 0.32, 0.01); forma(EMP, 0.036, NEGRO, -0.05, -0.03); forma([[0, 0], [0.055, 0], [0.075, -0.2], [0.02, -0.2]], 0.03, NEGRO, 0.06, -0.03); caja(0.2, 0.014, 0.03, NEGRO, 0, 0.06); caja(0.02, 0.03, 0.02, 0xff5a5a, 0.09, 0.08); for (const s of [-1, 1]) tubo(0.007, 0.2, ACERO, -0.25, 0.0, s * 0.022); caja(0.02, 0.11, 0.05, NEGRO, -0.35, -0.02); break;
     case 'ballesta': {
-      forma([[-0.36, -0.12], [-0.36, 0], [-0.1, 0.03], [0.34, 0.03], [0.34, -0.02], [-0.02, -0.03], [-0.1, -0.1]], 0.045, NOGAL); caja(0.44, 0.014, 0.022, ACERO, 0.1, 0.038);
-      for (const s of [-1, 1]) { pon(new THREE.CylinderGeometry(0.012, 0.02, 0.32, 8), METAL, 0.28, 0.03, s * 0.15, Math.PI / 2 * s, 0, s * 0.35); pon(new THREE.CylinderGeometry(0.004, 0.004, 0.31, 5), 0xf4efe0, 0.1, 0.045, s * 0.145, Math.PI / 2 * s, 0, -s * 0.38); }
-      tubo(0.008, 0.42, 0xd9b98a, 0.2, 0.055); pon(new THREE.ConeGeometry(0.018, 0.05, 6), ACERO, 0.43, 0.055, 0, 0, 0, -Math.PI / 2); forma(EMP, 0.034, NOGAL, -0.06, -0.03); break; }
+      // cureña de madera con su carril, estribo, palas de acero que se doblan, cuerda que se tensa y el virote
+      forma([[-0.4, -0.13], [-0.4, 0.0], [-0.14, 0.032], [0.35, 0.032], [0.35, -0.022], [0.0, -0.034], [-0.1, -0.11]], 0.05, NOGAL); caja(0.5, 0.012, 0.03, ACERO, 0.1, 0.036); for (const s of [-1, 1]) caja(0.46, 0.01, 0.006, METAL, 0.1, 0.045, s * 0.013);
+      caja(0.05, 0.05, 0.075, METAL, 0.32, 0.02); pon(new THREE.TorusGeometry(0.052, 0.007, 6, 16), METAL, 0.4, 0.005, 0, 0, Math.PI / 2); caja(0.045, 0.03, 0.04, METAL, -0.13, 0.05); forma(EMP, 0.036, NOGAL, -0.07, -0.03); pon(new THREE.TorusGeometry(0.03, 0.0045, 6, 12), METAL, -0.005, -0.055, 0); caja(0.012, 0.035, 0.012, METAL, -0.005, -0.05);
+      const palas = [-1, 1].map((s) => { const q = new THREE.Group(); q.position.set(0.32, 0.035, s * 0.03); const c = new THREE.CatmullRomCurve3([[0, 0], [-0.012, 0.1], [-0.05, 0.21], [-0.095, 0.29], [-0.09, 0.325]].map(([x, z]) => new THREE.Vector3(x, 0, s * z))); const o = new THREE.Mesh(new THREE.TubeGeometry(c, 14, 0.0135, 7), M(METAL)); o.scale.y = 1.7; q.add(o); const p = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), M(ACERO)); p.position.set(-0.092, 0, s * 0.322); q.add(p); g.add(q); return q; });
+      const cu = new THREE.Group(), gc = new THREE.CylinderGeometry(0.0042, 0.0042, 1, 6), ts = [0, 1].map(() => { const o = new THREE.Mesh(gc, M(0xf4efe0)); cu.add(o); return o; }), centro = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.05, 6), M(0xa33b2a)); centro.rotation.x = Math.PI / 2; cu.add(centro); g.add(cu);
+      const vi = viroteModelo(); g.add(vi);
+      const A = new THREE.Vector3(), P = new THREE.Vector3(), d = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0), REP = 0.2, LISTA = -0.118;
+      g.userData.nuez = (k) => REP + (LISTA - REP) * k;
+      // k: 0 = cuerda suelta, 1 = enganchada atrás. Cuanto más atrás, más se doblan las palas
+      g.userData.tensar = (k, conVirote = true) => {
+        P.set(g.userData.nuez(k), 0.053, 0);
+        palas.forEach((q, n) => { const s = n ? 1 : -1; q.rotation.y = -s * Math.max(-0.05, k) * 0.42; q.updateMatrix(); A.set(-0.092, 0.012, s * 0.322).applyMatrix4(q.matrix); d.copy(A).sub(P); const l = d.length(), o = ts[n]; o.position.copy(P).addScaledVector(d, 0.5); o.scale.set(1, l, 1); o.quaternion.setFromUnitVectors(U, d.normalize()); });
+        centro.position.copy(P); vi.position.set(LISTA + 0.215, 0.056, 0); vi.visible = conVirote;
+      };
+      g.userData.virote = vi; g.userData.tensar(1); quedan = [cu, vi, ...palas]; break; }
     case 'arco': {
       // arco recurvo: palas de madera, empuñadura de cuero, cuerda (se tensa) y la flecha puesta
       const pal = (s) => { const c = new THREE.CatmullRomCurve3([[0.03, 0.05], [0.055, 0.16], [0.03, 0.34], [-0.055, 0.5], [-0.095, 0.58], [-0.07, 0.64]].map(([x, y]) => new THREE.Vector3(x, y * s, 0))); const q = new THREE.TubeGeometry(c, 16, 0.017, 7); return pon(q, 0x9a5a2c, 0, 0, 0); }; pal(1); pal(-1);
@@ -327,10 +341,8 @@ export function modeloArma(tipo) {
       const cu = new THREE.Group(); g.add(cu); const gc = new THREE.CylinderGeometry(0.0035, 0.0035, 1, 5), t1 = new THREE.Mesh(gc, M(0xf4efe0)), t2 = new THREE.Mesh(gc, M(0xf4efe0)); cu.add(t1, t2);
       const fl = flechaModelo(); g.add(fl);
       const A = new THREE.Vector3(-0.075, 0.635, 0), B = new THREE.Vector3(-0.075, -0.635, 0), P = new THREE.Vector3(), d = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0);
-      g.userData.tensar = (k, conFlecha = true) => { P.set(-0.075 - k * 0.33, 0, 0); for (const [o, X] of [[t1, A], [t2, B]]) { d.copy(X).sub(P); const l = d.length(); o.position.copy(P).addScaledVector(d, 0.5); o.scale.set(1, l, 1); o.quaternion.setFromUnitVectors(U, d.normalize()); } fl.position.set(P.x + 0.36, 0.012, 0.02); fl.visible = conFlecha; };
+      g.userData.flecha = fl; g.userData.tensar = (k, conFlecha = true, lado = 1) => { P.set(-0.075 - k * 0.33, lado < 0 ? 0.05 : 0, lado < 0 ? -0.03 : 0); for (const [o, X] of [[t1, A], [t2, B]]) { d.copy(X).sub(P); const l = d.length(); o.position.copy(P).addScaledVector(d, 0.5); o.scale.set(1, l, 1); o.quaternion.setFromUnitVectors(U, d.normalize()); } fl.position.set(P.x + 0.36, lado < 0 ? P.y : 0.012, lado < 0 ? P.z : 0.02); fl.visible = conFlecha; };
       g.userData.tensar(0); quedan = [cu, fl]; break; }
-    case 'cuchillo':
-      forma([[0.06, -0.026], [0.3, -0.022], [0.39, 0.018], [0.3, 0.026], [0.06, 0.026]], 0.006, 0xdfe6e9); caja(0.018, 0.085, 0.03, METAL, 0.055, 0); tubo(0.018, 0.13, NOGAL, -0.015, 0); tubo(0.021, 0.016, METAL, -0.085, 0); break;
     case 'taser':
       caja(0.24, 0.1, 0.06, 0xffd23f); forma(EMP, 0.045, 0x222222, -0.05, -0.04); caja(0.05, 0.05, 0.07, 0x222222, 0.13, 0.005); for (const s of [-1, 1]) caja(0.03, 0.012, 0.012, 0x3ec1ff, 0.165, 0.005, s * 0.02); caja(0.1, 0.012, 0.03, 0x222222, 0, 0.056); break;
     default: // rifle
@@ -348,63 +360,138 @@ export function flechaModelo(g = 1) {            // g = grosor (las que vuelan v
   return f;
 }
 
+// Virote de ballesta: corto, gordito y con dos plumas a los lados
+export function viroteModelo(g = 1) {
+  const f = new THREE.Group(), L = (c) => new THREE.MeshLambertMaterial({ color: c, emissive: g > 1 ? c : 0, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+  const a = new THREE.Mesh(new THREE.CylinderGeometry(0.0075 * g, 0.0075 * g, 0.4, 7), L(g > 1 ? 0xf0d9a8 : 0xc9a06a)); a.rotation.z = Math.PI / 2; f.add(a);
+  const p = new THREE.Mesh(new THREE.ConeGeometry(0.0155 * g, 0.065, 4), L(0xb9c2cc)); p.rotation.z = -Math.PI / 2; p.position.x = 0.23; f.add(p);
+  for (const [k, c] of [[0.35, 0xff2f55], [Math.PI - 0.35, 0xff2f55], [Math.PI / 2, 0xffffff]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.03 * g), L(c)), h = new THREE.Group(); h.rotation.x = k - Math.PI / 2; q.position.set(-0.14, 0.018 * g, 0); h.add(q); f.add(h); }
+  return f;
+}
+
 // Arma en tu mano (primera persona): se coloca abajo a la derecha de la cámara
-export function ponerArmaMano(E, tipo) {
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), ABAJO = new THREE.Vector3(0, -1, 0);
+const tramo = (x, a, b) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const mezcla = (a, b, k) => a + (b - a) * k;
+export function ponerArmaMano(E, tipo, eq) {
+  E.mano.userData.estela?.quitar();
   for (const h of [...E.mano.children]) { E.mano.remove(h); liberar(h); }
+  E.mano.position.set(0, 0, 0); E.mano.rotation.set(0, 0, 0);
   if (!tipo) return;
   const arma = new THREE.Group(); E.mano.add(arma);
-  // las manos que la sujetan (guantes)
+  // las manos que la sujetan (guantes), con su antebrazo hacia (bx, by, bz)
   const piel = new THREE.MeshLambertMaterial({ color: 0x3a3f4a }), manga = new THREE.MeshLambertMaterial({ color: E.colorManga || 0x4b5563 });
-  const manoEn = (x, y, z, bx, by, bz) => { const h = new THREE.Group(); h.position.set(x, y, z); const p = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), piel); p.scale.set(0.95, 1.05, 1.2); h.add(p); for (let k = 0; k < 4; k++) { const d = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.032, 3, 6), piel); d.position.set(-0.03, 0.018 - k * 0.021, -0.014); d.rotation.set(0.2, 0, Math.PI / 2); h.add(d); } const v = new THREE.Vector3(bx, by, bz), b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.043, 0.42, 9), manga); b.position.copy(v).multiplyScalar(0.23); b.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.normalize()); h.add(b); arma.add(h); return h; };
-  const a = modeloArma(tipo), cu = tipo === 'cuchillo', ar = tipo === 'arco';
-  a.rotation.y = Math.PI / 2;         // el modelo apunta a +x; la cámara mira a -z
-  a.scale.setScalar(cu ? 0.9 : ar ? 0.8 : 0.72);
-  const pos = cu ? [0.2, -0.2, -0.5] : ar ? [0.13, -0.1, -0.62] : [0.2, -0.2, -0.5];
-  a.position.set(...pos); if (cu) a.rotation.z = 0.35; if (ar) a.rotation.x = -0.38;
-  arma.add(a);
-  let mano2 = null;
-  if (cu) manoEn(0.2, -0.22, -0.48, 0.3, -0.5, 0.9);
-  else if (ar) { manoEn(0.13, -0.1, -0.64, -0.5, -0.45, 0.9); mano2 = manoEn(0.12, -0.1, -0.4, 0.6, -0.35, 0.9); }
-  else if (tipo === 'pistolas') { manoEn(0.2, -0.27, -0.46, 0.25, -0.5, 0.9); const b = modeloArma('pistolas'); b.rotation.y = Math.PI / 2; b.scale.setScalar(0.72); b.position.set(-0.2, -0.2, -0.5); arma.add(b); manoEn(-0.2, -0.27, -0.46, -0.25, -0.5, 0.9); }
-  else { manoEn(0.2, -0.28, -0.44, 0.3, -0.5, 0.9); manoEn(0.185, -0.235, tipo === 'subfusil' ? -0.62 : -0.74, -0.65, -0.55, 0.9); }
+  const manoEn = (x, y, z, bx, by, bz) => { const h = new THREE.Group(); h.position.set(x, y, z); const p = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), piel); p.scale.set(0.95, 1.05, 1.2); h.add(p); for (let k = 0; k < 4; k++) { const d = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.032, 3, 6), piel); d.position.set(-0.03, 0.018 - k * 0.021, -0.014); d.rotation.set(0.2, 0, Math.PI / 2); h.add(d); } const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.043, 0.42, 9), manga); h.add(b); h.userData.brazo = b; brazoHacia(h, bx, by, bz); arma.add(h); return h; };
+  const cu = tipo === 'cuchillo', ar = tipo === 'arco', ba = tipo === 'ballesta', a = modeloArma(tipo, eq);
+  a.scale.setScalar(cu ? 0.92 : ar ? 0.8 : 0.72);
+  const u = { retroceso: 0, tipo, flashes: [], tFlash: 0, arma, modelo: a, apunta: 0, tension: 0, recarga: 0, q: 0 };
+  if (cu) {
+    arma.add(a); const h = manoEn(-0.015, 0, 0, 0, 0, 1); h.userData.brazo.removeFromParent(); a.add(h); h.scale.setScalar(1.08); h.rotation.set(Math.PI, 0, Math.PI / 2);
+    u.brazo = h.userData.brazo; arma.add(u.brazo); u.estela = new Estela(E.mano, colorEspada(eq));
+  } else if (ar) {
+    // el arco un poco inclinado hacia la derecha (como se sujeta de verdad) y la flecha recta hacia la mira
+    const pv = new THREE.Group(); pv.position.set(0.165, -0.165, -0.56); pv.rotation.z = -0.36; pv.add(a); a.rotation.y = Math.PI / 2; arma.add(pv); u.pivote = pv;
+    manoEn(0.16, -0.185, -0.575, -0.5, -0.5, 0.9); u.mano2 = manoEn(0.12, -0.1, -0.5, 0.6, -0.45, 0.9); u.mano2.scale.setScalar(0.86); a.userData.flecha.scale.set(1, 1.45, 1.45);
+  } else {
+    a.rotation.y = Math.PI / 2; a.position.set(0.2, -0.2, -0.5); arma.add(a);    // el modelo apunta a +x; la cámara mira a -z
+    if (tipo === 'pistolas') { manoEn(0.2, -0.27, -0.46, 0.25, -0.5, 0.9); const b = modeloArma('pistolas'); b.rotation.y = Math.PI / 2; b.scale.setScalar(0.72); b.position.set(-0.2, -0.2, -0.5); arma.add(b); manoEn(-0.2, -0.27, -0.46, -0.25, -0.5, 0.9); }
+    else { u.mano2 = manoEn(0.2, -0.28, -0.44, 0.3, -0.5, 0.9); manoEn(0.185, -0.235, tipo === 'subfusil' ? -0.62 : ba ? -0.68 : -0.74, -0.65, -0.55, 0.9); }
+  }
   // fogonazo en la boca del cañón (se enciende un instante al disparar)
-  const flashes = [];
-  if (!cu && !ar && tipo !== 'ballesta') {
+  if (!cu && !ar && !ba) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const forma = new THREE.Shape();
     for (let k = 0; k < 16; k++) { const r = k % 2 ? 0.045 : 0.13, a = k * Math.PI / 8; forma[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
     for (const x of tipo === 'pistolas' ? [0.2, -0.2] : [0.2]) {
       const f = new THREE.Mesh(new THREE.ShapeGeometry(forma), mat);
       f.position.set(x, -0.19, tipo === 'pistolas' ? -0.68 : tipo === 'sniper' ? -1.25 : tipo === 'subfusil' ? -0.78 : -1.02); f.visible = false;
-      arma.add(f); flashes.push(f);
+      arma.add(f); u.flashes.push(f);
     }
   }
-  E.mano.userData = { retroceso: 0, tipo, flashes, tFlash: 0, arma, modelo: a, mano2, apunta: 0, tension: 0, recarga: 0 };
+  E.mano.userData = u;
 }
+// antebrazo de una mano: sale de la muñeca hacia (x, y, z)
+// (si se da "arma", la dirección es la de la cámara aunque el arma esté girada)
+function brazoHacia(h, x, y, z, largo = 0.42, arma = null) { const b = h.userData.brazo; _v.set(x, y, z).normalize(); if (arma) _v.applyQuaternion(_q.copy(arma.quaternion).multiply(h.quaternion).invert()); b.position.copy(_v).multiplyScalar(largo / 2 + 0.02); b.scale.y = largo / 0.42; b.quaternion.setFromUnitVectors(ABAJO, _v); }
 
-export function estocada(E) { if (E.mano.userData) E.mano.userData.estocada = 1; }
+// Empieza un corte con la espada (n = 0 o 1: de derecha a izquierda o al revés)
+export function estocada(E, n = 0) { const u = E.mano.userData; if (u && u.tipo === 'cuchillo') { u.atq = 0; u.nAtq = n % 2; } }
+export const enCorte = (E) => E.mano.userData?.atq != null && E.mano.userData.atq < 0.7;
+// la cámara acompaña el corte: se inclina hacia el lado y se agacha un poco, como las piernas
+export function camaraCorte(E) {
+  const u = E.mano.userData, t = u && u.atq; if (t == null) return;
+  const s = u.nAtq ? -1 : 1, ida = tramo(t, 0.02, 0.13) * (1 - tramo(t, 0.14, 0.3)), pega = tramo(t, 0.14, 0.3) * (1 - tramo(t, 0.42, 0.95));
+  E.camera.rotation.z += s * (pega * 0.075 - ida * 0.035); E.camera.rotation.y += s * (pega * 0.03 - ida * 0.02); E.camera.rotation.x -= pega * 0.02; E.camera.position.y -= pega * 0.13 + ida * 0.06;
+}
 
 export function retroceso(E, fuerza = 1) { const u = E.mano.userData; if (!u) return; u.retroceso = Math.min(1.5, (u.retroceso || 0) + fuerza); u.tFlash = 0.055; for (const f of u.flashes || []) { f.rotation.z = Math.random() * 6; f.scale.setScalar(0.8 + Math.random() * 0.6 + fuerza * 0.3); } }
 
-// op: { apunta (0/1, lleva el arma al centro), tension (0..1, arco), recarga (0..1), corre }
+// op: { apunta (0/1, lleva el arma al centro), tension (0..1, arco), recarga (0/1), prog (0..1, por dónde va la recarga),
+//       dur (s que dura la recarga), flecha (¿queda flecha puesta?), gira }
 export function animarMano(E, dt, andando, op = {}) {
-  const u = E.mano.userData || {};
+  const u = E.mano.userData || {}, propia = u.tipo === 'arco' || u.tipo === 'ballesta' || u.tipo === 'cuchillo';
   u.retroceso = Math.max(0, (u.retroceso || 0) - dt * 6);
   u.tFlash = Math.max(0, (u.tFlash || 0) - dt);
   for (const f of u.flashes || []) f.visible = u.tFlash > 0;
-  u.estocada = Math.max(0, (u.estocada || 0) - dt * 4);
-  const est = Math.sin(Math.min(1, u.estocada) * Math.PI);   // adelante y atrás
   u.paso = (u.paso || 0) + dt * (andando ? 9 : 2);
   const ap = u.apunta = (u.apunta || 0) + ((op.apunta ? 1 : 0) - (u.apunta || 0)) * Math.min(1, dt * 14), q = 1 - ap * 0.85;
-  const rec = u.recarga = (u.recarga || 0) + ((op.recarga > 0 ? 1 : 0) - (u.recarga || 0)) * Math.min(1, dt * 9);
-  E.mano.position.set((Math.sin(u.paso) * (andando ? 0.012 : 0.003)) * q - est * 0.12, (Math.abs(Math.cos(u.paso)) * (andando ? 0.015 : 0.004)) * q + est * 0.05 - rec * 0.13, u.retroceso * 0.08 - est * 0.3);
-  E.mano.rotation.set(u.retroceso * 0.12 * (1 - ap * 0.6) - rec * 0.5, est * 0.5, rec * 0.35);
-  if (u.arma) {
-    const dobles = u.tipo === 'pistolas';
-    u.arma.position.set(dobles || u.tipo === 'arco' ? 0 : -0.2 * ap, (dobles ? 0.05 : u.tipo === 'arco' ? 0.03 : 0.118) * ap, (dobles ? 0.02 : 0.08) * ap);
-    if (u.modelo.userData.giro) { u.vgiro = (u.vgiro || 0) + ((op.gira ? 34 : 0) - (u.vgiro || 0)) * Math.min(1, dt * 4); u.modelo.userData.giro.rotation.x += u.vgiro * dt; }
-    if (u.modelo.userData.tensar) { u.tension += ((op.tension || 0) - u.tension) * Math.min(1, dt * 22); u.modelo.userData.tensar(u.tension, !(op.recarga > 0) && op.flecha !== false); if (u.mano2) { u.mano2.position.set(0.135, -0.1, -0.545 + u.tension * 0.265); u.mano2.visible = !(op.recarga > 0.0) || true; } const te = u.tension > 0.95 ? Math.sin(performance.now() / 18) * 0.0015 : 0; E.mano.position.x += te; }
+  const rec = u.recarga = (u.recarga || 0) + ((op.recarga > 0 && !propia ? 1 : 0) - (u.recarga || 0)) * Math.min(1, dt * 9);
+  E.mano.position.set((Math.sin(u.paso) * (andando ? 0.012 : 0.003)) * q, (Math.abs(Math.cos(u.paso)) * (andando ? 0.015 : 0.004)) * q - rec * 0.13, u.retroceso * 0.08);
+  E.mano.rotation.set(u.retroceso * 0.12 * (1 - ap * 0.6) - rec * 0.5, 0, rec * 0.35);
+  if (!u.arma) return;
+  const dobles = u.tipo === 'pistolas';
+  u.arma.position.set(dobles || u.tipo === 'arco' || u.tipo === 'cuchillo' ? 0 : -0.2 * ap, (dobles ? 0.05 : u.tipo === 'arco' ? 0.03 : 0.118) * ap, (dobles ? 0.02 : 0.08) * ap); u.arma.rotation.set(0, 0, 0);
+  if (u.modelo.userData.giro) { u.vgiro = (u.vgiro || 0) + ((op.gira ? 34 : 0) - (u.vgiro || 0)) * Math.min(1, dt * 4); u.modelo.userData.giro.rotation.x += u.vgiro * dt; }
+  // la recarga avanza sola, sin saltos, y se va ajustando a lo que dice el servidor
+  if (op.recarga > 0 && op.prog !== undefined) { u.q = u.q > 0 ? u.q + dt / (op.dur || 1) : 0.001; u.q = Math.min(1, u.q + (op.prog - u.q) * Math.min(1, dt * 6)); } else u.q = 0;
+  if (u.tipo === 'arco') manoArco(E, u, dt, op); else if (u.tipo === 'ballesta') manoBallesta(E, u, dt, op); else if (u.tipo === 'cuchillo') manoEspada(u, dt);
+}
+
+// El arco: la mano derecha va siempre en la cuerda; al recargar baja a por otra flecha y la coloca
+function manoArco(E, u, dt, op) {
+  const te = u.tension += ((op.tension || 0) - u.tension) * Math.min(1, dt * 22), T = u.modelo.userData, h = u.mano2, q = u.q, rec = q > 0;
+  const fuera = rec ? tramo(q, 0, 0.35) * (1 - tramo(q, 0.42, 0.9)) : 0;
+  T.tensar(te, rec ? q > 0.38 : op.flecha !== false, -1);
+  _p.set(-0.075 - te * 0.33, 0.05, -0.03).multiplyScalar(0.8); _p.set(_p.z, _p.y, -_p.x).applyAxisAngle(_v.set(0, 0, 1), u.pivote.rotation.z).add(u.pivote.position);   // donde se coge la cuerda
+  const ox = fuera * 0.2, oy = -fuera * 0.36, oz = fuera * 0.14;
+  h.position.set(_p.x + 0.03 + ox, _p.y - 0.026 + oy, _p.z + 0.03 + oz); brazoHacia(h, 0.62, -0.42 - te * 0.1, 0.85 - te * 0.25);
+  if (rec && q > 0.38) { T.flecha.position.x -= oz / 0.8; T.flecha.position.y += oy / 0.8; T.flecha.position.z += ox / 0.8; T.flecha.rotation.set(0, 0, fuera * 0.5); } else T.flecha.rotation.set(0, 0, 0);
+  if (te > 0.95) E.mano.position.x += Math.sin(performance.now() / 18) * 0.0015;
+}
+
+// La ballesta. Recarga: la baja, engancha la cuerda con la mano, tira hasta el «clac», pone un virote y vuelve a apuntar
+function manoBallesta(E, u, dt, op) {
+  const q = u.q, rec = q > 0, T = u.modelo.userData, h = u.mano2, baja = rec ? tramo(q, 0, 0.16) * (1 - tramo(q, 0.86, 1)) : 0;
+  const tira = tramo(q, 0.25, 0.52), quiere = rec ? tira * tira * 0.35 + tira * 0.65 : op.flecha === false ? 0 : 1;
+  u.tension += (quiere - u.tension) * Math.min(1, dt * (quiere < u.tension ? 60 : 30));
+  const vibra = rec && q < 0.09 ? Math.sin(q * 520) * 0.05 * (1 - q / 0.09) : 0, clac = rec ? tramo(q, 0.51, 0.53) * (1 - tramo(q, 0.53, 0.6)) : 0, esfuerzo = tira > 0.05 && tira < 1 ? Math.sin(performance.now() / 22) * 0.0022 * tira : 0;
+  T.tensar(u.tension + vibra, rec ? q > 0.6 : op.flecha !== false);
+  // gira sobre sí misma (no sobre tus ojos): se tumba hacia el centro para que se vean bien el carril y la cuerda
+  const arma = u.arma, tr = tira * (1 - tramo(q, 0.52, 0.6)); arma.rotation.set(0.1 * baja - tr * 0.05, 0.34 * baja, 0.72 * baja + esfuerzo * 2);
+  _v.set(0.2, -0.2, -0.5); _p.copy(_v).applyEuler(arma.rotation); arma.position.add(_v).sub(_p); arma.position.x += -0.05 * baja + esfuerzo; arma.position.y += 0.05 * baja - clac * 0.014 - tr * 0.012; arma.position.z += tr * 0.05 - 0.05 * baja;
+  // la mano derecha: empuñadura -> cuerda -> atrás -> a por el virote -> carril -> empuñadura
+  const E3 = 0.72, enArma = (x, y, z) => _p.set(0.2 + z * E3, -0.2 + y * E3, -0.5 - x * E3);
+  const nuez = T.nuez(u.tension), aCuerda = tramo(q, 0.12, 0.24), suelta = tramo(q, 0.53, 0.64), vuelve = tramo(q, 0.64, 0.78), fin = tramo(q, 0.82, 0.93);
+  let x = 0.2, y = -0.28, z = -0.44; const va = (k) => { x = mezcla(x, _p.x, k); y = mezcla(y, _p.y, k); z = mezcla(z, _p.z, k); };
+  if (rec) { enArma(nuez - 0.03, 0.115, 0.03); va(aCuerda); _p.set(0.46, -0.52, -0.22); va(suelta); enArma(-0.02, 0.125, 0.03); va(vuelve); _p.set(0.2, -0.28, -0.44); va(fin); }
+  h.position.set(x, y, z); h.rotation.set(0, 0, 0); const fu = rec ? aCuerda * (1 - fin) : 0; brazoHacia(h, mezcla(0.3, 0.95, fu), mezcla(-0.5, -0.2, fu), mezcla(0.9, 0.5, fu), rec ? 0.75 : 0.42, arma);
+  // el virote viene en la mano hasta que se queda en el carril
+  const lleva = rec ? 1 - vuelve : 0, vi = T.virote; vi.rotation.set(0, -0.35 * lleva, 0.3 * lleva);
+  if (lleva > 0) { _v.set(-(z + 0.5) / E3 + 0.1, (y + 0.2) / E3 - 0.05, (x - 0.2) / E3 - 0.05); vi.position.lerp(_v, lleva); }
+}
+
+// La espada: quieta delante, o en mitad de un corte (con su estela)
+function manoEspada(u, dt) {
+  const a = u.modelo, t = u.t = (u.t || 0) + dt, K = TUYA[u.nAtq || 0];
+  if (u.atq != null) {
+    const antes = u.atq, ahora = Math.min(1, antes + dt / CORTE);
+    for (let k = 1; k <= 6; k++) { const f = antes + (ahora - antes) * k / 6; if (f > 0.13 && f < 0.42) { enClave(K, f, _p, _q); u.estela.apunta(_p, _q, t - dt * (1 - k / 6), 0.92); } }
+    u.atq = ahora >= 1 ? null : ahora;
   }
+  enClave(K, u.atq ?? 0, a.position, a.quaternion); u.estela.pinta(t);
+  // el antebrazo viene siempre de abajo a la derecha, donde está tu hombro
+  _v.set(-0.03, 0, 0).applyQuaternion(a.quaternion).add(a.position); _p.set(0.42, -0.66, -0.02).sub(_v); const L = _p.length(); _p.divideScalar(L);
+  u.brazo.position.copy(_v).addScaledVector(_p, L / 2 + 0.02); u.brazo.scale.set(1, L / 0.42, 1); u.brazo.quaternion.setFromUnitVectors(ABAJO, _p);
 }
 
 // ============================================================

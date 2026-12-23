@@ -14,11 +14,12 @@ import { construirBandera } from '../mapas3d.js';
 import { girarEntrada } from '../compartido/fps.mjs';
 import { BAN, pasoBandera, direccion, primera3, rayoJugador, posFlecha, FLECHA, escaleraEn } from '../compartido/bandera.mjs';
 import * as Bombas from '../bombas3d.js';
-import { empunar, soltar } from '../empunar.js';
+import * as Cuerpos from '../cuerpos3d.js';
+import { empunar, empezarCorte, soltar } from '../empunar.js';
 import { sonido, vibrar } from '../audio.js';
 import { fotoCara } from '../personaje.js';
 
-const ICONO_ARMA = { cuchillo: '🔪', mina: '💣', bomba: '💣', sniper: '🎯', escopeta: '💥', ballesta: '🏹', arco: '🏹', minigun: '🔫', rifle: '🔫', subfusil: '🔫', pistolas: '🔫' };
+const ICONO_ARMA = { cuchillo: '⚔️', mina: '💣', bomba: '💣', sniper: '🎯', escopeta: '💥', ballesta: '🏹', arco: '🏹', minigun: '🔫', rifle: '🔫', subfusil: '🔫', pistolas: '🔫' };
 
 const { THREE } = M;
 const COLOR = { rojo: '#ff4d6d', azul: '#4cc9f0' };
@@ -69,6 +70,7 @@ export function iniciar(vista) {
   B.pisadas.count = 0; E.mundo.add(B.pisadas);
   // el minimapa se amplía al tocarlo; ampliado, se esconde con el botón ESCONDER (o tocando el mapa)
   B.zonaMapa = { x: 0, y: 28, w: 250, h: 172 };
+  Cuerpos.iniciar(vista);
   B.flechas = new Map(); B.clavadas = []; B.golpes = []; B.culatazo = 0; B.sens = leerSens();
   M.controlMirar(vista, B.mira, {
     zonaMapa: (x, y) => { const z = B.zonaMapa; return x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h; },
@@ -119,7 +121,8 @@ function pintarPanel(vista, yo, f) {
   const b = vista.init.mapa.bases[yo.eq];
   const enBase = !yo.m && Math.hypot(yo.x - b.x, yo.y - b.y) < 250;
   if (!enBase) B.cerradoBase = false;
-  const mostrar = yo.m || (f.tj < 10 && !B.panelCerrado) || (enBase && !B.cerradoBase && f.tj >= 10);
+  const mostrar = (yo.m && yo.mt < vista.init.tReaparecer - 1.4) ||      // primero se ve la caída y luego el panel
+    (f.tj < 10 && !B.panelCerrado) || (enBase && !B.cerradoBase && f.tj >= 10);
   d.classList.toggle('oculto', !mostrar);
   if (!mostrar) return;
   const firma = yo.pr + (yo.m ? '1' : enBase ? 'b' : '0') + B.sens;
@@ -130,7 +133,7 @@ function pintarPanel(vista, yo, f) {
   d.innerHTML = `<div class="ea-tit">${yo.m ? 'Elige arma para reaparecer' : enBase && f.tj >= 10 ? 'Estás en tu base: puedes cambiar de arma' : 'Elige tu arma (o cámbiala luego en tu base)'}
       ${yo.m ? '' : '<button data-cerrar>✕</button>'}</div>
     <div class="ea-lista">${Object.entries(A).map(([id, a]) => `<button data-arma="${id}" class="${yo.pr === id ? 'sel' : ''}"><b>${a.nombre}</b><small>${a.desc}</small></button>`).join('')}</div>
-    <div class="ea-pie"><span>${window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Clic en el juego para apuntar con el ratón · clic izquierdo: disparar · derecho: mirilla · Espacio: saltar · R: recargar · Q: cuchillo' : 'Arrastra el dedo por la derecha para apuntar y pulsa DISPARAR (puedes seguir apuntando sin soltarlo)'}</span>
+    <div class="ea-pie"><span>${window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Clic en el juego para apuntar con el ratón · clic izquierdo: disparar · derecho: mirilla · Espacio: saltar · R: recargar · Q: espada' : 'Arrastra el dedo por la derecha para apuntar y pulsa DISPARAR (puedes seguir apuntando sin soltarlo)'}</span>
       <span class="ea-sens">Sensibilidad <button data-sens="-">−</button><b>${Math.round(B.sens * 100)}%</b><button data-sens="+">+</button></span></div>`;
 }
 
@@ -198,7 +201,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   // ---------- cámara ----------
   // el culatazo sube la mira un poco y vuelve solo (casi todo)
   if (B.culatazo > 0) { const q = Math.min(B.culatazo, B.culatazo * dt * 7 + 0.0004); B.culatazo -= q; B.mira.incl = Math.max(-BAN.INCL, B.mira.incl - q * 0.75); B.mandaMira = true; }
-  if (yo) M.ponerCamara(E, yo.x, yo.y, B.mira.giro, B.mira.incl, yoD && yoD.m ? 3.5 : BAN.OJO / 40, yo.z || 0);
+  const muerto = !!(yoD && yoD.m); if (!muerto) { B.C.mia = false; B.C.cam = null; }
+  if (yo && !(muerto && B.C.mia && Cuerpos.camaraMuerte(vista, yo, dt))) { M.ponerCamara(E, yo.x, yo.y, B.mira.giro, B.mira.incl, BAN.OJO / 40, yo.z || 0); if (!muerto) { M.camaraCorte(E); Cuerpos.sacudirCamara(vista, dt); } }
+  if (yo && !muerto && f.tj > 3) Cuerpos.miCuerpo(vista);      // mi cuerpo, preparado y escondido
   Bombas.dibujar(vista, f, yoD, yo, dt, t);
   // ---------- apuntar con la mirilla (botón APUNTAR) y tensar el arco ----------
   const mandos = (vista.entrada && vista.entrada.b) || {}, A = yoD && I.armas[yoD.ar], vivo = !!(yoD && !yoD.m), recargando = !!(yoD && yoD.rc);
@@ -214,8 +219,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   if (Math.abs(E.camera.fov - fov) > 0.05) { E.camera.fov = fov; E.camera.updateProjectionMatrix(); }
   B.zoom = apunto && yoD.ar === 'sniper' && B.aumento > 2.2;
   E.mano.visible = vivo && !B.zoom && !(yo && vista.pred && vista.pred.esc);
-  if (yoD && yoD.ar !== B.armaMano) { B.armaMano = yoD.ar; E.colorManga = new THREE.Color(COLOR[yoD.eq]).multiplyScalar(0.75).getHex(); M.ponerArmaMano(E, yoD.ar); }
-  M.animarMano(E, dt, yo && Math.hypot(yo.vx, yo.vy) > 60 && !(yo.z > 0 && yoD.su < 0), { apunta: apunto, tension: B.tension, recarga: recargando ? 1 : 0, gira: puls, flecha: !!(yoD && yoD.mu[0] > 0) });
+  if (yoD && yoD.ar !== B.armaMano) { B.armaMano = yoD.ar; E.colorManga = new THREE.Color(COLOR[yoD.eq]).multiplyScalar(0.75).getHex(); M.ponerArmaMano(E, yoD.ar, yoD.eq); }
+  M.animarMano(E, dt, yo && Math.hypot(yo.vx, yo.vy) > 60 && !(yo.z > 0 && yoD.su < 0), { apunta: apunto, tension: B.tension, recarga: recargando ? 1 : 0, prog: recargando ? 1 - yoD.rc : 0, dur: recargando ? I.armas[yoD.pr].recarga : 1, gira: puls, flecha: !!(yoD && yoD.mu[0] > 0) });
+  if (yoD && yoD.ar === 'ballesta') { const q = E.mano.userData.q || 0, a = B.qAnt || 0; if (a < 0.52 && q >= 0.52) sonido.clac(0.9); if (a < 0.79 && q >= 0.79) sonido.toc?.(0.35); B.qAnt = q; }
   // ¿a quién apunto? (la mirilla se pone roja)
   B.sobreRival = vivo && A && yo ? apuntando(vista, estado, datos, yo, yoD) : null;
   // el instante que veo en pantalla viaja con cada disparo (así el servidor acierta aunque haya retraso)
@@ -229,6 +235,8 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     if (!d) continue;
     vistos.add(p.id);
     let g = B.modelos.get(p.id);
+    // su cuerpo está cayendo: lo mueve cuerpos3d.js. Si reaparece antes de que acabe, se acaba de golpe
+    if (g && g.userData.cayendo) { if (d.m) continue; Cuerpos.terminar(vista, g.userData.cayendo); }
     if (!g) {
       const info = vista.jugadoresSala.get(p.id) || { color: '#ccc', nombre: '?' };
       g = M.crearPersonaje(info.color, info.nombre, COLOR[d.eq], info.quien);
@@ -237,8 +245,10 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
       M.vestirJugador(g, info, COLOR[d.eq]);
       E.mundo.add(g); B.modelos.set(p.id, g);
     }
-    g.visible = !d.m;
-    if (d.m) { if (g.userData.sombra) g.userData.sombra.visible = false; if (g.userData.laser) g.userData.laser.visible = false; continue; }
+    // la noticia de que ha muerto llega un pelín antes que la caída: mientras tanto se le deja de pie
+    if (d.m && g.userData.vivo && (g.userData.tEspera = (g.userData.tEspera || 0) + dt) < 0.7) continue;
+    g.visible = !d.m; g.userData.vivo = !d.m; g.userData.tEspera = 0;
+    if (d.m) { Cuerpos.despegar(g.userData); if (g.userData.sombra) g.userData.sombra.visible = false; if (g.userData.laser) g.userData.laser.visible = false; continue; }
     g.position.set(M.m(p.x), M.m(p.z || 0), M.m(p.y));
     // láser rojo cuando un sniper está apuntando (¡cuidado!)
     const apunta = d.ar === 'sniper' && d.ap;
@@ -261,8 +271,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     a += dif * Math.min(1, dt * 15); B.giros.set(p.id, a);
     const u = g.userData, esc = d.es3 ? escaleraEn(I.mapa, { x: p.x, y: p.y, z: p.z || 0 }) : null;
     g.rotation.y = esc ? -Math.atan2(esc.dy, esc.dx) : -a;
-    if (u.enMano !== d.ar) { u.mano.clear(); u.mano.add(M.modeloArma(d.ar)); u.enMano = d.ar; if (u.pistola2) { u.pistola2.parent.remove(u.pistola2); u.pistola2 = null; } }
+    if (u.enMano !== d.ar) { u.mano.clear(); u.mano.add(M.modeloArma(d.ar, d.eq)); u.enMano = d.ar; if (u.estela) { u.estela.quitar(); u.estela = null; } u.atq = null; if (u.pistola2) { u.pistola2.parent.remove(u.pistola2); u.pistola2 = null; } }
     M.animarPersonaje(g, esc || d.su < 0 ? 0 : Math.hypot(p.vx, p.vy) / 40, dt);
+    const dolor = Cuerpos.reaccionar(g, dt);
     posturaCombate(u, d, esc, p, t, dt);
     // sombra redonda a los pies (también encima de un coche o de la torre)
     if (!u.sombra) { u.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })); u.sombra.rotation.x = -Math.PI / 2; E.mundo.add(u.sombra); }
@@ -273,9 +284,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     const opac = invisible ? (enemigo ? 0.1 : 0.4) : 1;
     if (u.opacAnt !== opac) { u.opacAnt = opac; g.traverse((o) => { if (o.material && !o.isSprite) { if (o.material.userData.transAnt === undefined) o.material.userData.transAnt = o.material.transparent; o.material.transparent = opac < 1 || o.material.userData.transAnt; o.material.opacity = opac; } }); }
     u.nombreSp.visible = !(invisible && enemigo);
-    u.mat.emissive?.setHex(d.mk && enemigo ? (Math.sin(t * 10) > 0 ? 0x880000 : 0x330000) : d.pt ? 0x333333 : 0x000000);
+    u.mat.emissive?.setHex(d.mk && enemigo ? (Math.sin(t * 10) > 0 ? 0x880000 : 0x330000) : dolor ? 0x7a0606 : d.pt ? 0x333333 : 0x000000);
   }
-  for (const [id, g] of B.modelos) if (!vistos.has(id)) { E.mundo.remove(g); if (g.userData.laser) E.mundo.remove(g.userData.laser); if (g.userData.sombra) E.mundo.remove(g.userData.sombra); B.modelos.delete(id); }
+  for (const [id, g] of B.modelos) if (!vistos.has(id)) { if (g.userData.cayendo) Cuerpos.terminar(vista, g.userData.cayendo); E.mundo.remove(g); if (g.userData.laser) E.mundo.remove(g.userData.laser); if (g.userData.sombra) E.mundo.remove(g.userData.sombra); B.modelos.delete(id); }
 
   // ---------- banderas ----------
   for (const eq of ['rojo', 'azul']) {
@@ -341,6 +352,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   B.pisadas.count = n;
 
   moverFlechas(vista, dt);
+  Cuerpos.actualizar(vista, dt);
   M.actualizarEfectos(E, dt);
   M.renderizar(E, W, H);
 
@@ -380,7 +392,7 @@ function posturaCombate(u, d, esc, p, t, dt) {
   if (d.ar === 'minigun') { const a = u.mano.children[0]?.userData.giro; if (a) { u.vGiro = (u.vGiro || 0) + ((d.gm || u.golpe > 0 ? 30 : 0) - (u.vGiro || 0)) * Math.min(1, dt * 4); a.rotation.x += u.vGiro * dt; } }
   // coge el arma con las dos manos y, si apunta, se la lleva a la cara (un rato también después de disparar)
   u.tDisparo = Math.max(0, (u.tDisparo || 0) - dt);
-  empunar(u, d.ar, { apunta: d.ap || u.tDisparo > 0, incl: d.p || 0, tension: d.tn || 0, recarga: d.rc || 0, corre: Math.min(1, Math.hypot(p.vx, p.vy) / 90), t, dt });
+  empunar(u, d.ar, { apunta: d.ap || u.tDisparo > 0, incl: d.p || 0, tension: d.tn || 0, recarga: d.rc || 0, flecha: d.mu[0] > 0, corre: Math.min(1, Math.hypot(p.vx, p.vy) / 90), t, dt });
   if (u.real) u.real.actualizar();
 }
 
@@ -405,12 +417,11 @@ function moverFlechas(vista, dt) {
     const t = f.recta ? Math.min(f.t, f.dura) : f.t; en(t, f.obj.position); en(t + 0.012, _d).sub(f.obj.position).normalize(); if (_d.lengthSq() > 0) f.obj.quaternion.setFromUnitVectors(EJE, _d);
     f.obj.scale.setScalar(tamFlecha(E, f.obj.position, 1.5, 3.2));
     en(Math.max(0, t - 0.13), _q); const L = _q.distanceTo(f.obj.position); f.est.visible = L > 0.05; f.est.position.copy(_q).add(f.obj.position).multiplyScalar(0.5); f.est.scale.set(f.obj.scale.x, L, f.obj.scale.x); f.est.quaternion.setFromUnitVectors(ARRIBA, _z.copy(f.obj.position).sub(_q).normalize());
-    if (f.recta && f.t >= f.dura) { quitarFlecha(B, E, n, f); if (f.clava) clavar(vista, f.obj, f.fin, _d.clone()); else E.mundo.remove(f.obj); }
+    if (f.recta && f.t >= f.dura) { quitarFlecha(B, E, n, f); if (f.clava) clavar(vista, f.obj, f.fin, _d.clone()); else if (f.a) { f.obj.scale.set(1, 0.7, 0.7); Cuerpos.clavar(vista, f.obj, f.fin, _d.clone(), f.a, 0.25); } else E.mundo.remove(f.obj); }
     else if (f.t > 4.2) { quitarFlecha(B, E, n, f); E.mundo.remove(f.obj); }
   }
   B.clavadas = B.clavadas.filter((f) => {
     f.t -= dt; if (f.t <= 0 || !f.obj.parent) { f.obj.parent?.remove(f.obj); return false; }
-    if (f.cuerpo) return true;                                  // clavada en alguien: se mueve con él
     const k = tamFlecha(E, f.fin, 1.3, 4.6) * Math.min(1, f.t * 2), ed = f.dur - f.t, tiembla = ed < 0.7 ? Math.sin(ed * 75) * 0.09 * (1 - ed / 0.7) : 0;
     f.obj.scale.setScalar(k); _d.copy(f.dir); _d.y += tiembla; _d.normalize(); f.obj.quaternion.setFromUnitVectors(EJE, _d); f.obj.position.copy(f.fin).addScaledVector(_d, 0.07 - 0.38 * k);
     return true;
@@ -420,7 +431,7 @@ function quitarFlecha(B, E, n, f) { B.flechas.delete(n); E.mundo.remove(f.est); 
 // La pared que se VE no siempre está justo donde choca (piedras que sobresalen…): se busca la de verdad con un rayo
 const rayo = new THREE.Raycaster();
 function superficie(vista, fin, dir) {
-  const B = vista.ban, E = B.E, fuera = new Set([...B.modelos.values(), ...B.clavadas.map((c) => c.obj), ...[...B.flechas.values()].flatMap((f) => [f.obj, f.est]), ...E.efectos.map((q) => q.obj)]);
+  const B = vista.ban, E = B.E, fuera = new Set([...B.modelos.values(), ...B.clavadas.map((c) => c.obj), ...[...B.flechas.values()].flatMap((f) => [f.obj, f.est]), ...E.efectos.map((q) => q.obj), B.C.gotas, ...B.C.cuerpos.flatMap((c) => [c.obj, c.g, c.arma && c.arma.o])]);
   rayo.camera = E.camera; rayo.set(_q.copy(fin).addScaledVector(dir, -1.6), dir); rayo.near = 0; rayo.far = 2.6;
   const h = rayo.intersectObjects(E.mundo.children.filter((o) => !fuera.has(o) && o.visible), true).find((q) => q.object.isMesh && !q.object.isSkinnedMesh && !q.object.material.transparent);
   return h ? h.point.clone() : fin;
@@ -429,12 +440,6 @@ function clavar(vista, obj, fin, dir) {
   fin = superficie(vista, fin, dir);
   const B = vista.ban, q = B.clavadas.length * 2.4; dir.y -= 0.55; dir.x += Math.cos(q) * 0.22; dir.z += Math.sin(q) * 0.22; dir.normalize(); B.clavadas.push({ obj, fin, dir, t: T_CLAVADA, dur: T_CLAVADA }); if (B.clavadas.length > 40) { const v = B.clavadas.shift(); v.obj.parent?.remove(v.obj); }
 }
-// clavada en el cuerpo de alguien (se ve unos segundos)
-function clavarEnCuerpo(vista, obj, fin, dir, id) {
-  const B = vista.ban, g = B.modelos.get(id); if (!g || id === vista.miId) { obj.parent?.remove(obj); return; }
-  obj.scale.setScalar(1.15); obj.position.copy(fin).addScaledVector(dir, -0.2); obj.quaternion.setFromUnitVectors(EJE, dir); g.updateMatrixWorld(true); g.attach(obj); B.clavadas.push({ obj, cuerpo: true, t: 5, dur: 5 });
-}
-
 function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
   const B = vista.ban, I = vista.init, base = Math.min(W, H);
   const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
@@ -488,7 +493,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
     M.rotulo(ctx, `❤ ${yoD.v}`, bx + bw / 2, by + 8, 13);
     if (yoD.es > 0) M.barra(ctx, bx, by - 12, bw * (yoD.es / 50), 8, 1, '#78dcff');
     // munición (encima de los botones)
-    if (yoD.ar === 'cuchillo') M.rotulo(ctx, '🔪 Cuchillo', W - base * 0.38, H * 0.42, 15, '#ffffff', 0.95, 'right');
+    if (yoD.ar === 'cuchillo') M.rotulo(ctx, '⚔️ Espada', W - base * 0.38, H * 0.42, 15, '#ffffff', 0.95, 'right');
     else {
       M.rotulo(ctx, `${I.armas[yoD.ar].nombre}`, W - base * 0.38, H * 0.42, 14, '#ffffff', 0.9, 'right');
       M.rotulo(ctx, yoD.rc ? 'Recargando…' : `${yoD.mu[0]} / ${yoD.mu[1]}`, W - base * 0.38, H * 0.42 + 20, 18, yoD.mu[0] === 0 ? '#ff4d6d' : '#ffd23f', 1, 'right');
@@ -504,7 +509,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
   // muerto
   if (yoD && yoD.m) {
     ctx.fillStyle = 'rgba(40,0,0,0.45)'; ctx.fillRect(0, 0, W, H);
-    M.rotulo(ctx, `Reapareces en ${Math.ceil(yoD.mt)}…`, W / 2, H * 0.14, base * 0.06, '#ffffff');
+    M.rotulo(ctx, `Reapareces en ${Math.ceil(yoD.mt)}…`, W / 2, Math.max(H * 0.14, 78), base * 0.06, '#ffffff');
   }
   const enPeligro = Bombas.hud(ctx, vista, f, yoD, yo, W, H, dt, t);
   minimapa(ctx, vista, f, yoD, yo, W, H, t);
@@ -651,6 +656,9 @@ function filaBaja(ctx, vista, q, xDer, y) {
 function ladoArma(B, der, arr) { const a = B.mira.giro; return new THREE.Vector3(-Math.sin(a) * der, arr, Math.cos(a) * der); }
 function aviso(vista, txt, color = '#ffffff', dur = 3) { vista.ban.avisos.push({ txt, color, t: 0, dur }); }
 
+// un cuerpo da contra el suelo
+export function alCaer(vista, c) { const yo = vista.ban.foto && vista.ban.foto.j.find((q) => q.id === vista.miId); sonido.cae(yo ? Math.min(0.9, 420 / Math.max(300, Math.hypot(c.x - yo.x, c.y - yo.y))) : 0.5); }
+
 export function efecto(vista, e) {
   const B = vista.ban, E = B.E, f = B.foto;
   const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
@@ -662,20 +670,20 @@ export function efecto(vista, e) {
     case 'disparo': {
       const z0 = (e.z || 0) + BAN.OJO, der = 9;
       if (soyYo) B.haDisparado = true;
-      for (const [a, inc, d, toca] of e.l) {
+      for (const [a, inc, d, toca, quien] of e.l) {
         const di = direccion(a, inc);
         // la trazadora sale del cañón (un poco a la derecha y abajo) y acaba donde ha dado
         const x1 = e.x + di.x * 34 - Math.sin(a) * der, y1 = e.y + di.y * 34 + Math.cos(a) * der, z1 = z0 + di.z * 34 - 9;
         const x2 = e.x + di.x * d, y2 = e.y + di.y * d, z2 = z0 + di.z * d;
         if (e.arma === 'ballesta') {
-          const V = 3400, dura = Math.max(0.03, d / V), obj = M.flechaModelo(2.3); E.mundo.add(obj);
-          B.flechas.set('v' + (B.nVirote = (B.nVirote || 0) + 1), { recta: true, x: e.x, y: e.y, z: z0, vx: di.x * V, vy: di.y * V, vz: di.z * V, dura, t: 0, obj, est: estela(E, 0xbfe9ff), lado: soyYo ? ladoArma(B, 0.3, -0.24) : null, clava: !toca && d < 2950, fin: new THREE.Vector3(M.m(x2), M.m(z2), M.m(y2)) });
+          const V = 3400, dura = Math.max(0.03, d / V), obj = M.viroteModelo(2.3); E.mundo.add(obj);
+          B.flechas.set('v' + (B.nVirote = (B.nVirote || 0) + 1), { recta: true, x: e.x, y: e.y, z: z0, vx: di.x * V, vy: di.y * V, vz: di.z * V, dura, t: 0, obj, est: estela(E, 0xbfe9ff), lado: soyYo ? ladoArma(B, 0.3, -0.24) : null, clava: !toca && d < 2950, a: quien, fin: new THREE.Vector3(M.m(x2), M.m(z2), M.m(y2)) });
         } else M.trazadora(E, x1, y1, x2, y2, 0xffe066, M.m(z1), M.m(z2));
         if (!toca && z2 >= 0) M.chispas(E, x2, y2, z2 < 2 ? 0xc9b48c : 0xdddddd, 3, M.m(z2) + 0.02);
       }
       { const g = B.modelos.get(e.id); if (g) { g.userData.golpe = 1; g.userData.tDisparo = 0.7; } }
       const vol = lejos(e.x, e.y);
-      if (e.arma === 'sniper') sonido.boom?.(); else if (e.arma === 'escopeta') sonido.pum(vol); else if (e.arma === 'ballesta') sonido.fiu(vol * 0.7); else sonido.toc(vol * 0.6);
+      if (e.arma === 'sniper') sonido.boom?.(); else if (e.arma === 'escopeta') sonido.pum(vol); else if (e.arma === 'ballesta') { sonido.fiu(vol * 0.6); sonido.cuerda(vol * 0.9); } else sonido.toc(vol * 0.6);
       if (soyYo) {
         const K = { sniper: 0.05, escopeta: 0.045, ballesta: 0.02, pistolas: 0.014, minigun: 0.004, subfusil: 0.006 }[e.arma] ?? 0.009;
         M.retroceso(E, e.arma === 'sniper' || e.arma === 'escopeta' ? 1.2 : 0.35);
@@ -693,13 +701,17 @@ export function efecto(vista, e) {
       const q = B.flechas.get(e.n); if (!q) return true;
       quitarFlecha(B, E, e.n, q);
       const fin = new THREE.Vector3(M.m(e.x), M.m(e.z), M.m(e.y)), dir = new THREE.Vector3(q.vx, q.vz - FLECHA.G * q.t, q.vy).normalize();
-      if (e.c) { clavar(vista, q.obj, fin, dir); M.chispas(E, e.x, e.y, 0xd9c7a0, 6, fin.y); sonido.toc(Math.max(0.35, lejos(e.x, e.y) * 0.8)); } else clavarEnCuerpo(vista, q.obj, fin, dir, e.o);
+      if (e.c) { clavar(vista, q.obj, fin, dir); M.chispas(E, e.x, e.y, 0xd9c7a0, 6, fin.y); sonido.toc(Math.max(0.35, lejos(e.x, e.y) * 0.8)); } else { q.obj.scale.set(1, 0.65, 0.65); Cuerpos.clavar(vista, q.obj, fin, dir, e.o); }
       return true;
     }
     case 'recarga': if (soyYo) { sonido.clic?.(); vista.alternar?.('d', false); } return true;
-    case 'cuchillo': { const g = B.modelos.get(e.id); if (g) g.userData.golpe = 1.4; } sonido.fiu(soyYo ? 1 : lejos(e.x, e.y) * 0.6); if (soyYo) M.estocada(E); if (e.toca) sonido.plof(soyYo ? 0.8 : 0.4); return true;
+    case 'cuchillo': {      // empieza un corte con la espada
+      const g = B.modelos.get(e.id), d = f && f.j.find((q) => q.id === e.id); if (g && !g.userData.cayendo) empezarCorte(g.userData, e.n || 0, d && d.eq);
+      if (soyYo) M.estocada(E, e.n || 0); sonido.espada(soyYo ? 0.8 : lejos(e.x, e.y) * 0.55); return true;
+    }
+    case 'tajo': sonido.tajo(soyYo ? 0.9 : lejos(e.x, e.y) * 0.7); if (soyYo) vibrar(40); return true;
     case 'herido':
-      M.chispas(E, e.x, e.y, e.cb ? 0xffd23f : 0xff3b3b, e.cb ? 10 : 6, M.m(e.z || 0) + (e.cb ? 1.65 : 1.2));
+      Cuerpos.herir(vista, e); if (e.cb) M.chispas(E, e.x, e.y, 0xffd23f, 6, M.m(e.z || 0) + 1.65);
       if (soyYo) { B.flash = Math.min(1, B.flash + e.d / 40); vibrar(60); }
       if (e.de === vista.miId) { B.marca = 0.25; B.marcaCab = !!e.cb; const ult = B.golpes[B.golpes.length - 1]; if (ult && ult.t < 0.12) { ult.d += e.d; ult.cab = ult.cab || !!e.cb; } else B.golpes.push({ d: e.d, cab: !!e.cb, t: 0, x: (Math.random() - 0.5) * 16 }); if (e.cb) sonido.pitido?.(); else sonido.clic?.(); }
       return true;
@@ -711,9 +723,9 @@ export function efecto(vista, e) {
       if (e.racha === 3) { aviso(vista, `🔥 ¡${nombre(e.de)} está en racha! 3 seguidas`, '#ff9f1c', 3); sonido.pitido?.(); }
       else if (e.racha === 5) { aviso(vista, `⚡ ¡${nombre(e.de)} es IMPARABLE! 5 seguidas`, '#ffd23f', 3.5); sonido.pitido?.(); }
       else if (e.racha >= 7 && e.racha % 2 === 1) { aviso(vista, `👑 ¡${nombre(e.de)} es una LEYENDA! ${e.racha} seguidas`, '#ffd23f', 4); sonido.pitido?.(); }
-      if (soyYo) { aviso(vista, e.como === 'bomba' ? '💣 Te ha pillado la bomba' : e.de ? `☠️ Te ha eliminado ${nombre(e.de)}` : '☠️ Has muerto', '#ff8080', 2.5); vibrar(300); B.panelFirma = ''; }
-      if (e.de === vista.miId) { aviso(vista, `${e.cb ? '🎯 ¡En la cabeza! Has eliminado a' : '💥 Has eliminado a'} ${nombre(e.id)}`, e.cb ? '#ffd23f' : '#80ed99', 1.8); sonido.plof(0.8); }
-      M.chispas(E, e.x, e.y, 0xffffff, 12, 1);
+      if (soyYo) { aviso(vista, e.como === 'bomba' ? '💣 Te ha pillado la bomba' : e.como === 'cuchillo' && e.de ? `⚔️ ${nombre(e.de)} te ha partido por la mitad` : e.de ? `☠️ Te ha eliminado ${nombre(e.de)}` : '☠️ Has muerto', '#ff8080', 2.5); vibrar(300); B.panelFirma = ''; }
+      if (e.de === vista.miId) { aviso(vista, `${e.como === 'cuchillo' ? '⚔️ ¡Has partido por la mitad a' : e.cb ? '🎯 ¡En la cabeza! Has eliminado a' : '💥 Has eliminado a'} ${nombre(e.id)}${e.como === 'cuchillo' ? '!' : ''}`, e.cb ? '#ffd23f' : '#80ed99', 1.8); sonido.plof(0.8); }
+      Cuerpos.morir(vista, e); if (soyYo) B.C.mia = true;
       return true;
     }
     case 'banderaCogida': {
@@ -770,11 +782,11 @@ export function estadoBotones(vista) {
   const A = vista.init.armas;
   const cuchillo = yo.ar === 'cuchillo';
   const B = vista.ban, arma = A[yo.pr], ap = !!(vista.entrada.b && vista.entrada.b.d), vacio = yo.mu[0] === 0;
-  const fuego = cuchillo ? { texto: 'APUÑALAR', recarga: yo.cc, resaltado: !yo.cc } : { texto: yo.rc ? 'RECARGA…' : arma.tensa ? (B.tension > 0 ? '¡SUELTA!' : 'TENSAR') : 'DISPARAR', recarga: yo.rc, apagado: vacio && !yo.mu[1], resaltado: !yo.rc && !!B.sobreRival };
+  const fuego = cuchillo ? { texto: 'CORTAR', recarga: yo.cc, resaltado: !yo.cc } : { texto: yo.rc ? 'RECARGA…' : arma.tensa ? (B.tension > 0 ? '¡SUELTA!' : 'TENSAR') : 'DISPARAR', recarga: yo.rc, apagado: vacio && !yo.mu[1], resaltado: !yo.rc && !!B.sobreRival };
   return {
-    a: fuego, a2: { ...fuego, texto: cuchillo ? '🔪' : arma.tensa ? '🏹' : 'FUEGO' },
+    a: fuego, a2: { ...fuego, texto: cuchillo ? '⚔️' : arma.tensa ? '🏹' : 'FUEGO' },
     b: { texto: 'SALTAR' },
-    c: { texto: cuchillo ? `⇄ ${arma.nombre.split(' ')[0].toUpperCase()}` : '⇄ CUCHILLO' },
+    c: { texto: cuchillo ? `⇄ ${arma.nombre.split(' ')[0].toUpperCase()}` : '⇄ ESPADA' },
     d: { texto: ap ? 'QUITAR MIRA' : '🎯 APUNTAR', resaltado: false, apagado: cuchillo },
     e: { texto: `RECARGAR ${cuchillo ? '' : yo.mu[0]}`, apagado: cuchillo || yo.mu[0] >= arma.cargador || !yo.mu[1], resaltado: !cuchillo && !yo.rc && yo.mu[0] <= arma.cargador * 0.2 && yo.mu[1] > 0 && arma.cargador > 1 },
   };

@@ -485,6 +485,11 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **Bandera**: ves salir tu propia flecha, y se queda clavada 12 s donde da.
 - **Infectado**: se ve la mano en el pomo y la puerta girando, y ya no hay puertas encima de otras.
 
+**4.6 · Captura la bandera, mucho más bestia:**
+- **La espada** sustituye al cuchillo: de diamante azul o de rubí rojo según el equipo (`public/js/espada3d.js`). Mismo daño (70, y muerte por la espalda) y el mismo impulso; ahora flexiona las piernas, corta de lado a lado (un corte hacia cada lado) y el golpe da cuando pasa la hoja.
+- **La ballesta** se recarga de verdad (1,5 s): se engancha la cuerda, se doblan las palas y se pone otro virote. **El arco:** la flecha apunta recta a la mira y la mano va en la cuerda.
+- **Impactos y cuerpos** (`public/js/cuerpos3d.js`): latigazo al recibir un golpe, sangre, flechas que se quedan clavadas; al morir hay 12 formas de caer (según de dónde venga el golpe y con qué), el cuerpo se queda 18 s y con la espada se parte por la mitad. En los móviles más justos se quedan menos cuerpos a la vez.
+
 **4.5.2 · Diez veces menos datos:** lo que manda el servidor durante la partida va comprimido (`server/empaquetar.js` lo cierra y `public/js/desempaquetar.js` lo abre). El juego no cambia; con 10 jugadores se pasa de unos 62 a unos 6 KB/s por jugador. Render regala 5 GB al mes: se ve en *Billing → Monthly Included Usage*.
 
 ## Versión 4.4 — Tu personaje en todos los juegos, sumo e infectado en 3D

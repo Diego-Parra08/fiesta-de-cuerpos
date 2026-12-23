@@ -796,7 +796,7 @@ function unificarMateriales(g) {
 
 // Túnicas largas: la tela se abre lo justo para que las piernas no la atraviesen
 const _rod = new THREE.Vector3(), _pan = new THREE.Vector3(), _qf = new THREE.Quaternion();
-function moverFalda(u) {
+export function moverFalda(u) {
   const f = u.falda; if (!f) return;
   const R = 0.23; let del = R, atr = R, lad = 0.29;
   for (const L of ['I', 'D']) {

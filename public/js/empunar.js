@@ -7,9 +7,11 @@
 //  brazos van a buscarla: así las manos nunca se quedan en el aire.
 // ============================================================
 import { THREE, geo } from './avatar3d.js';
-import { mano, piezasMano } from './avatar3d-gestos.js';
+import { mano, pie, piezasMano } from './avatar3d-gestos.js';
+import { enClave, GUARDIA, SUYA, CORTE, Estela, colorEspada } from './espada3d.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const tramo = (x, a, b) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const mz = (a, b, k) => a + (b - a) * k, suave = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 // d: empuñadura · i: guardamanos · cadera y cara: dónde queda el arma (x, y, z respecto al pecho) · giro: de perfil al apuntar
 const LARGA = { cadera: [0.24, 0.03, 0.12], cara: [0.31, 0.41, 0.06], giro: 0.55 };
@@ -31,7 +33,7 @@ function matPecho(J) { _M.identity(); for (const k of ['raiz', 'cadera', 'torso'
 function punos(u, si) {
   u.agarre = si;
   if (u.manoBase || u.real) return;
-  if (!u.punosG) { if (!si) return; u.punosG = ['I', 'D'].map((L, i) => { const mn = u.J['muneca' + L], fuera = mn.children.slice(), g = new THREE.Group(); mn.add(g); piezasMano(g, new THREE.MeshLambertMaterial({ color: u.m.manos.color, map: u.m.manos.map }), i ? 1 : -1, 'puno'); g.scale.setScalar(1.2); return { g, fuera }; }); }
+  if (!u.punosG) { if (!si) return; u.punosG = ['I', 'D'].map((L, i) => { const mn = u.J['muneca' + L], fuera = mn.children.filter((o) => !o.userData.vivo), g = new THREE.Group(); mn.add(g); piezasMano(g, new THREE.MeshLambertMaterial({ color: u.m.manos.color, map: u.m.manos.map }), i ? 1 : -1, 'puno'); g.scale.setScalar(1.2); return { g, fuera }; }); }
   for (const { g, fuera } of u.punosG) { g.visible = si; for (const o of fuera) o.visible = !si; }
 }
 
@@ -58,6 +60,7 @@ export function empunar(u, tipo, st) {
 
   if (A) {
     const [cx, cy, cz] = A.cadera, [ax, ay, az] = A.cara, giro = A.giro * k;
+    if (tipo === 'ballesta') return ballesta(u, st, { J, G, A, k, giro, base, resp, bote, gol, inc, pon, cuerpo, coge });
     const rec = st.recarga ? Math.sin(Math.min(1, st.recarga) * Math.PI) : 0;
     const p = [base[0] * 0.5 + mz(cx, ax, k) - gol * 0.05, 1.2 + (J.raiz.position.y || 0) + mz(cy, ay, k) + resp * (1 - k * 0.6) - bote - rec * 0.05, mz(cz, az, k)];
     // al mirar arriba o abajo el arma gira alrededor del hombro
@@ -81,13 +84,64 @@ export function empunar(u, tipo, st) {
     J.cabeza.rotation.x += 0.1 * tira;
     coge(0, [0.03, -0.01, 0], [0.75, 0.05, 0.6], [0.2, 0, 1], [-0.1, -0.7, -0.8]);
     const cx = -0.075 - te * 0.33; if (te > 0.02 || tira > 0.4) coge(1, [cx, 0.0, 0.02], [0.75, 0.05, -0.65], [0, 0, -1], [-0.9, 0.35, 0.6], G, 0.085); else mano(J, 1, V(0.12, -0.2, 0.26), V(-1, -0.2, 0.4), V(0.7, -0.7, 0), V(0, 0, -1));
-  } else {   // cuchillo: delante y listo; al dar la cuchillada, el brazo sale disparado
-    const g = gol; pon([mz(0.36, 0.62, g), 1.2 + (J.raiz.position.y || 0) + mz(0.02, 0.2, g) + Math.sin(inc) * 0.3 - bote + resp, mz(0.2, 0.05, g)], 0.15, 0.2); G.rotation.z += 0.45 * (1 - g); G.updateMatrix(); cuerpo(mz(-0.15, -0.55, g));
-    coge(1, [-0.015, 0, 0], [0.55, -0.6, -0.45], [0.2, 0, -1], [-0.7, -0.5, 0.8]);
-    mano(J, 0, V(0.27, 0.02, -0.15), V(-0.2, -1, -0.6), V(0.8, 0.55, 0.2), V(0, 0, 1));
-  }
+  } else espada(u, st, { J, G, bote, resp, inc, cuerpo, coge });
   if (tipo !== 'pistolas' && u.pistola2) u.pistola2.visible = false;
 }
+
+// ------------------------------------------------------------
+//  LA ESPADA. En guardia, o en mitad de un corte (u.atq = 0..1):
+//  se encoge con la espada atrás, sale en zancada flexionando las
+//  piernas, corta de lado a lado y se recoge.
+// ------------------------------------------------------------
+const _antes = ['musloI', 'rodillaI', 'tobilloI', 'musloD', 'rodillaD', 'tobilloD'].map((n) => [n, new THREE.Quaternion()]);
+export function empezarCorte(u, n, eq) { u.atq = 0; u.nAtq = n % 2; if (!u.estela) u.estela = new Estela(u.mano.parent, colorEspada(eq)); }
+function espada(u, st, { J, G, bote, resp, inc, cuerpo, coge }) {
+  const dt = st.dt ?? 0.016, K = SUYA[u.nAtq || 0], s = u.nAtq ? -1 : 1; let t = 0;
+  if (u.atq != null) {
+    const antes = u.atq; t = Math.min(1, antes + dt / CORTE); u.tE = (u.tE || 0) + dt;
+    for (let k = 1; k <= 6; k++) { const f = antes + (t - antes) * k / 6; if (f > 0.13 && f < 0.42) { enClave(K, f, G.position, G.quaternion); u.estela.apunta(G.position, G.quaternion, u.tE - dt * (1 - k / 6)); } }
+    u.atq = t >= 1 ? null : t;
+  } else if (u.estela) u.tE += dt;
+  u.estela?.pinta(u.tE);
+  const ida = tramo(t, 0, 0.13) * (1 - tramo(t, 0.13, 0.3)), pega = tramo(t, 0.13, 0.3) * (1 - tramo(t, 0.55, 1)), w = tramo(t, 0, 0.1) * (1 - tramo(t, 0.62, 1));
+  if (w > 0.001) {
+    // piernas: la derecha se clava delante muy flexionada y la izquierda empuja desde atrás, de puntillas
+    for (const [n, q] of _antes) q.copy(J[n].quaternion);
+    const y = J.raiz.position.y, d = ida * 0.1 + pega * 0.52, a = ida * 0.22 + pega * 0.5;
+    J.raiz.position.y = y * (1 - w) - (ida * 0.17 + pega * 0.29); J.raiz.position.x = pega * 0.06 - ida * 0.08;
+    pie(J, 1, 0.05 + d, 0, 0.03); pie(J, 0, 0.02 - a, 0, -0.03, 0.1 + pega * 0.75);
+    for (const [n, q] of _antes) { const f = J[n].quaternion.clone(); J[n].quaternion.copy(q).slerp(f, w); }
+  } else { J.raiz.position.x = 0; const c = 1 - Math.min(1, st.corre || 0); J.raiz.position.y -= 0.035 * c; J.musloI.rotation.z += 0.32 * c; J.rodillaI.rotation.z -= 0.42 * c; J.tobilloI.rotation.z += 0.1 * c; J.musloD.rotation.z -= 0.1 * c; J.rodillaD.rotation.z -= 0.2 * c; J.tobilloD.rotation.z += 0.3 * c; }
+  enClave(t ? K : GUARDIA, t, G.position, G.quaternion); G.position.y += (resp - bote) * (1 - w) + Math.sin(inc) * 0.12; G.updateMatrix();
+  J.torso.rotation.z -= 0.3 * pega + 0.1 * ida; J.cabeza.rotation.z += 0.24 * pega; cuerpo(0.18 * (1 - w) + s * (ida * 0.75 - pega * 0.7));
+  coge(1, [-0.02, 0, 0], [0.55, -0.6, -0.45], [0.2, 0, -1], [-0.7, -0.5, 0.8]);
+  // el brazo libre: recogido en guardia; al cortar se va hacia atrás para hacer contrapeso
+  const f = V(0.27, 0.02, -0.17).lerp(V(0.22, 0.2, -0.34), ida).lerp(V(-0.3, 0.12, -0.42), pega * (s > 0 ? 1 : 0.6));
+  mano(J, 0, f, V(-0.2, -1, -0.6), V(0.8, 0.55, 0.2), V(0, 0, 1));
+}
+
+// ------------------------------------------------------------
+//  LA BALLESTA. Al recargar: la baja, tira de la cuerda hasta que
+//  engancha (las palas se doblan) y pone otro virote
+// ------------------------------------------------------------
+function ballesta(u, st, { J, G, A, k, giro, base, resp, bote, gol, inc, pon, cuerpo, coge }) {
+  const q = st.recarga ? 1 - st.recarga : 0, rec = q > 0, T = G.children[0] && G.children[0].userData, dt = st.dt ?? 0.016;
+  const baja = rec ? tramo(q, 0, 0.16) * (1 - tramo(q, 0.86, 1)) : 0, tira = tramo(q, 0.25, 0.52), tr = tira * (1 - tramo(q, 0.52, 0.6));
+  if (T && T.tensar) { const quiere = rec ? tira : st.flecha === false ? 0 : 1; u.tBal = (u.tBal ?? 1) + (quiere - (u.tBal ?? 1)) * Math.min(1, dt * (quiere < (u.tBal ?? 1) ? 60 : 25)); T.tensar(u.tBal, rec ? q > 0.76 : st.flecha !== false); }
+  const [cx, cy, cz] = A.cadera, [ax, ay, az] = A.cara, p = [base[0] * 0.5 + mz(cx, ax, k) - gol * 0.05, 1.2 + (J.raiz.position.y || 0) + mz(cy, ay, k) + resp * (1 - k * 0.6) - bote, mz(cz, az, k)];
+  const dx = Math.cos(inc) - 1, dy = Math.sin(inc); p[1] += dy * p[0] * 0.85 * (1 - baja); p[0] += dx * p[0] * 0.6;
+  p[0] += 0.06 * baja - tr * 0.03; p[1] += -0.06 * baja + tr * 0.02; p[2] += -0.06 * baja;
+  pon(p, (1 - k) * 0.06 + baja * 0.35, baja * 0.3); G.rotation.z += gol * 0.09 - baja * (0.5 + inc * 0.98); G.updateMatrix(); cuerpo(giro + (1 - k) * 0.22 + tr * 0.22);
+  J.pecho.rotation.z -= 0.1 * baja; J.cuello.rotation.z -= 0.3 * k + 0.25 * baja; J.cabeza.rotation.z += 0.12 * k - 0.1 * baja; J.cabeza.rotation.x += 0.22 * k; J.cuello.position.x = 0.035 * k;
+  // la mano derecha: empuñadura -> cuerda -> atrás -> al cinturón a por el virote -> carril -> empuñadura
+  const h = [...A.d], va = (x, y, z, f) => { h[0] = mz(h[0], x, f); h[1] = mz(h[1], y, f); h[2] = mz(h[2], z, f); };
+  let enc = 0;
+  if (rec) { const c = tramo(q, 0.12, 0.24), s = tramo(q, 0.53, 0.64), v = tramo(q, 0.64, 0.78), f = tramo(q, 0.82, 0.93); va(T ? T.nuez(u.tBal) : 0, 0.085, 0.03, c); va(-0.25, -0.3, 0.2, s); va(0.02, 0.1, 0.03, v); va(...A.d, f); enc = c * (1 - f); }
+  coge(1, h, [mz(0.72, 0.55, enc), mz(-0.35, -0.62, enc), -0.55], [0.1, 0, -1], [-0.55, -0.75 + enc * 0.6, mz(0.55, 0.95, Math.max(k, enc))]);
+  coge(0, A.i, [0.42, 0.62, 0.66], [0, 1, 0.35], [0.05, -1, -0.45]);
+  if (u.pistola2) u.pistola2.visible = false;
+}
+
 // deja las manos como estaban (sin arma: trepando, por ejemplo)
 export function soltar(u) { punos(u, false); if (u.pistola2) u.pistola2.visible = false; }
 export { geo };

@@ -93,6 +93,28 @@ export const sonido = {
     tono({ tipo: 'sine', f0: 110, f1: 40, dur: 0.14, vol: 0.6 * vol });
     ruido({ dur: 0.05, vol: 0.3 * vol, f0: 3000, f1: 800 });
   },
+  espada(vol = 1) { // la hoja cortando el aire, con un brillo de cristal
+    if (!listo()) return;
+    ruido({ dur: 0.22, vol: 0.55 * vol, f0: 900, f1: 5200 });
+    tono({ tipo: 'triangle', f0: 2100, f1: 3300, dur: 0.2, vol: 0.09 * vol, retraso: 0.05 }); tono({ tipo: 'sine', f0: 4200, f1: 3900, dur: 0.35, vol: 0.05 * vol, retraso: 0.08 });
+  },
+  tajo(vol = 1) { // la espada da en alguien
+    if (!listo()) return;
+    ruido({ dur: 0.12, vol: 0.9 * vol, f0: 3800, f1: 260 }); ruido({ dur: 0.3, vol: 0.45 * vol, f0: 700, f1: 90 });
+    tono({ tipo: 'sawtooth', f0: 170, f1: 48, dur: 0.17, vol: 0.32 * vol });
+  },
+  cae(vol = 1) { // un cuerpo contra el suelo
+    if (!listo()) return;
+    ruido({ dur: 0.16, vol: 0.6 * vol, f0: 420, f1: 70 }); tono({ tipo: 'sine', f0: 105, f1: 42, dur: 0.2, vol: 0.5 * vol });
+  },
+  cuerda(vol = 1) { // la cuerda de la ballesta al soltarse
+    if (!listo()) return;
+    tono({ tipo: 'triangle', f0: 260, f1: 120, dur: 0.16, vol: 0.32 * vol }); ruido({ dur: 0.05, vol: 0.4 * vol, f0: 2600, f1: 700 });
+  },
+  clac(vol = 1) { // la cuerda enganchada
+    if (!listo()) return;
+    ruido({ dur: 0.035, vol: 0.5 * vol, f0: 4200, f1: 1500 }); tono({ tipo: 'square', f0: 640, f1: 420, dur: 0.04, vol: 0.12 * vol }); tono({ tipo: 'square', f0: 900, f1: 700, dur: 0.03, vol: 0.09 * vol, retraso: 0.05 });
+  },
   fiu(vol = 1) { // empujón
     if (!listo()) return;
     ruido({ dur: 0.16, vol: 0.25 * vol, f0: 4000, f1: 600 });

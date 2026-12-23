@@ -108,8 +108,8 @@ export const INFO_MODOS = {
     puntos: [
       'Joystick a la izquierda para moverte; arrastra el dedo por la derecha para apuntar (también sin soltar DISPARAR). Hay otro botón FUEGO a la izquierda, para disparar mientras apuntas.',
       'APUNTAR pone la mirilla: vas más lento, pero aciertas mucho más. A la cabeza hace más daño. La sensibilidad se cambia en el panel de armas.',
-      'Con ordenador: clic en el juego y mueve el ratón; clic izquierdo dispara, derecho mirilla, Espacio salta, R recarga y Q saca el cuchillo.',
-      '8 armas: rifle, ARCO (mantén para tensar y suelta; la flecha cae), sniper, escopeta, subfusil, pistolas dobles, ballesta y minigun. Más el cuchillo: 70 de daño, y mata por la espalda.',
+      'Con ordenador: clic en el juego y mueve el ratón; clic izquierdo dispara, derecho mirilla, Espacio salta, R recarga y Q saca la espada.',
+      '8 armas: rifle, ARCO (mantén para tensar y suelta; la flecha cae), sniper, escopeta, subfusil, pistolas dobles, ballesta y minigun. Más la ESPADA (de diamante azul o de rubí rojo): 70 de daño, mata por la espalda y, si acabas con alguien, lo parte por la mitad.',
       '💣 SALA DE BOMBAS: es la caseta que hay al lado de tu base. Entra, pulsa PROGRAMAR BOMBA y toca el mapa. A los 5 segundos cae y elimina a TODOS los que sigan en el círculo, también a los tuyos. A todos les sale el aviso con la zona en rojo. Hay que esperar entre bomba y bomba.',
       'Puedes subirte a cajas, coches, rocas y murallas. En el castillo, la torre del centro tiene escaleras de mano: mientras subes, te pueden disparar.',
       'Si te eliminan con la bandera, cae al suelo: si la coge un rival la sigue llevando; si la toca uno de su equipo, vuelve a su base (y a los 5 s vuelve sola).',

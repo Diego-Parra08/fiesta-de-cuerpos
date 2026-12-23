@@ -49,10 +49,12 @@ const ARMAS = {
   escopeta: { nombre: 'Escopeta', dano: 13, cadencia: 1.15, cargador: 6, reserva: 30, recarga: 2.4, disp: 0.13, alcance: 640, vel: 1.0, perdigones: 8, caida: true, mira: 1.25, cabeza: 1.2, semi: true, desc: 'Brutal de cerca, inútil de lejos.' },
   subfusil: { nombre: 'Subfusil', dano: 11, cadencia: 12, cargador: 36, reserva: 144, recarga: 1.7, disp: 0.045, alcance: 1500, eficaz: 550, vel: 1.08, mira: 1.35, cabeza: 1.5, desc: 'Muy rápido de cerca, se abre de lejos.' },
   pistolas: { nombre: 'Pistolas dobles', dano: 24, cadencia: 7, cargador: 24, reserva: 120, recarga: 1.4, disp: 0.03, alcance: 1500, eficaz: 700, vel: 1.12, mira: 1.3, cabeza: 1.6, semi: true, desc: 'Un tiro por toque: cuanto más rápido le des, mejor. Corres más.' },
-  ballesta: { nombre: 'Ballesta', dano: 78, cadencia: 0.9, cargador: 1, reserva: 15, recarga: 1.1, disp: 0.004, alcance: 3000, vel: 1.0, atraviesa: true, mira: 2, cabeza: 1.5, semi: true, desc: 'Virotes que atraviesan a dos enemigos en fila.' },
+  ballesta: { nombre: 'Ballesta', dano: 78, cadencia: 0.9, cargador: 1, reserva: 15, recarga: 1.5, disp: 0.004, alcance: 3000, vel: 1.0, atraviesa: true, mira: 2, cabeza: 1.5, semi: true, desc: 'Virotes que atraviesan a dos enemigos en fila.' },
   minigun:  { nombre: 'Minigun', dano: 10, cadencia: 20, cargador: 120, reserva: 240, recarga: 3.6, disp: 0.055, alcance: 1800, eficaz: 750, vel: 0.72, arranque: 0.35, mira: 1.25, cabeza: 1.3, desc: 'Lluvia de balas, pero pesa (vas lento) y tarda en arrancar.' },
 };
-const CUCHILLO = { dano: 70, espalda: 100, alcance: 85, cono: 0.75, recarga: 0.6 };
+// La espada (por dentro se sigue llamando 'cuchillo'). golpe: cuánto tarda la hoja en pasar por delante;
+// punta: hasta dónde llega desde donde estés en ese momento (la estocada ya te ha llevado hacia delante)
+const CUCHILLO = { dano: 70, espalda: 100, alcance: 85, cono: 0.75, recarga: 0.6, golpe: 0.14, punta: 44 };
 const BOMBA = { AVISO: 5, RADIO: 290, PRIMERA: 15 };   // s de aviso, px de radio y s que hay que esperar al empezar
 const REGLAS = { saltar: 'b', empujar: null };   // B = saltar (la física propia está en compartido/bandera.mjs)
 
@@ -74,7 +76,7 @@ const info = {
   id: 'bandera',
   nombre: 'Captura la bandera',
   minJugadores: 1,
-  botones: [{ id: 'a', texto: 'DISPARAR' }, { id: 'b', texto: 'SALTAR' }, { id: 'd', texto: 'APUNTAR', alterna: true }, { id: 'c', texto: 'CUCHILLO' }, { id: 'e', texto: 'RECARGAR' }, { id: 'a2', texto: 'FUEGO', como: 'a', lado: 'izq' }],
+  botones: [{ id: 'a', texto: 'DISPARAR' }, { id: 'b', texto: 'SALTAR' }, { id: 'd', texto: 'APUNTAR', alterna: true }, { id: 'c', texto: 'ESPADA' }, { id: 'e', texto: 'RECARGAR' }, { id: 'a2', texto: 'FUEGO', como: 'a', lado: 'izq' }],
   ajustes: [
     { clave: 'mapa', nombre: 'Mapa', tipo: 'opciones', defecto: 'azar',
       opciones: [{ v: 'azar', t: 'Al azar' }, ...Object.entries(MAPAS).map(([id, m]) => ({ v: id, t: m.nombre }))] },
@@ -202,7 +204,7 @@ class Juego {
       for (const q of caen) {
         const rival = q.equipo !== b.eq;
         if (rival && dueno) dueno.stats.bombazos++;
-        this.matar(q, rival ? dueno || null : null, 'bomba');
+        this.matar(q, rival ? dueno || null : null, 'bomba', false, Math.atan2(q.y - b.y, q.x - b.x));
       }
       this.minas = this.minas.filter((mi) => Math.hypot(mi.x - b.x, mi.y - b.y) > this.radioBomba);
     }
@@ -236,7 +238,8 @@ class Juego {
   // ============================================================
   //  Daño
   // ============================================================
-  danar(vic, ata, dano, como, cabeza = false) {
+  // ang: hacia dónde empuja el golpe (para que el cuerpo reaccione y caiga hacia ese lado)
+  danar(vic, ata, dano, como, cabeza = false, ang = null) {
     if (vic.muerto > 0 || vic.proteccion > 0) return;
     if (ata && ata.equipo === vic.equipo) return;   // sin fuego amigo
     if (vic.escudo > 0) { const q = Math.min(vic.escudo, dano); vic.escudo -= q; dano -= q; }
@@ -247,12 +250,14 @@ class Juego {
       if (ata.pot.marcar > 0) vic.marcado = 8;
       if (ata.pot.pegamento > 0) vic.lento = 2;
     }
-    this.eventos.push({ t: 'herido', id: vic.id, de: ata ? ata.id : null, d: Math.round(dano), x: r1(vic.x), y: r1(vic.y), z: r1(vic.z), cb: cabeza ? 1 : 0 });
+    if (ang === null) ang = ata && ata !== vic ? Math.atan2(vic.y - ata.y, vic.x - ata.x) : vic.giro + Math.PI;
+    this.eventos.push({ t: 'herido', id: vic.id, de: ata ? ata.id : null, d: Math.round(dano), x: r1(vic.x), y: r1(vic.y), z: r1(vic.z), cb: cabeza ? 1 : 0, a: r2(ang), como });
     if (cabeza && ata) ata.stats.cabezas++;
-    if (vic.vida <= 0) this.matar(vic, ata, como, cabeza);
+    if (vic.vida <= 0) this.matar(vic, ata, como, cabeza, ang);
   }
 
-  matar(vic, ata, como, cabeza = false) {
+  matar(vic, ata, como, cabeza = false, ang = null) {
+    vic.corte = null;
     vic.vida = 0;
     vic.muerto = T_REAPARECER;
     vic.stats.muertes++;
@@ -267,7 +272,9 @@ class Juego {
     const primera = !this.hayBajas && !!ata && ata !== vic;
     if (primera) this.hayBajas = true;
     this.soltarBandera(vic);
-    this.eventos.push({ t: 'baja', id: vic.id, de: ata ? ata.id : null, como, racha, corta, primera, cb: cabeza ? 1 : 0, x: r1(vic.x), y: r1(vic.y) });
+    this.eventos.push({ t: 'baja', id: vic.id, de: ata ? ata.id : null, como, racha, corta, primera, cb: cabeza ? 1 : 0, x: r1(vic.x), y: r1(vic.y), z: r1(vic.z),
+      // s: número al azar para que todos los móviles vean la misma forma de caer
+      a: r2(ang ?? vic.giro + Math.PI), r: r2(vic.giro), s: Math.floor(Math.random() * 1000) });
   }
 
   // ============================================================
@@ -316,17 +323,17 @@ class Juego {
         if (t < pared) tocados.push({ o, t, alto: oz + d.z * t - q.z });
       }
       tocados.sort((p, q) => p.t - q.t);
-      let fin = pared;
+      let fin = pared, ultimo = null;
       for (const { o, t, alto } of tocados.slice(0, A.atraviesa ? 2 : 1)) {
         let dano = A.dano;
         if (A.caida) dano *= Math.max(0.25, 1 - Math.max(0, t - 220) / 420);   // la escopeta pierde fuerza
         else if (A.eficaz && t > A.eficaz) dano *= 0.6;                         // de lejos, menos daño
         const cabeza = alto > CABEZA;
         if (cabeza) dano *= A.cabeza || 1.5;
-        this.danar(o, j, dano, nombreArma, cabeza);
-        fin = t;
+        this.danar(o, j, dano, nombreArma, cabeza, Math.atan2(d.y, d.x));
+        fin = t; ultimo = o.id;
       }
-      lineas.push([r2(Math.atan2(d.y, d.x)), r2(Math.asin(d.z)), Math.round(fin), tocados.length ? 1 : 0]);
+      lineas.push([r2(Math.atan2(d.y, d.x)), r2(Math.asin(d.z)), Math.round(fin), tocados.length ? 1 : 0, ...(nombreArma === 'ballesta' && ultimo ? [ultimo] : [])]);
     }
     this.eventos.push({ t: 'disparo', id: j.id, arma: nombreArma, x: r1(j.x), y: r1(j.y), z: r1(j.z), l: lineas });
     if (m.c <= 0) this.recargar(j);
@@ -364,7 +371,7 @@ class Juego {
         const t = rayoJugador(a.x, a.y, a.z, d, o.x, o.y, o.z, R * 0.8 + 6, BAN.ALTO + 6);
         if (t > L || t > fin) continue;
         const cabeza = a.z + d.z * t - o.z > CABEZA;
-        this.danar(o, dueno || null, f.dano * (cabeza ? ARMAS.arco.cabeza : 1), 'arco', cabeza);
+        this.danar(o, dueno || null, f.dano * (cabeza ? ARMAS.arco.cabeza : 1), 'arco', cabeza, Math.atan2(d.y, d.x));
         f.fuera = true; this.eventos.push({ t: 'flechaFin', n: f.id, x: r1(a.x + d.x * t), y: r1(a.y + d.y * t), z: r1(a.z + d.z * t), c: 0, o: o.id });
         break;
       }
@@ -376,16 +383,23 @@ class Juego {
   cuchillada(j) {
     j.cdCuchillo = CUCHILLO.recarga;
     j.empujon = 0.12; j.vx = Math.cos(j.giro) * 10; j.vy = Math.sin(j.giro) * 10;   // un pasito hacia delante
-    let mejor = null, dm = CUCHILLO.alcance + R;
+    // el corte da cuando pasa la hoja, no al pulsar (ver corte)
+    j.nCorte = (j.nCorte || 0) + 1; j.corte = { t: CUCHILLO.golpe, x: j.x, y: j.y, giro: j.giro };
+    this.eventos.push({ t: 'cuchillo', id: j.id, x: r1(j.x), y: r1(j.y), n: j.nCorte % 2 });
+  }
+
+  corte(j) {
+    const c = j.corte; j.corte = null;
+    let mejor = null, dm = Infinity;
     for (const o of this.jugadores.values()) {
-      if (o === j || o.muerto > 0 || o.equipo === j.equipo) continue;
-      const dx = o.x - j.x, dy = o.y - j.y, d = Math.hypot(dx, dy);
-      if (d > dm || Math.abs(o.z - j.z) > 70) continue;
-      if (Math.abs(envolver(Math.atan2(dy, dx) - j.giro)) > CUCHILLO.cono) continue;
-      mejor = o; dm = d;
+      if (o === j || o.muerto > 0 || o.equipo === j.equipo || Math.abs(o.z - j.z) > 70) continue;
+      // vale lo que tenías delante al empezar o lo que alcanza la hoja al final de la zancada
+      const toca = (x, y, giro, max) => { const dx = o.x - x, dy = o.y - y; return Math.hypot(dx, dy) <= max && Math.abs(envolver(Math.atan2(dy, dx) - giro)) <= CUCHILLO.cono; };
+      if (!toca(c.x, c.y, c.giro, CUCHILLO.alcance + R) && !toca(j.x, j.y, j.giro, CUCHILLO.punta + R)) continue;
+      const d = Math.hypot(o.x - j.x, o.y - j.y); if (d < dm) { mejor = o; dm = d; }
     }
-    this.eventos.push({ t: 'cuchillo', id: j.id, x: r1(j.x), y: r1(j.y), toca: mejor ? 1 : 0 });
     if (!mejor) return;
+    this.eventos.push({ t: 'tajo', id: j.id, x: r1(mejor.x), y: r1(mejor.y) });
     // ¿por la espalda? (el rival mira hacia donde vas tú)
     const espalda = Math.abs(envolver(mejor.giro - Math.atan2(mejor.y - j.y, mejor.x - j.x))) < 1.0;
     this.danar(mejor, j, espalda ? CUCHILLO.espalda : CUCHILLO.dano, 'cuchillo');
@@ -493,7 +507,7 @@ class Juego {
       for (const q of this.jugadores.values()) {
         if (q.muerto > 0 || q.equipo === mi.eq) continue;
         const d = Math.hypot(q.x - mi.x, q.y - mi.y, q.z - mi.z);
-        if (d < 170) this.danar(q, dueno || null, 75 * (1 - d / 260), 'mina');
+        if (d < 170) this.danar(q, dueno || null, 75 * (1 - d / 260), 'mina', false, Math.atan2(q.y - mi.y, q.x - mi.x));
       }
     }
     this.minas = this.minas.filter((mi) => !mi.boom);
@@ -521,6 +535,7 @@ class Juego {
       j.lento = Math.max(0, j.lento - dt);
       j.cdDisparo = Math.max(0, j.cdDisparo - dt);
       j.cdCuchillo = Math.max(0, j.cdCuchillo - dt);
+      if (j.corte && (j.corte.t -= dt) <= 0) this.corte(j);
       const e = j.entrada || quieto;
       j.giro = e.r || 0; j.incl = e.p || 0;
       // recarga (del arma de fuego, aunque lleves el cuchillo en la mano)
@@ -665,7 +680,7 @@ class Juego {
     premio('Ladrón de banderas', (n) => pl(n, 'captura', 'capturas'), 'capturas');
     premio('Rambo', (n) => pl(n, 'baja', 'bajas'), 'bajas');
     premio('Imparable', (n) => `Racha de ${pl(n, 'baja', 'bajas')} sin morir`, 'mejorRacha');
-    premio('Chef', (n) => pl(n, 'cuchillada mortal', 'cuchilladas mortales'), 'cuchilladas');
+    premio('Samurái', (n) => `Ha partido por la mitad a ${n}`, 'cuchilladas');
     premio('Robin Hood', (n) => pl(n, 'baja con flechas', 'bajas con flechas'), 'flechazos');
     premio('Puntería', (n) => pl(n, 'tiro en la cabeza', 'tiros en la cabeza'), 'cabezas');
     premio('Ojo de halcón', (n) => pl(n, 'baja con sniper', 'bajas con sniper'), 'sniper');

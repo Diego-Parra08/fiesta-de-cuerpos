@@ -131,6 +131,7 @@ export function ponerReal(g, id) {
     miReal.expr = { esc: 0.74, x: 0.028, y: 0.02 };
     if (ojM) { ojM.geometry.computeBoundingBox(); }
     const P = {}; for (const k of ['SA', 'WA', 'SB', 'EB', 'WB', 'HA', 'HB', 'CA', 'CB', 'T', 'd', 'po', 'E2', 'v1', 'v2', 'WA2', 'SA2', 'SB2']) P[k] = new THREE.Vector3();
+    const cadRep = huesos.pelvis ? enG(huesos.pelvis, new THREE.Vector3()) : new THREE.Vector3(0, 0.9, 0);     // la cadera del modelo de pie
     const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qP = new THREE.Quaternion();
     // corrige los brazos: el modelo no mide lo mismo que el muñeco, así las manos
     // llegan justo a la cara, a la cadera o a la otra mano cuando toca
@@ -165,6 +166,9 @@ export function ponerReal(g, id) {
     function copiarPose() {
       moverDedos(); moverCara();
       caja.position.copy(J.raiz.position).sub(raizRep);
+      if (u.cayendo) { // tumbado: la cadera del modelo tiene que quedar donde la del muñeco, aunque el cuerpo entero gire
+        P.d.copy(cadRep); P.T.set(0, 0.9, 0).applyQuaternion(J.raiz.quaternion).add(J.raiz.position).add(P.v1.copy(cadRep).sub(P.v2.set(0, 0.9, 0)).applyQuaternion(J.raiz.quaternion)); caja.position.copy(P.T).sub(P.d);
+      }
       // rotación del contenedor del modelo (fija) relativa al muñeco
       raizModelo.copy(modelo.quaternion);
       deseado.clear(); mundo.clear();
@@ -193,7 +197,33 @@ export function ponerReal(g, id) {
       for (let i = cadena.length - 1; i >= 0; i--) q.multiply(cadena[i].quaternion);
       return q;
     }
-    estado.fn = copiarPose;
+    // ---- partido por la mitad (espada): la malla es una sola pieza, así que se separa por la cintura.
+    // Cada punto se queda solo con los huesos de su mitad, y las caras que unían las dos se quitan.
+    const arribaH = new Set(); huesos.spine_01 && huesos.spine_01.traverse((o) => arribaH.add(o));
+    let corte = null; const enteras = [], qI = new THREE.Quaternion();
+    function partida(o) {
+      const G = o.geometry; if (G.userData.partida) return G.userData.partida;
+      const P = G.clone(), I = P.attributes.skinIndex, W = P.attributes.skinWeight, hs = o.skeleton.bones, arr = new Uint8Array(I.count), up = hs.indexOf(huesos.spine_01), ab = hs.indexOf(huesos.pelvis);
+      for (let k = 0; k < I.count; k++) {
+        const w = [0, 1, 2, 3].map((q) => W.getComponent(k, q)), id = [0, 1, 2, 3].map((q) => I.getComponent(k, q)), es = id.map((q) => arribaH.has(hs[q])); const suma = w.reduce((a, b, q) => a + (es[q] ? b : 0), 0), tot = w[0] + w[1] + w[2] + w[3], A = suma > tot / 2; arr[k] = A ? 1 : 0;
+        for (let q = 0; q < 4; q++) if (es[q] !== A) I.setComponent(k, q, A ? up : ab);
+      }
+      const idx = P.index, bien = []; for (let k = 0; k < idx.count; k += 3) { const a = idx.getX(k), b = idx.getX(k + 1), c = idx.getX(k + 2); if (arr[a] === arr[b] && arr[b] === arr[c]) bien.push(a, b, c); }
+      P.setIndex(bien); G.userData.partida = P; return P;
+    }
+    miReal.partir = (si) => {
+      if (si && !corte && huesos.spine_01) {
+        modelo.updateMatrixWorld(true); const b = huesos.spine_01, t = J.torso; qI.copy(t.getWorldQuaternion(new THREE.Quaternion())).invert();
+        corte = { b, pos: b.position.clone(), o: b.getWorldPosition(new THREE.Vector3()).sub(t.getWorldPosition(new THREE.Vector3())).applyQuaternion(qI) };
+        modelo.traverse((o) => { if (o.isSkinnedMesh && o.geometry.index) { enteras.push([o, o.geometry]); o.geometry = partida(o); } });
+      } else if (!si && corte) { corte.b.position.copy(corte.pos); for (const [o, G] of enteras) o.geometry = G; enteras.length = 0; corte = null; }
+    };
+    if (u.calidad !== 'alta') setTimeout(() => { if (u.real === miReal) modelo.traverse((o) => { if (o.isSkinnedMesh && o.geometry.index) partida(o); }); }, 3500);      // en partida: se prepara antes, para que no dé un tirón
+    function moverMitad() { // la columna (y todo lo que cuelga de ella) va donde esté la mitad de arriba
+      const b = corte.b; J.torso.updateWorldMatrix(true, false); b.parent.updateWorldMatrix(true, false);
+      P.T.copy(corte.o).applyQuaternion(J.torso.getWorldQuaternion(qI)).add(P.d.setFromMatrixPosition(J.torso.matrixWorld)); b.position.copy(b.parent.worldToLocal(P.T));
+    }
+    estado.fn = () => { copiarPose(); if (corte) moverMitad(); };
     copiarPose();
   });
 }
