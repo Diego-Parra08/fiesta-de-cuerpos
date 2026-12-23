@@ -25,6 +25,7 @@ export function iniciar(vista) {
   M.controlMirar(vista, A.mira, {
     zonaMapa: (x, y) => x < 250 && y > 28 && y < 200,
     alTocarMapa: () => { A.mapaGrande = !A.mapaGrande; },
+    raton: true, botonesMirar: ['a', 'b'],       // también se apunta arrastrando desde TASER o ACCIÓN
   });
 }
 

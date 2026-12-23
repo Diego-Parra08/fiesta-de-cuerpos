@@ -35,6 +35,9 @@ const controles = new Controles($('controles'), enviarEntrada);
 vista.entrada = controles.estado;   // la predicción lee los mandos directamente
 vista.enviarAccion = (datos) => socket.emit('accion', datos);
 vista.enviarEntradaAhora = () => enviarEntrada();   // los modos 3D mandan al momento hacia dónde miras
+vista.pulsar = (id, v) => controles.pulsar(id, v);           // el ratón dispara y apunta
+vista.alternar = (id, v) => controles.alternar(id, v);
+vista.controles = controles;
 window.vista = vista;               // para curiosear desde la consola (F12): escribe vista
 window.__s = socket;                // (y el socket, para las pruebas automáticas)
 
@@ -447,15 +450,20 @@ document.addEventListener('visibilitychange', () => {
 // Los mandos: mandamos como mucho ~30 mensajes por segundo
 let ultimoEnvio = 0;
 let envioPendiente = null;
+let botonesEnviados = '';
 function enviarEntrada(estado) {
   const ahora = performance.now();
+  const botones = JSON.stringify(controles.estado.b);
   const mandar = () => {
+    botonesEnviados = botones;
     ultimoEnvio = performance.now();
     envioPendiente = null;
     // los modos en 3D añaden hacia dónde miras (r = giro, p = inclinación)
     socket.emit('entrada', { x: controles.estado.x, y: controles.estado.y, b: { ...controles.estado.b }, ...(vista.extraEntrada || {}) });
   };
-  if (ahora - ultimoEnvio > 33) mandar();
+  // los botones van siempre al momento: así ni el toque más rápido se pierde
+  if (botones !== botonesEnviados) { clearTimeout(envioPendiente); mandar(); }
+  else if (ahora - ultimoEnvio > 33) mandar();
   else if (!envioPendiente) envioPendiente = setTimeout(mandar, 33 - (ahora - ultimoEnvio));
 }
 
@@ -525,10 +533,11 @@ socket.on('sala', (sala) => {
 
 socket.on('inicio', (init) => {
   mostrar('juego');
-  controles.configurar(init.botones);
+  controles.configurar(init.botones, { teclas: init.teclas, raton: init.raton });
   controles.activar();
   ultimoHud = '';
   $('hud-marcador').innerHTML = '';
+  for (const id of ['elegir-arma', 'btn-bomba', 'panel-bombas']) $(id)?.remove();   // paneles del modo anterior
   vista.empezar(init, app.miId);
   medirPing();
   sonido.pitido();

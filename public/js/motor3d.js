@@ -14,6 +14,7 @@
 
 import * as THREE from './lib/three.module.min.js';
 import { ESCALA, ALTO_PARED, OJOS } from './compartido/fps.mjs';
+import { calidad } from './calidad.js';
 import { crearAvatar, vestirAvatar, animarAndar, OUTFITS } from './avatar3d.js';
 
 export { THREE };
@@ -35,12 +36,12 @@ export function escena3d() {
   const lienzo = document.getElementById('lienzo');
   lienzo.parentElement.insertBefore(canvas, lienzo);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, calidad.cfg.px));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(72, 2, 0.05, 220);
   camera.rotation.order = 'YXZ';
   scene.add(camera);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.25));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x556070, 1.25); scene.add(hemi);
   const sol = new THREE.DirectionalLight(0xffffff, 1.3);
   sol.position.set(30, 60, 20);
   scene.add(sol);
@@ -48,7 +49,8 @@ export function escena3d() {
   scene.add(mundo);
   const mano = new THREE.Group();     // arma en primera persona (va pegada a la cámara)
   camera.add(mano);
-  unica = { canvas, renderer, scene, camera, mundo, mano, efectos: [], ancho: 0, alto: 0 };
+  unica = { canvas, renderer, scene, camera, mundo, mano, sol, hemi, vivos: [], adornos: [], quiereSombras: false, efectos: [], ancho: 0, alto: 0 };
+  calidad.aplicar = () => aplicarCalidad(unica);
   window.__escena3d = unica;   // (para las pruebas automáticas y las fotos de los mapas)
   return unica;
 }
@@ -56,18 +58,36 @@ export function escena3d() {
 function liberar(obj) {
   obj.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
-    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((mt) => { mt.map?.dispose(); mt.dispose(); });
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((mt) => { if (mt.map && !mt.map.eterna) mt.map.dispose(); mt.dispose(); });
   });
 }
 
 export function limpiar(E) {
-  E.camSuave = null;
+  E.camSuave = null; E.vivos = []; E.adornos = []; E.quiereSombras = false; calidad.reiniciar(); if (E.camera.far !== 220) { E.camera.far = 220; E.camera.updateProjectionMatrix(); }
+  // luz normal y sin sombras (los mapas que las quieren las encienden después)
+  E.sol.castShadow = false; E.sol.color.set(0xffffff); E.sol.intensity = 1.3; E.sol.position.set(30, 60, 20); E.sol.target.position.set(0, 0, 0); E.sol.target.updateMatrixWorld();
+  E.hemi.color.set(0xffffff); E.hemi.groundColor.set(0x556070); E.hemi.intensity = 1.25;
   for (const h of [...E.mundo.children]) { E.mundo.remove(h); liberar(h); }
   for (const h of [...E.mano.children]) { E.mano.remove(h); liberar(h); }
   E.efectos = [];
 }
 
+// aplica el escalón de calidad: resolución, sombras y adornos (ver calidad.js)
+export function aplicarCalidad(E) {
+  const c = calidad.cfg, px = Math.min(window.devicePixelRatio || 1, c.px);
+  if (E.renderer.getPixelRatio() !== px) { E.renderer.setPixelRatio(px); E.ancho = 0; }
+  if (E.quiereSombras) {
+    const s = E.sol, on = c.sombras > 0; s.castShadow = on;
+    if (on && s.shadow.mapSize.x !== c.sombras) { s.shadow.mapSize.set(c.sombras, c.sombras); s.shadow.map?.dispose(); s.shadow.map = null; }
+    E.renderer.shadowMap.needsUpdate = true;
+  }
+  for (const o of E.adornos) { if (o.isInstancedMesh) { o.count = Math.round(o.userData.total * c.adornos); o.visible = o.count > 0; } else o.visible = c.adornos >= (o.userData.desde ?? 0.5); }
+}
+
 export function renderizar(E, W, H) {
+  if (calidad.medir()) aplicarCalidad(E);
+  E.nf = (E.nf || 0) + 1;
+  if (E.vivos.length && E.nf % calidad.cfg.vivos === 0) { const t = performance.now() / 1000; for (const f of E.vivos) f(t); }   // agua, banderas, fuego…
   if (W !== E.ancho || H !== E.alto) {
     E.ancho = W; E.alto = H;
     E.renderer.setSize(W, H, false);
@@ -268,68 +288,105 @@ export function animarPersonaje(g, vel, dt) { animarAndar(g, vel, dt); }
 // ============================================================
 //  Armas (modelos sencillos con cajas y cilindros)
 // ============================================================
+const METAL = 0x33373d, NEGRO = 0x1c1e22, ACERO = 0x8d959e, NOGAL = 0x7a4a28, TAN = 0xb79a68;
 export function modeloArma(tipo) {
   const g = new THREE.Group();
-  const M = (c) => new THREE.MeshLambertMaterial({ color: c });
-  const caja = (w, h, d, c, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c)); o.position.set(x, y, z); g.add(o); return o; };
-  const tubo = (r, l, c, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 8), M(c)); o.rotation.z = Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
+  const mats = new Map(), M = (c) => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
+  const pon = (geo, c, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, M(c)); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+  const caja = (w, h, d, c, x = 0, y = 0, z = 0, rz = 0) => pon(new THREE.BoxGeometry(w, h, d), c, x, y, z, 0, 0, rz);
+  const tubo = (r, l, c, x = 0, y = 0, z = 0, r2 = r, seg = 10) => pon(new THREE.CylinderGeometry(r, r2, l, seg), c, x, y, z, 0, 0, Math.PI / 2);
+  // silueta recortada (culatas, empuñaduras, cargadores curvos)
+  const forma = (pts, d, c, x = 0, y = 0, z = 0) => { const s = new THREE.Shape(); pts.forEach(([a, b], k) => s[k ? 'lineTo' : 'moveTo'](a, b)); return pon(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 1 }).translate(0, 0, -d / 2), c, x, y, z); };
+  const EMP = [[-0.03, 0], [0.035, 0], [0.01, -0.16], [-0.065, -0.15]];
+  let quedan = [];
   switch (tipo) {
-    case 'minigun':
-      caja(0.35, 0.18, 0.2, 0x444444);
-      for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; tubo(0.025, 0.7, 0x777777, 0.45, Math.cos(a) * 0.06, Math.sin(a) * 0.06); }
-      caja(0.1, 0.2, 0.1, 0x222222, -0.05, -0.15); break;
+    case 'minigun': {
+      caja(0.34, 0.17, 0.19, METAL); caja(0.16, 0.12, 0.24, 0x4a5058, -0.08, 0.02); tubo(0.1, 0.05, ACERO, 0.2, 0, 0, 0.1, 16);
+      const giro = new THREE.Group(); giro.position.set(0, 0, 0); g.add(giro); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; const o = tubo(0.022, 0.62, ACERO, 0.5, Math.cos(a) * 0.06, Math.sin(a) * 0.06); g.remove(o); giro.add(o); } for (const x of [0.42, 0.76]) { const o = tubo(0.092, 0.03, NEGRO, x, 0, 0, 0.092, 16); g.remove(o); giro.add(o); }
+      forma(EMP, 0.04, NEGRO, -0.1, -0.08); caja(0.3, 0.03, 0.03, NEGRO, 0.02, 0.17); caja(0.03, 0.08, 0.03, NEGRO, -0.12, 0.13); caja(0.03, 0.08, 0.03, NEGRO, 0.16, 0.13); caja(0.2, 0.16, 0.12, 0x5a6b3a, -0.02, -0.12, 0.14);
+      g.userData.giro = giro; quedan = [giro]; break; }
     case 'sniper':
-      caja(0.6, 0.08, 0.06, 0x2d3a2d); tubo(0.02, 0.6, 0x222222, 0.55, 0.01);
-      tubo(0.04, 0.22, 0x111111, 0.05, 0.09); caja(0.08, 0.14, 0.05, 0x2d3a2d, -0.2, -0.1); break;
+      forma([[-0.5, -0.1], [-0.5, 0.03], [-0.16, 0.045], [0.34, 0.035], [0.34, -0.02], [0.02, -0.03], [-0.08, -0.13], [-0.13, -0.13], [-0.16, -0.03]], 0.05, 0x4a5a3c); tubo(0.017, 0.62, NEGRO, 0.62, 0.02, 0, 0.022); tubo(0.03, 0.1, NEGRO, 0.95, 0.02);
+      tubo(0.032, 0.22, NEGRO, 0.02, 0.105); tubo(0.042, 0.07, NEGRO, 0.15, 0.105, 0, 0.034); tubo(0.036, 0.05, NEGRO, -0.11, 0.105, 0, 0.032); tubo(0.036, 0.004, 0x7ec8ff, 0.187, 0.105); for (const x of [-0.04, 0.08]) caja(0.02, 0.05, 0.04, METAL, x, 0.06);
+      caja(0.09, 0.1, 0.035, NEGRO, 0.1, -0.07); caja(0.05, 0.012, 0.09, ACERO, -0.06, 0.03, 0.04); for (const s of [-1, 1]) pon(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 6), NEGRO, 0.36, -0.1, s * 0.05, s * 0.35, 0, 0.1); break;
     case 'escopeta':
-      caja(0.35, 0.08, 0.07, 0x8a5a34); tubo(0.03, 0.55, 0x333333, 0.35, 0.03); tubo(0.03, 0.55, 0x333333, 0.35, -0.02); break;
+      forma([[-0.42, -0.15], [-0.42, -0.02], [-0.12, 0.035], [0.02, 0.035], [0.02, -0.035], [-0.1, -0.05]], 0.045, NOGAL); caja(0.24, 0.085, 0.055, METAL, 0.08, 0.005); for (const s of [-1, 1]) tubo(0.021, 0.62, NEGRO, 0.48, 0.022, s * 0.022); forma([[-0.1, -0.03], [-0.1, 0.02], [0.12, 0.02], [0.1, -0.035]], 0.06, NOGAL, 0.36, -0.01); caja(0.012, 0.018, 0.012, 0xffd23f, 0.77, 0.05); break;
     case 'pistolas':
-      caja(0.2, 0.07, 0.05, 0x333333); caja(0.06, 0.12, 0.05, 0x553322, -0.05, -0.08); break;
+      caja(0.24, 0.055, 0.042, ACERO, 0.04, 0.015); caja(0.2, 0.03, 0.036, NEGRO, 0.03, -0.022); forma(EMP, 0.034, NOGAL, -0.035, -0.02); tubo(0.012, 0.04, NEGRO, 0.17, 0.018); caja(0.01, 0.014, 0.01, 0xffd23f, 0.145, 0.05); caja(0.015, 0.014, 0.03, NEGRO, -0.07, 0.05); pon(new THREE.TorusGeometry(0.025, 0.005, 6, 12), NEGRO, 0.025, -0.05, 0); break;
     case 'subfusil':
-      caja(0.32, 0.1, 0.06, 0x3a3a50); tubo(0.02, 0.18, 0x222222, 0.24, 0.02); caja(0.05, 0.16, 0.04, 0x222222, 0.03, -0.12); break;
-    case 'ballesta':
-      caja(0.45, 0.06, 0.06, 0x7a4e2d); caja(0.04, 0.04, 0.55, 0x5a3a1d, 0.18, 0.02); caja(0.3, 0.015, 0.015, 0xdddddd, 0.15, 0.06); break;
+      caja(0.32, 0.09, 0.055, 0x3b4152, 0, 0.005); tubo(0.03, 0.14, NEGRO, 0.23, 0.01); tubo(0.012, 0.06, ACERO, 0.32, 0.01); forma(EMP, 0.036, NEGRO, -0.05, -0.03); forma([[0, 0], [0.055, 0], [0.075, -0.2], [0.02, -0.2]], 0.03, NEGRO, 0.06, -0.03); caja(0.2, 0.014, 0.03, NEGRO, 0, 0.06); caja(0.02, 0.03, 0.02, 0xff5a5a, 0.09, 0.08); for (const s of [-1, 1]) tubo(0.007, 0.2, ACERO, -0.25, 0.0, s * 0.022); caja(0.02, 0.11, 0.05, NEGRO, -0.35, -0.02); break;
+    case 'ballesta': {
+      forma([[-0.36, -0.12], [-0.36, 0], [-0.1, 0.03], [0.34, 0.03], [0.34, -0.02], [-0.02, -0.03], [-0.1, -0.1]], 0.045, NOGAL); caja(0.44, 0.014, 0.022, ACERO, 0.1, 0.038);
+      for (const s of [-1, 1]) { pon(new THREE.CylinderGeometry(0.012, 0.02, 0.32, 8), METAL, 0.28, 0.03, s * 0.15, Math.PI / 2 * s, 0, s * 0.35); pon(new THREE.CylinderGeometry(0.004, 0.004, 0.31, 5), 0xf4efe0, 0.1, 0.045, s * 0.145, Math.PI / 2 * s, 0, -s * 0.38); }
+      tubo(0.008, 0.42, 0xd9b98a, 0.2, 0.055); pon(new THREE.ConeGeometry(0.018, 0.05, 6), ACERO, 0.43, 0.055, 0, 0, 0, -Math.PI / 2); forma(EMP, 0.034, NOGAL, -0.06, -0.03); break; }
+    case 'arco': {
+      // arco recurvo: palas de madera, empuñadura de cuero, cuerda (se tensa) y la flecha puesta
+      const pal = (s) => { const c = new THREE.CatmullRomCurve3([[0.03, 0.05], [0.055, 0.16], [0.03, 0.34], [-0.055, 0.5], [-0.095, 0.58], [-0.07, 0.64]].map(([x, y]) => new THREE.Vector3(x, y * s, 0))); const q = new THREE.TubeGeometry(c, 16, 0.017, 7); return pon(q, 0x9a5a2c, 0, 0, 0); }; pal(1); pal(-1);
+      pon(new THREE.CylinderGeometry(0.023, 0.023, 0.14, 10), 0x3b2417, 0.03, 0, 0); for (const s of [-1, 1]) { pon(new THREE.TorusGeometry(0.024, 0.005, 6, 12), 0xd4a017, 0.03, s * 0.075, 0, Math.PI / 2); pon(new THREE.SphereGeometry(0.012, 8, 6), 0xd4a017, -0.07, s * 0.64, 0); }
+      const cu = new THREE.Group(); g.add(cu); const gc = new THREE.CylinderGeometry(0.0035, 0.0035, 1, 5), t1 = new THREE.Mesh(gc, M(0xf4efe0)), t2 = new THREE.Mesh(gc, M(0xf4efe0)); cu.add(t1, t2);
+      const fl = flechaModelo(); g.add(fl);
+      const A = new THREE.Vector3(-0.075, 0.635, 0), B = new THREE.Vector3(-0.075, -0.635, 0), P = new THREE.Vector3(), d = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0);
+      g.userData.tensar = (k, conFlecha = true) => { P.set(-0.075 - k * 0.33, 0, 0); for (const [o, X] of [[t1, A], [t2, B]]) { d.copy(X).sub(P); const l = d.length(); o.position.copy(P).addScaledVector(d, 0.5); o.scale.set(1, l, 1); o.quaternion.setFromUnitVectors(U, d.normalize()); } fl.position.set(P.x + 0.36, 0.012, 0.02); fl.visible = conFlecha; };
+      g.userData.tensar(0); quedan = [cu, fl]; break; }
     case 'cuchillo':
-      caja(0.12, 0.05, 0.04, 0x222222); caja(0.28, 0.06, 0.012, 0xdfe6e9, 0.2, 0.01); break;
+      forma([[0.06, -0.026], [0.3, -0.022], [0.39, 0.018], [0.3, 0.026], [0.06, 0.026]], 0.006, 0xdfe6e9); caja(0.018, 0.085, 0.03, METAL, 0.055, 0); tubo(0.018, 0.13, NOGAL, -0.015, 0); tubo(0.021, 0.016, METAL, -0.085, 0); break;
     case 'taser':
-      caja(0.24, 0.1, 0.06, 0xffd23f); caja(0.05, 0.14, 0.05, 0x222222, -0.06, -0.1); caja(0.04, 0.04, 0.07, 0x3ec1ff, 0.13, 0.02); break;
+      caja(0.24, 0.1, 0.06, 0xffd23f); forma(EMP, 0.045, 0x222222, -0.05, -0.04); caja(0.05, 0.05, 0.07, 0x222222, 0.13, 0.005); for (const s of [-1, 1]) caja(0.03, 0.012, 0.012, 0x3ec1ff, 0.165, 0.005, s * 0.02); caja(0.1, 0.012, 0.03, 0x222222, 0, 0.056); break;
     default: // rifle
-      caja(0.55, 0.09, 0.07, 0x3a3a3a); tubo(0.022, 0.3, 0x222222, 0.4, 0.02); caja(0.06, 0.16, 0.05, 0x222222, 0.02, -0.11); caja(0.16, 0.1, 0.06, 0x5a3a1d, -0.3, -0.02);
+      caja(0.3, 0.085, 0.055, METAL, 0, 0.005); caja(0.24, 0.06, 0.05, TAN, 0.26, 0.008); tubo(0.013, 0.24, NEGRO, 0.46, 0.012); tubo(0.02, 0.06, NEGRO, 0.59, 0.012); forma(EMP, 0.036, NEGRO, -0.08, -0.03); forma([[0, 0], [0.065, 0], [0.11, -0.17], [0.05, -0.185]], 0.032, NEGRO, 0.02, -0.03); forma([[-0.24, -0.1], [-0.24, 0.035], [-0.06, 0.03], [0, 0], [-0.06, -0.03]], 0.04, TAN, -0.15, 0); caja(0.34, 0.012, 0.028, NEGRO, 0.12, 0.052);
+      caja(0.02, 0.05, 0.012, NEGRO, 0.36, 0.075); tubo(0.02, 0.05, NEGRO, -0.02, 0.085); tubo(0.0165, 0.003, 0xff6b6b, 0.007, 0.085); break;
   }
-  return g;
+  return fusionarArma(g, quedan);
+}
+function fusionarArma(g, quedan) { const u = g.userData; fusionar(g, quedan); g.userData = u; return g; }
+export function flechaModelo() {
+  const f = new THREE.Group(), L = (c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide });
+  const a = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.72, 6), L(0xd9b98a)); a.rotation.z = Math.PI / 2; f.add(a);
+  const p = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.06, 6), L(0xb9c2cc)); p.rotation.z = -Math.PI / 2; p.position.x = 0.385; f.add(p);
+  for (let k = 0; k < 3; k++) { const q = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.035), L(k ? 0xf4f4f4 : 0xff4d6d)); const h = new THREE.Group(); h.rotation.x = k * 2.094; q.position.set(-0.3, 0.022, 0); h.add(q); f.add(h); }
+  return f;
 }
 
 // Arma en tu mano (primera persona): se coloca abajo a la derecha de la cámara
 export function ponerArmaMano(E, tipo) {
   for (const h of [...E.mano.children]) { E.mano.remove(h); liberar(h); }
   if (!tipo) return;
-  const a = modeloArma(tipo);
+  const arma = new THREE.Group(); E.mano.add(arma);
+  // las manos que la sujetan (guantes)
+  const piel = new THREE.MeshLambertMaterial({ color: 0x3a3f4a }), manga = new THREE.MeshLambertMaterial({ color: E.colorManga || 0x4b5563 });
+  const manoEn = (x, y, z, bx, by, bz) => { const h = new THREE.Group(); h.position.set(x, y, z); const p = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), piel); p.scale.set(0.95, 1.05, 1.2); h.add(p); for (let k = 0; k < 4; k++) { const d = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.032, 3, 6), piel); d.position.set(-0.03, 0.018 - k * 0.021, -0.014); d.rotation.set(0.2, 0, Math.PI / 2); h.add(d); } const v = new THREE.Vector3(bx, by, bz), b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.043, 0.42, 9), manga); b.position.copy(v).multiplyScalar(0.23); b.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.normalize()); h.add(b); arma.add(h); return h; };
+  const a = modeloArma(tipo), cu = tipo === 'cuchillo', ar = tipo === 'arco';
   a.rotation.y = Math.PI / 2;         // el modelo apunta a +x; la cámara mira a -z
-  a.scale.setScalar(tipo === 'cuchillo' ? 0.9 : 0.62);
-  a.position.set(tipo === 'cuchillo' ? 0.2 : 0.24, tipo === 'cuchillo' ? -0.2 : -0.24, -0.5);
-  if (tipo === 'cuchillo') a.rotation.z = 0.35;
-  E.mano.add(a);
-  if (tipo === 'pistolas') { const b = modeloArma('pistolas'); b.rotation.y = Math.PI / 2; b.scale.setScalar(0.62); b.position.set(-0.24, -0.24, -0.5); E.mano.add(b); }
+  a.scale.setScalar(cu ? 0.9 : ar ? 0.8 : 0.72);
+  const pos = cu ? [0.2, -0.2, -0.5] : ar ? [0.13, -0.1, -0.62] : [0.2, -0.2, -0.5];
+  a.position.set(...pos); if (cu) a.rotation.z = 0.35; if (ar) a.rotation.x = -0.38;
+  arma.add(a);
+  let mano2 = null;
+  if (cu) manoEn(0.2, -0.22, -0.48, 0.3, -0.5, 0.9);
+  else if (ar) { manoEn(0.13, -0.1, -0.64, -0.5, -0.45, 0.9); mano2 = manoEn(0.12, -0.1, -0.4, 0.6, -0.35, 0.9); }
+  else if (tipo === 'pistolas') { manoEn(0.2, -0.27, -0.46, 0.25, -0.5, 0.9); const b = modeloArma('pistolas'); b.rotation.y = Math.PI / 2; b.scale.setScalar(0.72); b.position.set(-0.2, -0.2, -0.5); arma.add(b); manoEn(-0.2, -0.27, -0.46, -0.25, -0.5, 0.9); }
+  else { manoEn(0.2, -0.28, -0.44, 0.3, -0.5, 0.9); manoEn(0.185, -0.235, tipo === 'subfusil' ? -0.62 : -0.74, -0.65, -0.55, 0.9); }
   // fogonazo en la boca del cañón (se enciende un instante al disparar)
   const flashes = [];
-  if (tipo !== 'cuchillo') {
+  if (!cu && !ar && tipo !== 'ballesta') {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const forma = new THREE.Shape();
     for (let k = 0; k < 16; k++) { const r = k % 2 ? 0.045 : 0.13, a = k * Math.PI / 8; forma[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-    for (const x of tipo === 'pistolas' ? [0.24, -0.24] : [0.24]) {
+    for (const x of tipo === 'pistolas' ? [0.2, -0.2] : [0.2]) {
       const f = new THREE.Mesh(new THREE.ShapeGeometry(forma), mat);
-      f.position.set(x, -0.2, tipo === 'pistolas' ? -0.82 : -1.02); f.visible = false;
-      E.mano.add(f); flashes.push(f);
+      f.position.set(x, -0.19, tipo === 'pistolas' ? -0.68 : tipo === 'sniper' ? -1.25 : tipo === 'subfusil' ? -0.78 : -1.02); f.visible = false;
+      arma.add(f); flashes.push(f);
     }
   }
-  E.mano.userData = { retroceso: 0, tipo, flashes, tFlash: 0 };
+  E.mano.userData = { retroceso: 0, tipo, flashes, tFlash: 0, arma, modelo: a, mano2, apunta: 0, tension: 0, recarga: 0 };
 }
 
 export function estocada(E) { if (E.mano.userData) E.mano.userData.estocada = 1; }
 
 export function retroceso(E, fuerza = 1) { const u = E.mano.userData; if (!u) return; u.retroceso = Math.min(1.5, (u.retroceso || 0) + fuerza); u.tFlash = 0.055; for (const f of u.flashes || []) { f.rotation.z = Math.random() * 6; f.scale.setScalar(0.8 + Math.random() * 0.6 + fuerza * 0.3); } }
 
-export function animarMano(E, dt, andando) {
+// op: { apunta (0/1, lleva el arma al centro), tension (0..1, arco), recarga (0..1), corre }
+export function animarMano(E, dt, andando, op = {}) {
   const u = E.mano.userData || {};
   u.retroceso = Math.max(0, (u.retroceso || 0) - dt * 6);
   u.tFlash = Math.max(0, (u.tFlash || 0) - dt);
@@ -337,15 +394,22 @@ export function animarMano(E, dt, andando) {
   u.estocada = Math.max(0, (u.estocada || 0) - dt * 4);
   const est = Math.sin(Math.min(1, u.estocada) * Math.PI);   // adelante y atrás
   u.paso = (u.paso || 0) + dt * (andando ? 9 : 2);
-  E.mano.position.set(Math.sin(u.paso) * (andando ? 0.012 : 0.003) - est * 0.12, Math.abs(Math.cos(u.paso)) * (andando ? 0.015 : 0.004) + est * 0.05, u.retroceso * 0.08 - est * 0.3);
-  E.mano.rotation.x = u.retroceso * 0.12;
-  E.mano.rotation.y = est * 0.5;
+  const ap = u.apunta = (u.apunta || 0) + ((op.apunta ? 1 : 0) - (u.apunta || 0)) * Math.min(1, dt * 14), q = 1 - ap * 0.85;
+  const rec = u.recarga = (u.recarga || 0) + ((op.recarga > 0 ? 1 : 0) - (u.recarga || 0)) * Math.min(1, dt * 9);
+  E.mano.position.set((Math.sin(u.paso) * (andando ? 0.012 : 0.003)) * q - est * 0.12, (Math.abs(Math.cos(u.paso)) * (andando ? 0.015 : 0.004)) * q + est * 0.05 - rec * 0.13, u.retroceso * 0.08 - est * 0.3);
+  E.mano.rotation.set(u.retroceso * 0.12 * (1 - ap * 0.6) - rec * 0.5, est * 0.5, rec * 0.35);
+  if (u.arma) {
+    const dobles = u.tipo === 'pistolas';
+    u.arma.position.set(dobles || u.tipo === 'arco' ? 0 : -0.2 * ap, (dobles ? 0.05 : u.tipo === 'arco' ? 0.03 : 0.118) * ap, (dobles ? 0.02 : 0.08) * ap);
+    if (u.modelo.userData.giro) { u.vgiro = (u.vgiro || 0) + ((op.gira ? 34 : 0) - (u.vgiro || 0)) * Math.min(1, dt * 4); u.modelo.userData.giro.rotation.x += u.vgiro * dt; }
+    if (u.modelo.userData.tensar) { u.tension += ((op.tension || 0) - u.tension) * Math.min(1, dt * 22); u.modelo.userData.tensar(u.tension, !(op.recarga > 0) && op.flecha !== false); if (u.mano2) { u.mano2.position.set(0.135, -0.1, -0.545 + u.tension * 0.265); u.mano2.visible = !(op.recarga > 0.0) || true; } const te = u.tension > 0.95 ? Math.sin(performance.now() / 18) * 0.0015 : 0; E.mano.position.x += te; }
+  }
 }
 
 // ============================================================
 //  Efectos: trazadoras de bala y chispas
 // ============================================================
-export function trazadora(E, x1, y1, x2, y2, color = 0xffe066, alto1 = 1.3, alto2 = 1.2) {
+export function trazadora(E, x1, y1, x2, y2, color = 0xffe066, alto1 = 1.3, alto2 = 1.2) {     // alturas en metros
   const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(m(x1), alto1, m(y1)), new THREE.Vector3(m(x2), alto2, m(y2))]);
   const linea = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 }));
   E.mundo.add(linea);
@@ -392,12 +456,16 @@ export function controlMirar(vista, mira, opciones = {}) {
   const raiz = document.getElementById('controles');
   const pantalla = document.getElementById('pantalla-juego');
   const dedos = new Map();   // pointerId -> {x, y}
-  const sens = opciones.sensibilidad || 0.0062;
-  const mandar = () => { vista.extraEntrada = { r: mira.giro, p: mira.incl }; vista.enviarEntradaAhora?.(); };
+  const LIM = opciones.limite || 0.55;
+  // sensibilidad: la del modo x la que ha elegido el jugador x la ayuda del momento (mirilla, rival a tiro…)
+  const sens = (raton) => (opciones.sensibilidad || 0.0062) * (raton ? 0.36 : 1) * (opciones.factor ? opciones.factor(raton) : 1);
+  const mandar = () => { vista.extraEntrada = { r: mira.giro, p: mira.incl, ...(opciones.extra ? opciones.extra() : {}) }; vista.enviarEntradaAhora?.(); };
+  const girar = (dx, dy, raton) => { const s = sens(raton); mira.giro += dx * s; mira.incl = Math.max(-LIM, Math.min(LIM, mira.incl - dy * s * (raton ? 1 : 0.85))); mandar(); };
   const abajo = (e) => {
     const boton = e.target.closest && e.target.closest('[data-boton]');
     const puedeMirarDesdeBoton = boton && (opciones.botonesMirar || ['a']).includes(boton.dataset.boton);
     if (boton && !puedeMirarDesdeBoton) return;
+    if (opciones.raton && e.pointerType === 'mouse' && !boton) return;            // con ratón: ver más abajo
     if (!boton && e.clientX < window.innerWidth * 0.55) return;   // ahí va el joystick
     dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
   };
@@ -406,10 +474,15 @@ export function controlMirar(vista, mira, opciones = {}) {
     if (!d) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     d.x = e.clientX; d.y = e.clientY;
-    mira.giro += dx * sens;
-    mira.incl = Math.max(-0.55, Math.min(0.55, mira.incl - dy * sens * 0.8));
-    mandar();
+    girar(dx, dy, false);
   };
+  // ordenador: un clic captura el ratón; mover = apuntar, clic izquierdo = disparar, derecho = mirilla
+  const capturado = () => document.pointerLockElement === raiz;
+  const rBaja = (e) => { if (e.pointerType !== 'mouse' && e.type !== 'mousedown') return; if (e.target.closest && e.target.closest('[data-boton]')) return; if (!capturado()) { if (opciones.zonaMapa && opciones.zonaMapa(e.clientX, e.clientY)) return; try { const q = raiz.requestPointerLock?.(); q?.catch?.(() => {}); } catch {} return; } vista.pulsar?.(e.button === 2 ? 'd' : 'a', true); };
+  const rSube = (e) => { if (capturado() || e.button === 0 || e.button === 2) vista.pulsar?.(e.button === 2 ? 'd' : 'a', false); };
+  const rMueve = (e) => { if (capturado()) girar(e.movementX || 0, e.movementY || 0, true); };
+  const rRueda = (e) => { if (!capturado()) return; const a = performance.now(); if (a - (rRueda.t || 0) < 250) return; rRueda.t = a; vista.pulsar?.('c', true); setTimeout(() => vista.pulsar?.('c', false), 60); };
+  if (opciones.raton) { raiz.addEventListener('mousedown', rBaja); window.addEventListener('mouseup', rSube); window.addEventListener('mousemove', rMueve); window.addEventListener('wheel', rRueda, { passive: true }); }
   const arriba = (e) => dedos.delete(e.pointerId);
   // el minimapa se toca para ampliarlo (antes de que lo vea el joystick)
   const tocarMapa = (e) => {
@@ -433,8 +506,10 @@ export function controlMirar(vista, mira, opciones = {}) {
   raiz.addEventListener('pointercancel', arriba);
   pantalla.addEventListener('pointerdown', tocarMapa, { capture: true });
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+  mira.mandar = mandar;
   mandar();
   quitarMirar = () => {
+    raiz.removeEventListener('mousedown', rBaja); window.removeEventListener('mouseup', rSube); window.removeEventListener('mousemove', rMueve); window.removeEventListener('wheel', rRueda); if (capturado()) document.exitPointerLock();
     raiz.removeEventListener('pointerdown', abajo);
     raiz.removeEventListener('pointermove', mover);
     raiz.removeEventListener('pointerup', arriba);

@@ -23,7 +23,7 @@ export function iniciar(vista) {
   construir(vista);
 }
 
-function construir(vista) {
+export function construir(vista) {
   const C = vista.cho, E = C.E, mapa = vista.init.mapa;
   M.limpiar(E);
   C.modelos.clear(); C.angs.clear();
@@ -136,7 +136,7 @@ function construir(vista) {
 // ------------------------------------------------------------
 //  El coche (con su conductor y la pértiga al techo)
 // ------------------------------------------------------------
-function modeloCoche(vista, id, poli) {
+export function modeloCoche(vista, id, poli) {
   const info = vista.jugadoresSala.get(id) || { color: '#ccc', nombre: '?' };
   const g = new THREE.Group();
   const col = poli ? 0xf4f4f4 : new THREE.Color(info.color).getHex();

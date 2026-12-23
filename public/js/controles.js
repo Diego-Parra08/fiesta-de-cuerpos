@@ -30,6 +30,10 @@ export class Controles {
     this.joyCentro = { x: 0, y: 0 };
     this.dedosBoton = new Map();   // pointerId -> id del botón
     this.teclas = new Set();
+    this.externos = new Set();     // botones que pulsa otro (el ratón en los modos de disparar)
+    this.alternas = new Set();     // botones que se quedan puestos (la mirilla)
+    this.teclasModo = {};
+    this.raton = false;
     this.activo = false;
 
     // Elementos del joystick
@@ -56,9 +60,16 @@ export class Controles {
     window.addEventListener('blur', () => this.soltarTodo());
   }
 
-  /** botones = [{id:'a', texto:'SALTAR'}, ...] (máximo 6) */
-  configurar(botones) {
+  /** botones = [{id:'a', texto:'SALTAR'}, ...] (máximo 6 a la derecha)
+   *   como: 'a'     -> hace lo mismo que otro botón
+   *   lado: 'izq'   -> va a la izquierda (para disparar con la otra mano)
+   *   alterna: true -> un toque lo pone y otro lo quita
+   *  op = { teclas: { Space: 'b' }, raton: true } — teclas propias del modo y si se juega con ratón */
+  configurar(botones, op = {}) {
     this.botonera.innerHTML = '';
+    this.raiz.querySelectorAll('.boton-izq').forEach((el) => el.remove());
+    this.teclasModo = op.teclas || {}; this.raton = !!op.raton;
+    this.externos.clear(); this.alternas.clear(); this.defs = new Map(botones.map((b) => [b.id, b]));
     this.pista.textContent = 'Pon el pulgar aquí para moverte';
     this.estado.b = {};
     // Posiciones en arco, como en un mando: el principal abajo a la derecha y más grande
@@ -71,7 +82,11 @@ export class Controles {
       { right: 222, bottom: 92, tam: 58 },
     ];
     this.textosBoton = {};
-    botones.slice(0, 6).forEach((b, i) => {
+    botones.filter((b) => b.lado === 'izq').forEach((b, i) => {
+      const el = document.createElement('div'); el.className = 'boton-juego boton-izq'; el.dataset.boton = b.id; el.textContent = b.texto; el.style.top = `calc(50% - ${34 - i * 76}px)`;
+      this.textosBoton[b.id] = b.texto; this.raiz.appendChild(el);
+    });
+    botones.filter((b) => b.lado !== 'izq').slice(0, 6).forEach((b, i) => {
       const el = document.createElement('div');
       el.className = 'boton-juego';
       el.dataset.boton = b.id;
@@ -101,14 +116,14 @@ export class Controles {
     }
     for (const [id, e] of Object.entries(estado)) {
       if (id === 'pista') continue;
-      const el = this.botonera.querySelector(`[data-boton="${id}"]`);
+      const el = this.raiz.querySelector(`[data-boton="${id}"]`);
       if (!el) continue;
       el.style.display = e.oculto ? 'none' : '';
       if (e.oculto) continue;
       if (e.texto && this.textosBoton[id] !== e.texto) {
         this.textosBoton[id] = e.texto;
         el.textContent = e.texto;
-        const tam = parseFloat(el.style.width);
+        const tam = parseFloat(el.style.width) || 62;
         el.style.fontSize = Math.max(10, Math.min(16, (tam / e.texto.length) * 1.3)) + 'px';
       }
       // recarga: un "quesito" oscuro que se va haciendo pequeño
@@ -125,9 +140,12 @@ export class Controles {
   // ---------- dedos ----------
   alBajar(e) {
     if (!this.activo) return;
-    e.preventDefault();
     const boton = e.target.closest && e.target.closest('[data-boton]');
+    if (this.raton && e.pointerType === 'mouse' && !boton) return;      // con ratón se apunta (motor3d.js)
+    e.preventDefault();
     if (boton) {
+      const def = this.defs?.get(boton.dataset.boton);
+      if (def?.alterna) { this.alternar(def.id); return; }
       this.dedosBoton.set(e.pointerId, boton.dataset.boton);
       this.raiz.setPointerCapture?.(e.pointerId);
       this.recalcularBotones();
@@ -144,6 +162,10 @@ export class Controles {
       this.pista.classList.add('oculto');
     }
   }
+
+  alternar(id, v = !this.alternas.has(id)) { if (v === this.alternas.has(id)) return; if (v) this.alternas.add(id); else this.alternas.delete(id); this.recalcularBotones(); }
+  // el ratón (o el propio modo) pulsa y suelta botones
+  pulsar(id, v) { if (!this.activo) return; if (v) this.externos.add(id); else this.externos.delete(id); this.recalcularBotones(); }
 
   alMover(e) {
     if (e.pointerId !== this.joyId) return;
@@ -180,10 +202,12 @@ export class Controles {
 
   // ---------- teclado ----------
   alTecla(e, abajo) {
-    const accion = TECLAS[e.code];
+    const accion = this.teclasModo[e.code] || TECLAS[e.code];
     if (!accion || !this.activo) return;
     if (e.target && e.target.tagName === 'INPUT') return;
     e.preventDefault();
+    if (abajo && e.repeat) return;
+    if (this.defs?.get(accion)?.alterna) { if (abajo) this.alternar(accion); return; }
     if (abajo) this.teclas.add(accion); else this.teclas.delete(accion);
     if (['arriba', 'abajo', 'izq', 'der'].includes(accion)) {
       let x = (this.teclas.has('der') ? 1 : 0) - (this.teclas.has('izq') ? 1 : 0);
@@ -200,6 +224,9 @@ export class Controles {
   recalcularBotones() {
     const pulsados = new Set([...this.dedosBoton.values()]);
     for (const t of this.teclas) pulsados.add(t);
+    for (const t of this.externos) pulsados.add(t);
+    for (const t of this.alternas) pulsados.add(t);
+    for (const id of [...pulsados]) { const c = this.defs?.get(id)?.como; if (c) pulsados.add(c); }
     let cambio = false;
     for (const id of Object.keys(this.estado.b)) {
       const v = pulsados.has(id);
@@ -207,6 +234,7 @@ export class Controles {
       const el = this.botonera.querySelector(`[data-boton="${id}"]`);
       if (el) el.classList.toggle('pulsado', v);
     }
+    this.raiz.querySelectorAll('.boton-izq').forEach((el) => el.classList.toggle('pulsado', pulsados.has(el.dataset.boton)));
     if (cambio) this.alCambiar(this.estado);
   }
 
@@ -221,7 +249,7 @@ export class Controles {
   soltarTodo() {
     this.joyId = null;
     this.dedosBoton.clear();
-    this.teclas.clear();
+    this.teclas.clear(); this.externos.clear(); this.alternas.clear();
     this.base.classList.add('oculto');
     this.pomo.classList.add('oculto');
     this.estado.x = 0; this.estado.y = 0;

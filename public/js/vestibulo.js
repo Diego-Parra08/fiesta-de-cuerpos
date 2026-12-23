@@ -15,6 +15,7 @@
 //  cuando todos han dado a "¡TODO LISTO!" (lo decide el servidor).
 // ============================================================
 
+import { calidad, OPCIONES } from './calidad.js';
 import { SOMBREROS, CARAS, fotoCara } from './personaje.js';
 import { sonido } from './audio.js';
 import { EMOTES } from './emotes.js';
@@ -68,6 +69,9 @@ export class Vestibulo {
     $('m-volver').addEventListener('click', () => { this.vistaModos = 'lista'; this.pintarModos(); sonido.clic(); });
     $('v-caras').addEventListener('click', () => this.socket.emit('admin:caras', { activo: !this.sala?.carasPandilla }));
     for (const id of ['v-aleatorio', 'v-aleatorio2']) $(id).addEventListener('click', () => { this.socket.emit('admin:aleatorio'); sonido.clic(); });
+    // calidad del 3D: automática (se adapta al móvil) o fija
+    const pintaCal = () => { $('v-calidad').textContent = `✨ Calidad gráfica: ${OPCIONES.find((o) => o[0] === calidad.modo)?.[1] || 'Automática'}`; };
+    $('v-calidad').addEventListener('click', () => { const k = OPCIONES.findIndex((o) => o[0] === calidad.modo); calidad.poner(OPCIONES[(k + 1) % OPCIONES.length][0]); pintaCal(); this.visor.calidadGrafica?.(); sonido.clic(); }); pintaCal();
     $('v-listo').addEventListener('click', () => {
       const yo = this.yo(); if (!yo) return;
       this.socket.emit('listo', { listo: !yo.listo });
@@ -78,6 +82,7 @@ export class Vestibulo {
       if (this.desp && !e.target.closest('#v-panel-desp') && !e.target.closest('.v-desp')) this.cerrarDesp();
       if (!e.target.closest('#v-menu-jugador') && !e.target.closest('.v-ficha-nombre')) $('v-menu-jugador').classList.add('oculto');
     });
+    this.prepararArrastre();
     window.addEventListener('resize', () => this.ajustarFichas());
     window.addEventListener('caraCargada', () => { if (this.visible && this.desp === 'color') this.pintarDesp(); });
     // la cuenta atrás y la ilustración animada
@@ -249,7 +254,10 @@ export class Vestibulo {
 
   // ---------- jugadores por equipos (muñecos 3D pequeños) ----------
   pintarEquipos() {
+    if (this.arrastre) return;              // con alguien cogido no se repinta (se hace al soltar)
     const sala = this.sala, admin = this.soyAdmin();
+    $('v-pista-arrastrar').classList.toggle('oculto', !admin || sala.modoInfo.equipos.length < 2);
+    $('v-equipos').classList.toggle('se-arrastra', admin && sala.modoInfo.equipos.length > 1);
     const equipos = sala.modoInfo.equipos.length ? sala.modoInfo.equipos : [{ id: null, nombre: 'Jugadores', color: '#ffffff' }];
     const nombreModo = (id) => corto(sala.catalogo.find((m) => m.id === id)?.nombre);
     const clave = JSON.stringify([equipos.map((e) => [e.id, e.nombre, e.color]), sala.adminId, admin,
@@ -302,6 +310,70 @@ export class Vestibulo {
     });
   }
 
+  // ---------- el admin cambia a alguien de equipo: mantener y arrastrar ----------
+  prepararArrastre() {
+    const caja = $('v-equipos');
+    caja.addEventListener('pointerdown', (e) => {
+      const f = e.target.closest('.v-ficha');
+      if (!f || !this.soyAdmin() || this.sala.modoInfo.equipos.length < 2 || this.arrastre || e.button > 0) return;
+      e.stopPropagation();                                  // (que no gire el muñeco)
+      if (this.desp) this.cerrarDesp();
+      const id = f.dataset.id, mini = f.querySelector('.v-mini'), origen = f.closest('.v-equipo');
+      const ini = { x: e.clientX, y: e.clientY }; let cogido = false, ultX = e.clientX, destino = null, scrollT = null, py = e.clientY;
+      const zona = this.pantalla;
+      const empezar = () => {
+        if (cogido) return; cogido = true; this.arrastre = id;
+        $('v-menu-jugador').classList.add('oculto');
+        f.classList.add('v-arrastrada'); caja.classList.add('arrastrando'); this.visor.coger(mini, true);
+        caja.querySelectorAll('.v-equipo').forEach((q) => q.classList.toggle('v-posible', q !== origen));
+        try { f.setPointerCapture(e.pointerId); } catch {}
+        navigator.vibrate?.(25); sonido.clic();
+        // en vertical la pantalla se desliza sola al acercarse al borde
+        scrollT = setInterval(() => { const h = window.innerHeight, v = py < 70 ? -9 : py > h - 70 ? 9 : 0; if (v) { const a = zona.scrollTop; zona.scrollTop += v; ini.y -= zona.scrollTop - a; colocar(ultX, py); } }, 16);
+      };
+      const colocar = (x, y) => {
+        f.style.transform = `translate(${x - ini.x}px, ${y - ini.y}px) scale(1.12)`;
+        f.style.pointerEvents = 'none';
+        const q = document.elementFromPoint(x, y)?.closest('.v-equipo') || null;
+        f.style.pointerEvents = '';
+        const nuevo = q && q !== origen ? q : null;
+        if (nuevo !== destino) { destino?.classList.remove('v-destino'); destino = nuevo; destino?.classList.add('v-destino'); if (destino) navigator.vibrate?.(12); }
+      };
+      const espera = setTimeout(empezar, 260);
+      const mover = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        if (!cogido && Math.hypot(ev.clientX - ini.x, ev.clientY - ini.y) > 9) empezar();
+        if (!cogido) return;
+        ev.preventDefault();
+        this.visor.mecer(mini, (ev.clientX - ultX) * 0.06); ultX = ev.clientX; py = ev.clientY;
+        colocar(ev.clientX, ev.clientY);
+      };
+      const soltar = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        clearTimeout(espera); clearInterval(scrollT);
+        window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); window.removeEventListener('pointercancel', soltar);
+        if (!cogido) {                                      // un toque normal
+          if (ev.type === 'pointerup' && ev.target.closest?.('.v-mini')) { if (id === this.app.miId) this.visor.alTocar(id); else this.menuJugador(id, f.querySelector('.v-ficha-nombre')); }
+          return;
+        }
+        this.visor.coger(mini, false);
+        f.classList.remove('v-arrastrada'); f.style.transform = '';
+        caja.classList.remove('arrastrando'); caja.querySelectorAll('.v-equipo').forEach((q) => q.classList.remove('v-posible', 'v-destino'));
+        // el "click" que viene después no abre el menú
+        const tragar = (c) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', tragar, true); setTimeout(() => window.removeEventListener('click', tragar, true), 60);
+        this.arrastre = null; this.claveEquipos = '';
+        if (destino && ev.type === 'pointerup') {
+          const eq = destino.dataset.equipo;
+          this.socket.emit('admin:equipo', { id, equipo: eq }); sonido.boing();
+          const j = this.sala.jugadores.find((x) => x.id === id); if (j) j.equipo = eq;      // se ve al momento; el servidor lo confirma
+        }
+        this.pintarEquipos();
+      };
+      window.addEventListener('pointermove', mover, { passive: false }); window.addEventListener('pointerup', soltar); window.addEventListener('pointercancel', soltar);
+    }, true);
+    caja.addEventListener('contextmenu', (e) => { if (caja.classList.contains('se-arrastra')) e.preventDefault(); });
+  }
+
   menuJugador(id, boton) {
     const sala = this.sala, j = sala.jugadores.find((x) => x.id === id);
     if (!j) return;
@@ -327,6 +399,7 @@ export class Vestibulo {
     const sala = this.sala, cat = sala.catalogo.find((m) => m.id === sala.modo);
     $('v-elegido-nombre').textContent = corto(cat ? cat.nombre : sala.modoInfo.nombre);
     $('v-elegido-mapa').textContent = 'Mapa: ' + this.nombreMapa(sala);
+    this.pintarFotoElegido();
     $('v-elegido-pista').textContent = this.soyAdmin() ? 'Toca para cambiar el modo o el mapa' : 'Solo el admin lo cambia · toca para pedir otro';
   }
 
@@ -405,9 +478,24 @@ export class Vestibulo {
   fotoReal(clave) {
     if (!FOTOS_REALES) {
       FOTOS_REALES = new Set();
-      fetch('modos/fotos.json').then((r) => r.json()).then((l) => { FOTOS_REALES = new Set(l); if (this.capa === 'capa-modos') this.pintarModos(); }).catch(() => {});
+      fetch('modos/fotos.json').then((r) => r.json()).then((l) => { FOTOS_REALES = new Set(l); this.pintarFotoElegido(); if (this.capa === 'capa-modos') this.pintarModos(); }).catch(() => {});
     }
     return FOTOS_REALES.has(clave) ? `modos/${clave}.jpg` : '';
+  }
+
+  // Clip corto en movimiento (public/modos/mov/*.webp): del mapa elegido o, si no hay, del modo
+  fotoViva(modo, mapa) {
+    this.fotoReal('');      // (carga la lista la primera vez)
+    for (const k of [mapa !== undefined ? `${modo}-${mapa}` : null, modo]) if (k && FOTOS_REALES.has('mov/' + k)) return `modos/mov/${k}.webp`;
+    return this.fotoReal(modo);
+  }
+
+  // La foto del modo elegido, abajo a la izquierda
+  pintarFotoElegido() {
+    const img = $('v-foto-modo'), sala = this.sala; if (!img || !sala) return;
+    const m = sala.catalogo.find((x) => x.id === sala.modo), url = this.fotoViva(sala.modo, m && m.mapas ? sala.ajustes[m.mapas.clave] : undefined);
+    img.classList.toggle('oculto', !url); $('v-ilustracion').classList.toggle('oculto', !!url);
+    if (url && img.dataset.url !== url) { img.dataset.url = url; img.src = url; }
   }
 
   fotoModo(id) {
@@ -438,7 +526,7 @@ export class Vestibulo {
         const foto = this.fotoModo(m.id);
         return `<div class="m-carta ${m.id === sala.modo ? 'sel' : ''}">
           <button class="m-elegir" data-modo="${m.id}" ${m.disponible ? '' : 'disabled'}>
-            ${foto ? `<img src="${foto}" alt="">` : '<div class="m-foto"></div>'}
+            <span class="m-foto-caja">${foto ? `<img src="${m.id === sala.modo ? this.fotoViva(m.id) : foto}" alt="">` : '<div class="m-foto"></div>'}</span>
             <span class="m-nombre">${esc(corto(m.nombre))}</span>
             <span class="m-marcas">${m.id === sala.modo ? '<em class="m-marca">ELEGIDO</em>' : ''}${yo.voto === m.id ? '<em class="m-marca verde">LO PIDES</em>' : ''}${!m.disponible ? '<em class="m-marca">PRÓXIMAMENTE</em>' : ''}
               ${piden.map((j) => `<i class="m-pide" style="background:${j.color}" title="${esc(j.nombre)} lo pide"></i>`).join('')}</span>
@@ -456,7 +544,7 @@ export class Vestibulo {
       const foto = this.fotoModo(m.id);
       car.innerHTML = m.mapas.opciones.map((o, i) => `<div class="m-carta ${o.v === actual ? 'sel' : ''}">
           <button class="m-elegir" data-mapa="${i}">
-            ${(() => { const r = this.fotoReal(`${m.id}-${o.v}`); return r ? `<img src="${r}" alt="" loading="lazy">` : foto ? `<img src="${foto}" alt="" style="filter:hue-rotate(${i * 55}deg) saturate(1.2)">` : '<div class="m-foto"></div>'; })()}
+            <span class="m-foto-caja">${(() => { const r = this.fotoReal(`${m.id}-${o.v}`); return r ? `<img src="${o.v === actual ? this.fotoViva(m.id, o.v) : r}" alt="" loading="lazy">` : foto ? `<img src="${foto}" alt="" style="filter:hue-rotate(${i * 55}deg) saturate(1.2)">` : '<div class="m-foto"></div>'; })()}</span>
             <span class="m-mapa-nombre">${/azar/.test(String(o.v)) ? '🎲' : ''}</span>
             <span class="m-nombre">${esc(o.t)}</span>
             <span class="m-marcas">${o.v === actual ? '<em class="m-marca">ELEGIDO</em>' : ''}</span>
@@ -502,7 +590,7 @@ export class Vestibulo {
     const caja = $('m-info');
     caja.innerHTML = `<div class="m-info-caja">
       <div class="capa-cab"><h3>${esc(corto(m.nombre))}</h3><button class="v-btn-icono" data-cerrar-info aria-label="Cerrar">✕</button></div>
-      <canvas id="m-info-ilus"></canvas>
+      ${this.fotoViva(id) ? `<img class="m-info-foto" src="${this.fotoViva(id)}" alt="">` : '<canvas id="m-info-ilus"></canvas>'}
       <p>${esc(info.resumen)}</p>
       ${info.puntos && info.puntos.length ? `<ul>${info.puntos.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
     </div>`;
@@ -530,7 +618,7 @@ export class Vestibulo {
       ctx.clearRect(0, 0, w, h);
       try { dibujarIlustracion(modo, ctx, w, h, ahora / 1000, dt); } catch { /* nada */ }
     };
-    if (this.sala && !this.capa) pinta($('v-ilustracion'), this.sala.modo);
+    if (this.sala && !this.capa && !$('v-ilustracion').classList.contains('oculto')) pinta($('v-ilustracion'), this.sala.modo);
     if (this.infoModo) pinta($('m-info-ilus'), this.infoModo);
   }
 

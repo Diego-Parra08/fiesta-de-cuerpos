@@ -471,7 +471,7 @@ class Juego {
   datosIniciales() {
     return {
       modo: 'atraco', ...this.datosMuseo(),
-      botones: info.botones, reglas: { saltar: null, empujar: null },
+      botones: info.botones, reglas: { saltar: null, empujar: null }, raton: true, teclas: { Space: 'a', KeyE: 'a', KeyQ: 'b', KeyF: 'c', KeyR: 'c', ArrowLeft: 'giraIzq', ArrowRight: 'giraDer' },
       ronda: this.ronda, totalRondas: this.totalRondas, maxObras: MAX_OBRAS,
     };
   }

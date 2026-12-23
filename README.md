@@ -466,6 +466,19 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 4.3 — Apuntar de verdad, mapas nuevos, sala de bombas y personajes clásicos
+
+- **Captura la bandera**: disparos en 3D a mano (nada se dispara solo), mirilla, tiros en la cabeza, retroceso, ratón y teclado en ordenador, sensibilidad ajustable y **arco**. Los cuatro mapas, rehechos con alturas: torre central del castillo con escaleras de mano, ciudad en ruinas con edificios por los que se entra, y bordes sin solapes (`public/js/mapas3d.js`, `public/js/obra3d.js`, `server/modos/bandera-mapas.js`, física en `public/js/compartido/bandera.mjs`).
+- **Sala de bombas** al lado de cada base (`public/js/bombas3d.js`): desde la consola se elige un punto del mapa; todos reciben el aviso con la zona en rojo y la cuenta atrás, y a los 5 s la bomba elimina a cualquiera que siga dentro (también a los propios). Espera entre bombas de 45 s por equipo (ajuste: sin bombas, 30, 45 o 60 s) y 15 s al empezar. Los que acaban de reaparecer están protegidos 2 s.
+- **El suelo es lava**, rehecho: casa sin tejado al pie de un volcán (ya no hay techo con el que chocar), 3 corazones por ronda con rebote, muebles que se hunden si te paras, frágiles, alfombras voladoras, trampolines, géiseres, monedas y premios, y agarre al borde.
+- **Carreras**: los cuatro circuitos en 3D vistos desde arriba, con sombras, público que bota, edificios, playa con mar, volcanes y bosque nevado (`public/js/pistas3d.js`).
+- **Nueve personajes clásicos de dominio público**, con diseño propio: Popeye (el de 1929), Capitán Garfio, la Criatura de Frankenstein (la de la novela), Drácula, Sherlock Holmes, Don Quijote, Robin Hood, Pinocho (el de Collodi) y Rey Arturo.
+- **Outfits**: policía, ninja, gladiador (con espada) y hombre lobo rehechos; capas con pliegues; pelo de la nuca bajo los gorros. La chica de fiesta se sustituye por las dos **chicas de playa** hechas en Blender (`public/modelos/*.glb`; `_b` es la versión ligera para las partidas).
+- **Emotes y bailes** rehechos, con manos y expresiones de verdad; fuera el Y.M.C.A. **Caras** centradas y con el tono de piel ajustado a la foto.
+- **Arrastrar jugadores** entre equipos (admin): mantener pulsado y soltar en el otro lado.
+- **Fotos de los modos en movimiento**: escenas de acción hechas con los muñecos del juego (`public/modos/*.jpg`) y clips cortos (`public/modos/mov/*.webp`) para el modo elegido.
+- **Calidad gráfica automática** (`public/js/calidad.js`): si el móvil va justo, baja sola la resolución, las sombras y los adornos; también se puede fijar a mano en ajustes.
+
 ## Versión 4.2 — Vestíbulo más limpio y muñeco más grande
 
 - **Fuera la columna amarilla de MODOS**: los modos se eligen desde la tarjeta del *Modo elegido* (con su botón amarillo ▦ MODOS). El resto se ha recolocado y **tu muñeco se ve bastante más grande**.

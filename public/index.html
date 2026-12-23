@@ -66,10 +66,11 @@
       <section class="v-zona-jugadores v-tarjeta">
         <div class="v-cabecera"><span>JUGADORES</span><span id="v-num"></span>
           <button id="v-aleatorio" class="v-btn-mini oculto" title="Equipos aleatorios">🔀 Mezclar</button></div>
+        <p id="v-pista-arrastrar" class="v-pista-arrastrar oculto">Mantén pulsado a un jugador y arrástralo para cambiarlo de equipo</p>
         <div id="v-equipos" class="v-equipos" data-recorte></div>
       </section>
       <button id="v-modo-elegido" class="v-zona-elegido v-tarjeta">
-        <canvas id="v-ilustracion" class="v-ilus"></canvas>
+        <span class="v-ilus"><canvas id="v-ilustracion"></canvas><img id="v-foto-modo" class="oculto" alt=""></span>
         <span class="v-elegido-txt">
           <small>MODO ELEGIDO</small>
           <b id="v-elegido-nombre"></b>
@@ -106,6 +107,7 @@
         <div class="lista-ajustes">
           <button id="v-musica" class="fila-ajuste">♪ Música</button>
           <button id="v-completa" class="fila-ajuste">Pantalla completa</button>
+          <button id="v-calidad" class="fila-ajuste">✨ Calidad gráfica: Automática</button>
           <button id="v-caras" class="fila-ajuste oculto">📸 Caras de la pandilla: NO</button>
           <button id="v-aleatorio2" class="fila-ajuste oculto">🔀 Equipos aleatorios</button>
           <button id="v-salir" class="fila-ajuste rojo">Salir de la sala</button>

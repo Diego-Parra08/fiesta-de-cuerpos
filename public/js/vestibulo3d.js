@@ -13,6 +13,7 @@
 // ============================================================
 
 import { THREE, crearAvatar, vestirAvatar, animarAvatar, liberarAvatar } from './avatar3d.js';
+import { calidad } from './calidad.js';
 import { emoteInfo, DURACION_EMOTE } from './emotes.js';
 
 const CAJA = new THREE.Box3();
@@ -80,7 +81,7 @@ export class Visor3D {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     } catch (e) { this.ok = false; console.warn('Sin WebGL en el vestíbulo', e); return; }
     const R = this.renderer;
-    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.calidadGrafica();
     R.setClearColor(0x000000, 0);
     R.outputColorSpace = THREE.SRGBColorSpace;
     R.toneMapping = THREE.ACESFilmicToneMapping;
@@ -106,7 +107,10 @@ export class Visor3D {
     this.bucle = (t) => this.fotograma(t);
   }
 
-  mostrar() { if (!this.ok) return; this.visible = true; this.canvas.classList.remove('oculto'); this.ultimo = performance.now(); requestAnimationFrame(this.bucle); }
+  // resolución de los muñecos según la calidad elegida (o la que haya aguantado el móvil en la partida)
+  calidadGrafica() { const n = calidad.modo === 'alta' ? 2 : calidad.modo === 'baja' ? 1 : calidad.modo === 'media' ? 1.5 : calidad.paso >= 4 ? 1.1 : calidad.paso >= 2 ? 1.5 : 2; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, n)); this.canvas.width = 0; }
+
+  mostrar() { if (!this.ok) return; this.calidadGrafica(); this.visible = true; this.canvas.classList.remove('oculto'); this.ultimo = performance.now(); requestAnimationFrame(this.bucle); }
   ocultar() { this.visible = false; if (this.canvas) this.canvas.classList.add('oculto'); }
 
   // ---------- los jugadores de la sala ----------
@@ -121,7 +125,7 @@ export class Visor3D {
       const claveRopa = [j.traje || '', j.acento, j.tinte, j.sombrero || '', j.cara || ''].join('|');
       if (!a || a.claveCuerpo !== claveCuerpo) {
         if (a) { a.holder.remove(a.g); liberarAvatar(a.g); }
-        const g = crearAvatar({ calidad: this.calidad || 'alta', color: j.color, nombre: j.nombre, semilla: j.nombre, quien: j.quien, conNombre: false, traje: j.traje, acento: j.acento, tinte: j.tinte, sombrero: j.sombrero, cara: j.cara });
+        const g = crearAvatar({ calidad: this.calidad || 'alta', ligero: j.id !== '__yo__', color: j.color, nombre: j.nombre, semilla: j.nombre, quien: j.quien, conNombre: false, traje: j.traje, acento: j.acento, tinte: j.tinte, sombrero: j.sombrero, cara: j.cara });
         if (!a) {
           const holder = new THREE.Group();
           const sitio = this.libres.length ? this.libres.pop() : this.siguienteSitio++;
@@ -190,6 +194,9 @@ export class Visor3D {
       el.addEventListener('pointermove', mover); el.addEventListener('pointerup', soltar); el.addEventListener('pointercancel', soltar);
     });
   }
+  // coger / soltar un muñeco (el admin lo arrastra a otro equipo)
+  coger(el, si) { const h = this.huecos.get(el), a = h && this.avatares.get(h.id); if (!a) return; h.cogido = si; a.colgado = si ? { vx: 0 } : null; a.balanceo = 0; if (!si) a.salto = 0.0001; }
+  mecer(el, vx) { const h = this.huecos.get(el), a = h && this.avatares.get(h.id); if (a && a.colgado) a.colgado.vx = vx; }
   // olvida los huecos que ya no están en la página
   limpiarHuecos() {
     for (const el of [...this.huecos.keys()]) if (!el.isConnected) this.huecos.delete(el);
@@ -215,6 +222,15 @@ export class Visor3D {
       if (!a.arrastrando && Math.abs(a.vgiro) > 0.01) { a.giro += a.vgiro * dt; a.vgiro *= Math.pow(0.04, dt); }
       a.g.rotation.y = a.giro;
       animarAvatar(a.g, dt, { baile: a.baile, emote: a.emote, tEmote: a.tEmote, salto: a.salto });
+      // el admin lo lleva cogido: se balancea y patalea en el aire
+      if (a.colgado) {
+        const J = a.g.userData.J, q = performance.now() / 1000; a.balanceo = (a.balanceo || 0) * 0.86 + (a.colgado.vx || 0) * 0.14; a.colgado.vx *= 0.8;
+        a.g.rotation.x = Math.max(-0.7, Math.min(0.7, a.balanceo)) + Math.sin(q * 5) * 0.05;
+        J.hombroI.rotation.set(-0.35, 0, 2.7 + Math.sin(q * 11) * 0.15); J.hombroD.rotation.set(0.35, 0, 2.7 + Math.cos(q * 11) * 0.15);
+        J.musloI.rotation.set(0, 0, 0.5 * Math.sin(q * 13) + 0.2); J.musloD.rotation.set(0, 0, -0.5 * Math.sin(q * 13) + 0.2);
+        J.rodillaI.rotation.z = -0.6 - 0.4 * Math.sin(q * 13); J.rodillaD.rotation.z = -0.6 + 0.4 * Math.sin(q * 13);
+        if (a.g.userData.real) a.g.userData.real.actualizar();
+      } else if (a.g.rotation.x) a.g.rotation.x = 0;
       // lo que ocupa el muñeco (cada pocos fotogramas, suavizado)
       a.nCaja = (a.nCaja || 0) + 1;
       if (a.nCaja % 4 === 1 || !a.encuadre) {
@@ -230,7 +246,9 @@ export class Visor3D {
     }
 
     this.limpiarHuecos();
-    for (const [el, h] of this.huecos) {
+    // el que se está arrastrando se dibuja el último (encima de todos) y sin recortar
+    const orden = [...this.huecos].sort((p, q) => (p[1].cogido ? 1 : 0) - (q[1].cogido ? 1 : 0));
+    for (const [el, h] of orden) {
       const a = this.avatares.get(h.id);
       if (!a) continue;
       const rr = el.getBoundingClientRect();
@@ -238,7 +256,7 @@ export class Visor3D {
       const r = { left: rr.left - OX, top: rr.top - OY, right: rr.right - OX, bottom: rr.bottom - OY, width: rr.width, height: rr.height };
       // recortar con las cajas que lo contienen (si se pueden desplazar)
       let x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom;
-      for (let caja = el.closest('[data-recorte]'); caja; caja = caja.parentElement && caja.parentElement.closest('[data-recorte]')) {
+      for (let caja = h.cogido ? null : el.closest('[data-recorte]'); caja; caja = caja.parentElement && caja.parentElement.closest('[data-recorte]')) {
         const c = caja.getBoundingClientRect();
         x0 = Math.max(x0, c.left - OX); y0 = Math.max(y0, c.top - OY); x1 = Math.min(x1, c.right - OX); y1 = Math.min(y1, c.bottom - OY);
       }

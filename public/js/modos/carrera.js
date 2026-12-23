@@ -12,6 +12,8 @@ import { PISTAS, ANCHO_PISTA as ANCHO_BASE, muestras, peligros, azarSemilla } fr
 
 // el ancho de la pista lo decide el servidor según los jugadores
 let ANCHO_PISTA = ANCHO_BASE;
+import * as M from '../motor3d.js';
+import { construirPista, camaraPista } from '../pistas3d.js';
 import { dibujarPersonaje } from '../personaje.js';
 import { sonido, vibrar } from '../audio.js';
 
@@ -25,7 +27,7 @@ const TEMA = {
 
 export function iniciar(vista) {
   ANCHO_PISTA = vista.init.anchoPista || ANCHO_BASE;
-  vista.car = { foto: null, angulos: new Map(), cartel: null, avisos: [], miEspecial: null, decor: new Map(), tienda: null, firma: '' };
+  vista.car = { E: M.escena3d(), pistaHecha: null, foto: null, angulos: new Map(), cartel: null, avisos: [], miEspecial: null, decor: new Map(), tienda: null, firma: '' };
   crearTienda(vista);
 }
 
@@ -130,50 +132,8 @@ function pintarTienda(vista, f) {
 // ============================================================
 //  CARRERA (dibujo con cámara propia)
 // ============================================================
-function decorado(id) {
-  const def = PISTAS[id], az = azarSemilla(id.length * 131 + 7), L = muestras(id), cosas = [];
-  for (let k = 0; k < 140; k++) {
-    const x = az() * def.ancho, y = az() * def.alto;
-    let lejos = true;
-    for (let i = 0; i < L.length; i += 3) if (Math.hypot(L[i].x - x, L[i].y - y) < ANCHO_PISTA / 2 + 80) { lejos = false; break; }
-    if (lejos) cosas.push({ x, y, t: az(), s: 0.7 + az() * 0.6 });
-  }
-  return cosas;
-}
-
-function dibujarDecor(ctx, id, q, t) {
-  ctx.save(); ctx.translate(q.x, q.y); ctx.scale(q.s, q.s);
-  if (id === 'ciudad') {
-    const w = 80 + q.t * 70, h = 70 + q.t * 60;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-w / 2 + 12, -h / 2 + 12, w, h);
-    ctx.fillStyle = ['#8d99ae', '#b5838d', '#6d6875', '#e5989b'][Math.floor(q.t * 4)]; ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.fillStyle = 'rgba(255,240,180,0.8)';
-    for (let i = -w / 2 + 10; i < w / 2 - 10; i += 22) for (let j = -h / 2 + 10; j < h / 2 - 10; j += 22) ctx.fillRect(i, j, 10, 10);
-  } else if (id === 'playa') {
-    if (q.t < 0.5) { // sombrilla
-      ctx.fillStyle = q.t < 0.25 ? '#ff5a5f' : '#3ec1ff';
-      ctx.beginPath(); ctx.arc(0, 0, 45, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; for (let a = 0; a < 6; a++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 45, Math.sin(a) * 45); ctx.stroke(); }
-    } else { // palmera
-      ctx.fillStyle = '#2d6a4f';
-      for (let a = 0; a < 6; a++) { ctx.save(); ctx.rotate(a + t * 0.3 * (q.t - 0.5)); ctx.beginPath(); ctx.ellipse(32, 0, 34, 12, 0, 0, 7); ctx.fill(); ctx.restore(); }
-      ctx.fillStyle = '#8a5a34'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill();
-    }
-  } else if (id === 'volcan') {
-    ctx.fillStyle = '#5a4040'; ctx.beginPath(); ctx.moveTo(-40, 20); ctx.lineTo(-10, -30); ctx.lineTo(35, -10); ctx.lineTo(40, 25); ctx.closePath(); ctx.fill();
-    if (q.t > 0.6) { ctx.fillStyle = `rgba(255,${120 + Math.sin(t * 3 + q.x) * 40},40,0.8)`; ctx.beginPath(); ctx.ellipse(0, 40, 30, 12, 0, 0, 7); ctx.fill(); }
-  } else { // nieve: pinos y muñecos
-    if (q.t < 0.75) {
-      ctx.fillStyle = '#2d6a4f';
-      ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(40, 30); ctx.lineTo(-40, 30); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(16, -24); ctx.lineTo(-16, -24); ctx.closePath(); ctx.fill();
-    } else {
-      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#9aa'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(0, 10, 26, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, -26, 18, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ff8c42'; ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(16, -22); ctx.lineTo(0, -20); ctx.fill();
-    }
-  }
-  ctx.restore();
+function prepararPista(C, id) {
+  C.pistaHecha = id; M.limpiar(C.E); construirPista(C.E, id, ANCHO_PISTA);
 }
 
 function trazarPista(ctx, L) {
@@ -186,10 +146,11 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   const C = vista.car, f = C.foto;
   if (!f || f.f === 'tienda') {
     ctx.fillStyle = '#1b1b2f'; ctx.fillRect(0, 0, W, H);
+    if (f && C.pistaHecha !== f.pista) prepararPista(C, f.pista);      // mientras compráis, se construye el circuito
     return true;
   }
-  const id = f.pista, def = PISTAS[id], tema = TEMA[id], L = muestras(id), pel = peligros(id);
-  if (!C.decor.has(id)) C.decor.set(id, decorado(id));
+  const id = f.pista, def = PISTAS[id], tema = TEMA[id], L = muestras(id);
+  if (C.pistaHecha !== id) prepararPista(C, id);
   const t = performance.now() / 1000;
   const jugadores = estado ? estado.jugadores : [];
   const yo = jugadores.find((q) => q.id === vista.miId) || { x: L[0].x, y: L[0].y };
@@ -201,39 +162,17 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   const angYo = C.angulos.get(vista.miId) ?? 0;
   const ox = yo.x + Math.cos(angYo) * 140, oy = yo.y + Math.sin(angYo) * 140;
   C.cam.x += (ox - C.cam.x) * Math.min(1, dt * 4); C.cam.y += (oy - C.cam.y) * Math.min(1, dt * 4);
+  let tx = 0, ty = 0;
+  if (vista.temblor > 0) { tx = (Math.random() - 0.5) * vista.temblor; ty = (Math.random() - 0.5) * vista.temblor; vista.temblor = Math.max(0, vista.temblor - dt * 40); }
+  // el circuito en 3D, visto desde arriba, justo debajo del dibujo de los vehículos
+  camaraPista(C.E, C.cam.x - tx / escala, C.cam.y - ty / escala, H / escala);
+  M.renderizar(C.E, W, H);
+  ctx.clearRect(0, 0, W, H);
   ctx.save();
-  ctx.translate(W / 2, H / 2);
-  if (vista.temblor > 0) { ctx.translate((Math.random() - 0.5) * vista.temblor, (Math.random() - 0.5) * vista.temblor); vista.temblor = Math.max(0, vista.temblor - dt * 40); }
+  ctx.translate(W / 2 + tx, H / 2 + ty);
   ctx.scale(escala, escala);
   ctx.translate(-C.cam.x, -C.cam.y);
 
-  // fondo
-  ctx.fillStyle = tema.fondo; ctx.fillRect(-1500, -1500, def.ancho + 3000, def.alto + 3000);
-  if (id === 'playa') { // mar al borde
-    ctx.fillStyle = '#3ec1ff'; ctx.fillRect(-1500, def.alto - 60, def.ancho + 3000, 1600);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    for (let x = -1500; x < def.ancho + 1500; x += 60) ctx.fillRect(x, def.alto - 66 + Math.sin(x / 50 + t * 2) * 6, 40, 6);
-  }
-  for (const q of C.decor.get(id)) dibujarDecor(ctx, id, q, t);
-  // carretera
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.strokeStyle = tema.borde; ctx.lineWidth = ANCHO_PISTA + 26; trazarPista(ctx, L); ctx.stroke();
-  ctx.strokeStyle = tema.asfalto; ctx.lineWidth = ANCHO_PISTA; trazarPista(ctx, L); ctx.stroke();
-  ctx.strokeStyle = tema.linea; ctx.lineWidth = 6; ctx.setLineDash([40, 40]); trazarPista(ctx, L); ctx.stroke(); ctx.setLineDash([]);
-  // meta (cuadros)
-  const q0 = L[0];
-  ctx.save(); ctx.translate(q0.x, q0.y); ctx.rotate(q0.ang);
-  for (let i = -5; i < 5; i++) for (let k = 0; k < 2; k++) { ctx.fillStyle = (i + k) % 2 ? '#ffffff' : '#111111'; ctx.fillRect(k * 14 - 14, i * (ANCHO_PISTA / 10), 14, ANCHO_PISTA / 10); }
-  ctx.restore();
-  // peligros
-  for (const q of pel.lava) {
-    const g = ctx.createRadialGradient(q.x, q.y, 5, q.x, q.y, q.r);
-    g.addColorStop(0, '#ffe066'); g.addColorStop(0.5, '#ff7b2e'); g.addColorStop(1, '#a3221a');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + Math.sin(t * 3 + q.x) * 3, 0, 7); ctx.fill();
-  }
-  for (const q of pel.hielo) { ctx.fillStyle = 'rgba(190,235,255,0.75)'; ctx.beginPath(); ctx.ellipse(q.x, q.y, q.r, q.r * 0.75, 0.4, 0, 7); ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(q.x - 40, q.y - 20); ctx.lineTo(q.x + 30, q.y + 25); ctx.stroke(); }
-  for (const q of pel.agua) { ctx.fillStyle = 'rgba(62,193,255,0.8)'; ctx.beginPath(); ctx.ellipse(q.x, q.y, q.r, q.r * 0.7, 0, 0, 7); ctx.fill(); }
-  for (const q of pel.conos) { ctx.fillStyle = '#ff8c42'; ctx.beginPath(); ctx.moveTo(q.x, q.y - 24); ctx.lineTo(q.x + 15, q.y + 10); ctx.lineTo(q.x - 15, q.y + 10); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.fillRect(q.x - 9, q.y - 6, 18, 5); }
   // monedas, aceite, muros, misiles
   for (const [x, y] of f.mm || []) moneda(ctx, x, y, t);
   for (const [x, y] of f.ac || []) { ctx.fillStyle = 'rgba(20,20,25,0.85)'; ctx.beginPath(); ctx.ellipse(x, y, 58, 40, 0.3, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(160,120,255,0.35)'; ctx.beginPath(); ctx.ellipse(x - 10, y - 8, 20, 9, 0.3, 0, 7); ctx.fill(); }

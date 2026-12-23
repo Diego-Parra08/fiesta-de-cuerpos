@@ -17,6 +17,7 @@
 
 import * as THREE from './lib/three.module.min.js';
 import { ponerTraje } from './avatar3d-trajes.js';
+import { EMOTAR, BAILAR2, expresion, gesto, piezasMano, quitarAtrezo } from './avatar3d-gestos.js';
 
 export { THREE };
 
@@ -35,9 +36,12 @@ export const OUTFITS = [
   { id: 'dinosaurio', nombre: 'Disfraz de dino' }, { id: 'gigante', nombre: 'Gigante verde' },
   { id: 'superheroe', nombre: 'Superhéroe' }, { id: 'monje', nombre: 'Monje galáctico' },
   { id: 'fantasma', nombre: 'Fantasma' }, { id: 'futbolista', nombre: 'Futbolista' },
-  { id: 'chica', nombre: 'Chica de fiesta' }, { id: 'hombrelobo', nombre: 'Hombre lobo' },
+  { id: 'playa1', nombre: 'Chica playa azul' }, { id: 'playa2', nombre: 'Chica playa coral' }, { id: 'hombrelobo', nombre: 'Hombre lobo' },
   { id: 'payaso', nombre: 'Payaso' }, { id: 'robot', nombre: 'Robot' },
   { id: 'zombi', nombre: 'Zombi' }, { id: 'bombero', nombre: 'Bombero' },
+  { id: 'popeye', nombre: 'Popeye' }, { id: 'garfio', nombre: 'Capitán Garfio' }, { id: 'frankenstein', nombre: 'Criatura de Frankenstein' },
+  { id: 'dracula', nombre: 'Drácula' }, { id: 'sherlock', nombre: 'Sherlock Holmes' }, { id: 'quijote', nombre: 'Don Quijote' },
+  { id: 'robinhood', nombre: 'Robin Hood' }, { id: 'pinocho', nombre: 'Pinocho' }, { id: 'arturo', nombre: 'Rey Arturo' },
 ];
 export const BAILES = [
   { id: null, nombre: 'Ninguno' },
@@ -49,7 +53,7 @@ export const BAILES = [
   { id: 'macarena', nombre: 'La Macarena' }, { id: 'disco', nombre: 'Fiebre del sábado noche' },
   { id: 'griddy', nombre: 'El Griddy' }, { id: 'floss', nombre: 'El Floss' },
   { id: 'caballito', nombre: 'El caballito' }, { id: 'dab', nombre: 'El Dab' },
-  { id: 'ymca', nombre: 'Y.M.C.A.' }, { id: 'twist', nombre: 'El Twist' },
+  { id: 'twist', nombre: 'El Twist' },
   { id: 'moonwalk', nombre: 'El Moonwalk' },
 ];
 
@@ -150,8 +154,8 @@ function mascaraCara() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const c = cv.getContext('2d'); const im = c.createImageData(128, 128);
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
-    const dx = (x / 128 - 0.5) / 0.37, dy = (y / 128 - (y < 60 ? 0.5 : 0.47)) / (y < 60 ? 0.5 : 0.45), d = Math.sqrt(dx * dx + dy * dy);
-    const a = Math.max(0, Math.min(1, (1 - d) / 0.22)) * 255;
+    const dx = (x / 128 - 0.5) / 0.385, dy = (y / 128 - (y < 60 ? 0.5 : 0.47)) / (y < 60 ? 0.5 : 0.45), d = Math.sqrt(dx * dx + dy * dy);
+    const a = Math.max(0, Math.min(1, (1 - d) / 0.42)) * 255;
     const i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = a; im.data[i + 3] = 255;
   }
   c.putImageData(im, 0, 0);
@@ -162,7 +166,7 @@ let TONOS = null;
 const tonosListos = fetch('caras3d/tonos.json').then((r) => r.json()).then((d) => { TONOS = d; }).catch(() => { TONOS = {}; });
 function texturaCara(id) {
   if (!texCaras.has(id)) {
-    const t = new THREE.TextureLoader().load(`caras/${id}.png`);
+    const t = new THREE.TextureLoader().load(`caras3d/${id}.png`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     texCaras.set(id, t);
@@ -253,15 +257,21 @@ export function crearAvatar(op = {}) {
   pieza(pecho, geo('cuello', () => new THREE.CylinderGeometry(0.052, 0.06, 0.12, 12)), m.piel, 0.005, 0.33, 0);
 
   // ---- brazos y piernas ----
+  const manoBase = [];
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1, L = lado[i];
     pieza(J['hombro' + L], torno('brazo', [[0.062, 0.02], [0.064, -0.03], [0.058, -0.15], [0.05, -0.27], [0.046, -0.29]], 12), m.manga);
-    pieza(J['codo' + L], esfera(10), m.antebrazo, 0, 0, 0, 0.044);
+    pieza(J['hombro' + L], esfera(12), m.manga, 0, 0.008, 0, 0.0635);        // hombro redondo (que no se abra al levantar el brazo)
+    pieza(J['codo' + L], esfera(10), m.antebrazo, 0, 0, 0, 0.047);
     pieza(J['codo' + L], torno('antebrazo', [[0.047, 0.01], [0.05, -0.06], [0.043, -0.17], [0.034, -0.25]], 12), m.antebrazo);
     const mn = J['muneca' + L];
-    pieza(mn, esfera(12), m.manos, 0, -0.048, 0, 0.049, 0.06, 0.026);              // palma
-    pieza(mn, esfera(10), m.manos, 0.004, -0.105, 0, 0.045, 0.042, 0.023);         // dedos
-    pieza(mn, geo('pulgar', () => new THREE.CapsuleGeometry(0.016, 0.032, 3, 6)), m.manos, 0.036, -0.045, -s * 0.006, 1, 1, 1, 0, 0, 0.6);
+    if (calidad === 'alta') {            // mano con sus cinco dedos (en un grupo: los gestos la cambian)
+      const mg = new THREE.Group(); mn.add(mg); manoBase.push(mg); piezasMano(mg, m.manos, s);
+    } else {
+      pieza(mn, esfera(12), m.manos, 0, -0.048, 0, 0.049, 0.06, 0.026);              // palma
+      pieza(mn, esfera(10), m.manos, 0.004, -0.105, 0, 0.045, 0.042, 0.023);         // dedos
+      pieza(mn, geo('pulgar', () => new THREE.CapsuleGeometry(0.016, 0.032, 3, 6)), m.manos, 0.036, -0.045, -s * 0.006, 1, 1, 1, 0, 0, 0.6);
+    }
     pieza(J['muslo' + L], torno('muslo', [[0.088, 0.03], [0.092, -0.04], [0.083, -0.2], [0.066, -0.37], [0.062, -0.41]], 14), m.pantalon);
     pieza(J['rodilla' + L], esfera(10), m.pantInf, 0, 0, 0, 0.06);
     pieza(J['rodilla' + L], torno('espinilla', [[0.06, 0.02], [0.066, -0.08], [0.058, -0.2], [0.046, -0.34], [0.044, -0.38]], 14), m.pantInf);
@@ -277,8 +287,9 @@ export function crearAvatar(op = {}) {
   for (const s of [-1, 1]) pieza(craneo, esfera(10), m.piel, -0.005, 0.0, s * 0.15, 0.018, 0.036, 0.013);   // orejas
   const cara = new THREE.Group(); craneo.add(cara);        // todo lo de la cara (se quita si hay foto)
   const u = {
-    J, m, base, baseMetal, baseRug, calidad, semilla, color, cara, craneo, cinturon,
+    ligero: !!op.ligero, J, m, base, baseMetal, baseRug, calidad, semilla, color, cara, craneo, cinturon,
     conFoto: !!op.quien, quien: op.quien || null, fase: 0, t: Math.random() * 10,
+    manoBase: calidad === 'alta' ? manoBase : null,
     parpados: [], boca: null, cejas: [], estiloPelo: ESTILOS_PELO[(semilla >>> 7) % ESTILOS_PELO.length],
   };
   g.userData = u;
@@ -324,7 +335,7 @@ function hacerCara(g) {
     pieza(ojo, esfera(12), m.iris, 0.024, 0, 0, 0.012, 0.021, 0.021);
     pieza(ojo, esfera(8), m.negro, 0.032, 0, 0, 0.006, 0.01, 0.01);
     pieza(ojo, esfera(6), m.blanco, 0.036, 0.008, -0.006, 0.0035);
-    const parpado = pieza(ojo, esfera(12), m.piel, 0.002, 0, 0, 0.036, 0.036, 0.036);
+    const parpado = pieza(ojo, esfera(12), m.piel, 0.004, 0, 0, 0.0385, 0.037, 0.037);
     parpado.visible = false; u.parpados.push(parpado);
     u.cejas.push(pieza(c, geo('ceja', () => new THREE.BoxGeometry(0.018, 0.011, 0.05)), m.pelo, 0.142, 0.075, s * 0.054, 1, 1, 1, s * 0.12, 0, 0));
   }
@@ -373,6 +384,20 @@ export function ponerFoto(g, quien) {
     gg.setIndex(idx); gg.computeVertexNormals();
     return gg;
   }), mat);
+  // cada foto se coloca por los ojos y la boca de la persona (tonos.json): siempre caen en su sitio
+  tonosListos.then(() => {
+    const q = TONOS && TONOS[quien]; if (!q || !q.ojos) return;
+    decal.geometry = geo(`caraFoto${alta ? 'A' : 'J'}-${quien}`, () => {
+      const gg = geo('caraFoto' + (alta ? 'A' : 'J')).clone(), P = gg.attributes.position, U1 = gg.attributes.uv.clone(), U = gg.attributes.uv;
+      const uo = (q.ojos[0][0] + q.ojos[1][0]) / 2, vo = (q.ojos[0][1] + q.ojos[1][1]) / 2, [ub, vb] = q.boca, esc = Math.max(2.3, (vb - vo) / 0.108);
+      for (let k = 0; k < P.count; k++) {
+        const y = P.getY(k), a = Math.atan2(P.getZ(k), P.getX(k)), f = (0.03 - y) / 0.108;
+        U.setXY(k, uo + (ub - uo) * f * 0.6 + (ub - uo) * 0.2 - a * 0.155 * esc, 1 - (vo + (0.03 - y) * esc));
+      }
+      gg.setAttribute('uv1', U1); return gg;
+    });
+    const al = mascaraCara().clone(); al.channel = 1; al.needsUpdate = true; mat.alphaMap = al; mat.needsUpdate = true;
+  });
   decal.renderOrder = 1; decal.userData.noFusionar = true;
   u.craneo.add(decal); u.decal = decal;
   // tono de piel y de pelo de la propia persona
@@ -380,7 +405,7 @@ export function ponerFoto(g, quien) {
     const tono = TONOS && TONOS[quien];
     if (!tono) return;
     if (tono.estilo && tono.estilo !== u.estiloPelo) { u.estiloPelo = tono.estilo; if (u.pelo) { hacerPelo(g); fusionarTodo(g); } }
-    for (const k of ['piel', 'manos', 'antebrazo']) if (u.m[k].color.getHex() === u.base[k]) { u.m[k].color.set(tono.piel); u.base[k] = u.m[k].color.getHex(); }
+    for (const k of ['piel', 'manos', 'antebrazo']) if (u.m[k].color.getHex() === u.base[k]) { u.m[k].color.set(tono.piel).multiplyScalar(1.15); u.base[k] = u.m[k].color.getHex(); }
     if (u.m.pelo.color.getHex() === u.base.pelo) { u.m.pelo.color.set(tono.pelo); u.base.pelo = u.m.pelo.color.getHex(); }
   };
   if (TONOS) aplicar(); else tonosListos.then(aplicar);
@@ -391,10 +416,11 @@ export function ponerFoto(g, quien) {
 // nuca) y encima el peinado: corto, flequillo, rizos, tupé, melena, rapado o cresta.
 function hacerPelo(g) {
   const u = g.userData, m = u.m;
+  const veia = u.pelo ? [u.pelo.visible, u.peloArriba.visible] : [true, true];   // si el outfit lo escondía, sigue escondido
   if (u.pelo) { u.craneo.remove(u.pelo); }
   const p = new THREE.Group(); u.craneo.add(p); u.pelo = p;
   // "arriba" se esconde cuando lleva sombrero o casco; "abajo" (nuca, melena) se queda
-  const arriba = new THREE.Group(), abajo = new THREE.Group(); p.add(arriba, abajo); u.peloArriba = arriba;
+  const arriba = new THREE.Group(), abajo = new THREE.Group(); p.add(arriba, abajo); u.peloArriba = arriba; p.visible = veia[0] && !(u.conFoto && u.estiloPelo === 'rizado' && !veia[1]); arriba.visible = veia[1];
   const est = u.estiloPelo;
   const foto = u.conFoto;
   // casquete con la forma de la cabeza: por delante llega hasta la frente, por
@@ -458,7 +484,7 @@ export function vestirAvatar(g, traje, op = {}) {
   if (u.unificado) return g;   // en partida ya se juntaron los materiales: no se vuelve a vestir
   // quitar lo que llevaba
   for (const o of u.ropa || []) o.parent && o.parent.remove(o);
-  u.ropa = [];
+  u.ropa = []; u.gestoDe = undefined; u.gestoAhora = null;
   for (const [k, v] of Object.entries(u.base)) u.m[k].color.setHex(v);
   for (const k of Object.keys(u.m)) if (u.m[k].isMeshStandardMaterial) { u.m[k].metalness = u.baseMetal?.[k] ?? 0; u.m[k].roughness = u.baseRug?.[k] ?? u.m[k].roughness; }
   if (u.decal) { u.decal.material.color.setHex(0xffffff); u.decal.position.x = 0; u.decal.scale.setScalar(1); }
@@ -467,6 +493,12 @@ export function vestirAvatar(g, traje, op = {}) {
   if (u.pelo) { u.pelo.visible = true; u.peloArriba.visible = true; }
   u.escalas && u.escalas.forEach(([o, s]) => o.scale.copy(s));
   u.escalas = [];
+  // personajes especiales: vuelve a enseñar el cuerpo normal y coloca las juntas donde estaban
+  u.ocultos && u.ocultos.forEach((o) => { o.visible = true; });
+  u.ocultos = [];
+  u.posiciones && u.posiciones.forEach(([o, p]) => o.position.copy(p));
+  u.posiciones = [];
+  if (u.craneo) u.craneo.visible = true;
   u.traje = traje || null;
   const acento = new THREE.Color(op.acento ?? u.color).getHex();
   const conSombrero = op.sombrero && op.sombrero !== 'ninguno';
@@ -486,6 +518,10 @@ export function ropa(g, padre, geom, mat, x, y, z, sx, sy, sz, rx, ry, rz) {
 export function grupoRopa(g, padre, x = 0, y = 0, z = 0) {
   const o = new THREE.Group(); o.position.set(x, y, z); padre.add(o); g.userData.ropa.push(o); return o;
 }
+// esconde una pieza del cuerpo normal (personajes especiales) y lo recuerda
+export function ocultar(g, o) { const u = g.userData; (u.ocultos = u.ocultos || []).push(o); o.visible = false; }
+// mueve una junta (hombros más estrechos…) y lo recuerda para deshacerlo
+export function moverJunta(g, o, x, y, z) { const u = g.userData; (u.posiciones = u.posiciones || []).push([o, o.position.clone()]); o.position.set(x, y, z); }
 // cambia el tamaño de una parte del cuerpo (gigante…) y lo recuerda para deshacerlo
 export function escalar(g, o, x, y = x, z = x) {
   g.userData.escalas.push([o, o.scale.clone()]);
@@ -656,7 +692,7 @@ function fusionarTodo(g) {
     gr.userData.avatar = null;
     // 1) separar ropa y cuerpo en grupos temporales
     const ropaHijos = gr.children.filter((o) => o.isMesh && u.ropa.includes(o));
-    const cuerpoHijos = gr.children.filter((o) => o.isMesh && !u.ropa.includes(o) && !o.userData.fusionCuerpoHecha && !o.userData.noFusionar && !u.parpados.includes(o) && o !== u.boca && !u.cejas.includes(o));
+    const cuerpoHijos = gr.children.filter((o) => o.isMesh && !(u.ocultos && u.ocultos.includes(o)) && !u.ropa.includes(o) && !o.userData.fusionCuerpoHecha && !o.userData.noFusionar && !u.parpados.includes(o) && o !== u.boca && !u.cejas.includes(o));
     if (cuerpoHijos.length > 1) {
       const tmp = new THREE.Group(); for (const o of cuerpoHijos) { gr.remove(o); tmp.add(o); }
       fusionarGrupo(tmp);
@@ -712,6 +748,7 @@ export function animarAndar(g, vel, dt) {
     pierna(J, i, sw * 0.55 * a, 0.02, (0.12 + 0.9 * Math.max(0, Math.cos(fi))) * a, -0.15 * sw * a);
   }
   const armado = u.mano && u.mano.children.length > 0;
+  if (u.arma) { u.arma.mano.visible = !armado; u.arma.funda.visible = armado; }
   if (armado) {
     // sujeta el arma con las dos manos
     brazo(J, 1, 1.25, 0.15, 0.55); brazo(J, 0, 1.15, -0.35, 0.95);
@@ -727,7 +764,8 @@ export function animarAndar(g, vel, dt) {
   parpadear(u, dt);
   if (u.rotor) u.rotor.rotation.y += dt * 18;
   if (u.cola) moverCola(u, a);
-  if (u.capa) u.capa.rotation.z = 0.08 + a * 0.35 + Math.sin(u.t * 6) * 0.04 * a;
+  if (u.capa) u.capa.rotation.z = -(0.02 + a * 0.34 + Math.sin(u.t * 6) * 0.05 * a);
+  if (u.real) u.real.actualizar();
 }
 
 // En partida: las piezas del mismo color usan el mismo material y se vuelven a fusionar
@@ -754,7 +792,7 @@ function parpadear(u, dt) {
   if (!u.parpados.length) return;
   u.tParp = (u.tParp ?? 2) - dt;
   const cerrado = u.tParp < 0.12 && u.tParp > 0;
-  for (const p of u.parpados) p.visible = cerrado;
+  for (const p of u.parpados) p.visible = cerrado || !!u.ojosCerrados;
   if (u.tParp <= 0) u.tParp = 2 + Math.random() * 3;
 }
 function moverCola(u, a) { u.cola.forEach((c, k) => { c.rotation.y = Math.sin(u.t * (3 + a * 5) - k * 0.7) * (0.18 + a * 0.12); }); }
@@ -767,14 +805,25 @@ export function animarAvatar(g, dt, est = {}) {
   const t = u.t;
   posturaReposo(g);
   J.raiz.rotation.set(0, 0, 0);
-  if (est.emote && est.tEmote < 2.6) poseEmote(J, est.emote, est.tEmote, t, u);
+  // las manos y la cara vuelven a lo normal (cada gesto pone lo suyo)
+  const conGesto = est.emote && est.tEmote < 2.6 ? est.emote : est.baile || null;
+  if (u.arma) { u.arma.mano.visible = !conGesto; u.arma.funda.visible = !!conGesto; if (!conGesto) gesto(u, 1, null); }
+  if (u.gestoDe !== conGesto) { gesto(u, 0, null); gesto(u, 1, null); u.gestoDe = conGesto; }
+  if (u.expr) expresion(u, null);
+  quitarAtrezo(u);
+  J.hombroI.position.y = J.hombroD.position.y = u.yHombro ?? 0.225; J.cuello.position.x = 0;
+  if (est.emote && est.tEmote < 2.6) {
+    const te = est.tEmote, k = Math.min(1, te / 0.25) * Math.min(1, (2.6 - te) / 0.3);
+    if (EMOTAR[est.emote]) EMOTAR[est.emote](J, te, k * k * (3 - 2 * k), u); else poseEmote(J, est.emote, te, t, u);
+  } else if (est.baile && BAILAR2[est.baile]) BAILAR2[est.baile](J, t, u);
   else if (est.baile && BAILAR[est.baile]) BAILAR[est.baile](J, t, u);
   else poseQuieto(J, t, u);
   if (est.salto) J.raiz.position.y += Math.sin(Math.min(1, est.salto) * Math.PI) * 0.35;
   parpadear(u, dt);
   if (u.rotor) u.rotor.rotation.y += dt * 18;
   if (u.cola) moverCola(u, est.baile ? 1 : 0.2);
-  if (u.capa) u.capa.rotation.z = 0.08 + Math.sin(t * 2) * 0.03 + (est.baile ? Math.abs(Math.sin(t * 4)) * 0.25 : 0);
+  if (u.capa) u.capa.rotation.z = -(0.02 + Math.sin(t * 2) * 0.02 + (est.baile ? Math.abs(Math.sin(t * 4)) * 0.22 : 0));
+  if (u.real) u.real.actualizar();      // personajes con modelo propio (copian la pose)
 }
 
 function poseQuieto(J, t) {
@@ -790,18 +839,7 @@ function poseQuieto(J, t) {
 // Cada baile mueve las articulaciones con el tiempo (t en segundos)
 const P2 = Math.PI * 2;
 const BAILAR = {
-  // EL ROBOT: movimientos secos, a golpes, con los codos a 90º
-  robot(J, t) {
-    const paso = Math.floor(t * 4), q = paso % 8, f = (t * 4) % 1, golpe = f < 0.25 ? f / 0.25 : 1;
-    const A = [[1.5, 0.2], [0.2, 1.5], [1.5, 1.5], [0.8, 0.2], [0.2, 0.8], [1.5, 0.2], [0.6, 1.5], [1.2, 1.2]][q];
-    const B = [[1.5, 0.2], [0.2, 1.5], [1.5, 1.5], [0.8, 0.2], [0.2, 0.8], [1.5, 0.2], [0.6, 1.5], [1.2, 1.2]][(q + 7) % 8];
-    for (let i = 0; i < 2; i++) brazo(J, i, lerp(B[i], A[i], golpe), 0.12, 1.57);
-    J.cabeza.rotation.y = [0.5, 0.5, -0.5, -0.5, 0, 0, 0.5, -0.5][q] * golpe;
-    J.torso.rotation.y = [0.2, -0.2, 0.2, -0.2, 0, 0.3, -0.3, 0][q];
-    J.raiz.position.y = (q % 2 ? -0.05 : 0);
-    pierna(J, 0, 0, 0.05, q % 2 ? 0.15 : 0); pierna(J, 1, 0, 0.05, q % 2 ? 0.15 : 0);
-    for (const L of ['I', 'D']) J['muneca' + L].rotation.x = q % 2 ? 0.6 : -0.6;
-  },
+
   // LA GALLINA: manos en los sobacos aleteando y la cabeza picoteando
   gallina(J, t) {
     const ala = Math.abs(Math.sin(t * 11)) * 0.7;
@@ -831,55 +869,10 @@ const BAILAR = {
     pierna(J, 0, Math.sin(w - 2.8) * 0.4, 0.05, 0.4 + Math.sin(w - 3) * 0.4);
     pierna(J, 1, Math.sin(w - 2.8) * 0.4, 0.05, 0.4 + Math.sin(w - 3) * 0.4);
   },
-  // SALTOS DE RANA: en cuclillas y ¡salto con los brazos arriba!
-  rana(J, t) {
-    const c = (t % 1.1) / 1.1;
-    const enAire = c > 0.45 && c < 0.85, k = enAire ? Math.sin((c - 0.45) / 0.4 * Math.PI) : 0;
-    const agach = enAire ? 0.1 : c < 0.45 ? Math.min(1, c / 0.3) : 1 - (c - 0.85) / 0.15;
-    J.raiz.position.y = -0.38 * agach + k * 0.55;
-    pierna(J, 0, 1.2 * agach, 0.35, 2.2 * agach, -0.9 * agach); pierna(J, 1, 1.2 * agach, 0.35, 2.2 * agach, -0.9 * agach);
-    J.cadera.rotation.z = -0.5 * agach;
-    J.pecho.rotation.z = -0.25 * agach;
-    J.cabeza.rotation.z = 0.5 * agach;
-    if (enAire) { brazo(J, 0, 0.3, 2.6, 0.2); brazo(J, 1, 0.3, 2.6, 0.2); }
-    else { brazo(J, 0, 0.9 * agach, 0.35, 0.3); brazo(J, 1, 0.9 * agach, 0.35, 0.3); }
-  },
-  // PASITO LATERAL: paso a un lado, junta, paso al otro, chasqueando los dedos
-  lateral(J, t) {
-    const b = t * 2.4, x = Math.sin(b * Math.PI / 2);
-    J.raiz.position.z = x * 0.22;
-    const sube = Math.abs(Math.cos(b * Math.PI / 2));
-    J.raiz.position.y = -0.04 * sube;
-    pierna(J, 0, 0, 0.12 + Math.max(0, -Math.cos(b * Math.PI)) * 0.2, 0.2 * sube); pierna(J, 1, 0, 0.12 + Math.max(0, Math.cos(b * Math.PI)) * 0.2, 0.2 * sube);
-    J.cadera.rotation.x = x * 0.15; J.pecho.rotation.x = -x * 0.2;
-    const ch = Math.sin(b * Math.PI) > 0;
-    brazo(J, 0, 0.7, 0.4, 1.9); brazo(J, 1, 0.7, 0.4, 1.9);
-    J.munecaI.rotation.z = ch ? 0.5 : 0; J.munecaD.rotation.z = ch ? 0 : 0.5;
-    J.cabeza.rotation.x = -x * 0.15; J.cabeza.rotation.z = Math.abs(Math.sin(b * Math.PI)) * 0.15;
-  },
-  // EL MOLINILLO: un brazo da vueltas enteras, el otro en la cintura
-  molinillo(J, t) {
-    const a = t * 7;
-    J.hombroD.rotation.set(-a, 0, 0.15);
-    J.codoD.rotation.z = 0.05;
-    brazo(J, 0, -0.3, 0.6, 2.0);
-    J.torso.rotation.x = Math.sin(a) * 0.08;
-    J.raiz.position.y = -0.03 + Math.abs(Math.sin(a)) * 0.03;
-    pierna(J, 0, 0, 0.18, 0.15); pierna(J, 1, 0, 0.18, 0.15);
-    J.cabeza.rotation.x = -Math.sin(a) * 0.1;
-  },
-  // EL ASPERSOR: mano en la nuca, el otro brazo estirado y el cuerpo gira a golpecitos
-  aspersor(J, t) {
-    const c = t % 2.4;
-    const giro = c < 1.8 ? -0.8 + Math.floor(c * 6) / 6 * (1.6 / 1.8) * 1.0 : 0.8 - (c - 1.8) / 0.6 * 1.6;
-    J.raiz.rotation.y = giro;
-    J.hombroI.rotation.set(1.9, 0, 2.6); J.codoI.rotation.z = 2.4;
-    brazo(J, 1, 1.55, 0.15, 0.05);
-    const tic = (c * 6) % 1 < 0.3 && c < 1.8;
-    J.raiz.position.y = tic ? -0.03 : 0;
-    pierna(J, 0, -0.35, 0.05, 0.5); pierna(J, 1, 0.25, 0.05, 0.35);
-    J.cabeza.rotation.y = 0.25;
-  },
+
+
+
+
   // BRAZOS DE FIDEO: todo blandito, con ondas por los brazos
   fideo(J, t) {
     for (let i = 0; i < 2; i++) {
@@ -946,23 +939,7 @@ const BAILAR = {
     }
   },
 
-  // LA MACARENA: brazo a brazo, y al final cadera y salto de un cuarto de vuelta
-  macarena(J, t, u) {
-    const b = Math.floor(t * 2.2) % 16, f = (t * 2.2) % 1, ciclo = Math.floor(t * 2.2 / 16);
-    // posturas de cada brazo: [adelante, fuera, codo, giro]
-    const P = [[1.5, 0.1, 0.05, 0], [1.5, 0.1, 0.05, 1.6], [1.2, -0.55, 2.1, 0], [2.7, 0.7, 2.5, 0], [0.45, -0.25, 1.7, 0], [-0.4, 0.25, 1.8, 0]];
-    const pos = (i) => { let k = -1; for (let n = i; n <= Math.min(b, 11); n += 2) k++; return k; };
-    for (let i = 0; i < 2; i++) {
-      const k = b >= 12 ? 5 : pos(i === 1 ? 0 : 1);
-      if (k < 0) brazo(J, i, 0.05, 0.1, 0.15);
-      else { const [a, fu, c, gi] = P[k]; brazo(J, i, a, fu, c, (i ? 1 : -1) * gi); }
-    }
-    const meneo = b >= 12 ? Math.sin(t * 2.2 * Math.PI) * 0.22 : Math.sin(t * 2.2 * Math.PI) * 0.06;
-    J.cadera.rotation.x = meneo; J.pecho.rotation.x = -meneo * 0.6;
-    J.raiz.rotation.y = ciclo * Math.PI / 2 + (b === 15 ? f * Math.PI / 2 : 0);
-    J.raiz.position.y = b === 15 ? Math.sin(f * Math.PI) * 0.12 : -0.02 * Math.abs(Math.sin(t * 4.4 * Math.PI / 2));
-    pierna(J, 0, 0, 0.06, 0.12 + Math.max(0, meneo) * 0.6); pierna(J, 1, 0, 0.06, 0.12 + Math.max(0, -meneo) * 0.6);
-  },
+
   // FIEBRE DEL SÁBADO NOCHE: el dedo arriba en diagonal y abajo cruzando el cuerpo
   disco(J, t) {
     const k = (Math.sin(t * Math.PI * 2.2) + 1) / 2;
@@ -974,16 +951,7 @@ const BAILAR = {
     pierna(J, 0, 0.05, 0.12, 0.15 + (1 - k) * 0.35); pierna(J, 1, 0.05, 0.12, 0.15 + k * 0.35);
     J.raiz.position.y = -0.03 * Math.abs(Math.sin(t * Math.PI * 2.2));
   },
-  // EL GRIDDY: rodillas arriba a saltitos y los brazos como gafas
-  griddy(J, t) {
-    const b = t * 3.4, fase = b % 1, lado = Math.floor(b) % 2, k = Math.sin(fase * Math.PI);
-    pierna(J, lado, 1.25 * k, 0.05, 1.7 * k, -0.3 * k); pierna(J, 1 - lado, -0.15, 0.05, 0.25);
-    J.raiz.position.y = 0.05 * k - 0.04;
-    const gafas = Math.floor(b / 8) % 2 === 1;
-    if (gafas) { brazo(J, 0, 2.2, -0.45, 2.6); brazo(J, 1, 2.2, -0.45, 2.6); J.cabeza.rotation.y = Math.sin(t * 6) * 0.3; }
-    else { const s = Math.sin(b * Math.PI); brazo(J, 0, s * 0.9, 0.15, 1.3); brazo(J, 1, -s * 0.9, 0.15, 1.3); }
-    J.pecho.rotation.z = -0.15; J.torso.rotation.y = Math.sin(b * Math.PI) * 0.15;
-  },
+
   // EL FLOSS: brazos estirados de un lado a otro, delante y detrás, y la cadera al revés
   floss(J, t) {
     const b = t * 3.6, s = Math.sin(b * Math.PI), delante = Math.cos(b * Math.PI / 2) > 0 ? 1 : -1;
@@ -993,47 +961,9 @@ const BAILAR = {
     J.pecho.rotation.x = -s * 0.12;
     pierna(J, 0, 0, 0.08 + Math.max(0, -s) * 0.1, 0.1); pierna(J, 1, 0, 0.08 + Math.max(0, s) * 0.1, 0.1);
   },
-  // EL CABALLITO: saltitos como si montara a caballo, con las riendas (y a veces el lazo)
-  caballito(J, t) {
-    const b = t * 3.6, fase = b % 1, lado = Math.floor(b) % 2, k = Math.sin(fase * Math.PI);
-    pierna(J, lado, 0.5 * k, 0.12, 0.8 * k); pierna(J, 1 - lado, 0.0, 0.12, 0.25);
-    J.raiz.position.y = 0.06 * k - 0.05;
-    const lazo = Math.floor(b / 8) % 2 === 1;
-    brazo(J, 0, 1.15 + k * 0.15, -0.3, 1.4);
-    if (lazo) { J.hombroD.rotation.set(-0.3, t * 9, 2.7); J.codoD.rotation.z = 0.4; }
-    else brazo(J, 1, 1.15 + k * 0.15, -0.3, 1.4);
-    J.cabeza.rotation.z = k * 0.08; J.pecho.rotation.z = -0.1;
-  },
-  // EL DAB: la cara en un codo y el otro brazo estirado hacia arriba (a un lado y al otro)
-  dab(J, t) {
-    const c = t % 3, lado = c < 1.5 ? 1 : 0, k = Math.min(1, (c % 1.5) / 0.2) * Math.min(1, (1.5 - c % 1.5) / 0.2);
-    const otro = 1 - lado;
-    brazo(J, otro, 1.35 * k, -0.75 * k, 2.4 * k);
-    brazo(J, lado, 2.15 * k, 1.0 * k, 0.05);
-    J.cabeza.rotation.set(-(otro ? -1 : 1) * 0.4 * k, 0, -0.45 * k);
-    J.pecho.rotation.z = -0.15 * k;
-    J.raiz.position.y = -0.03 * k;
-    pierna(J, 0, 0, 0.1, 0.15 * k); pierna(J, 1, 0, 0.1, 0.15 * k);
-  },
-  // Y.M.C.A.: las cuatro letras con los brazos y dos palmadas
-  ymca(J, t) {
-    const b = Math.floor(t * 1.8) % 6, f = Math.min(1, ((t * 1.8) % 1) / 0.25);
-    const P = {
-      0: [[0.25, 2.5, 0.05], [0.25, 2.5, 0.05]],        // Y
-      1: [[1.6, 1.4, 2.5], [1.6, 1.4, 2.5]],            // M (manos en la cabeza)
-      2: [[1.9, -0.1, 1.0], [0.6, 1.0, 1.2]],           // C (los dos hacia un lado)
-      3: [[2.75, 0.35, 0.2], [2.75, 0.35, 0.2]],        // A (manos juntas arriba)
-    };
-    if (b < 4) {
-      for (let i = 0; i < 2; i++) { const [a, fu, c] = P[b][i]; brazo(J, i, a * f + 0.05 * (1 - f), fu * f + 0.1 * (1 - f), c * f + 0.15 * (1 - f)); }
-      J.pecho.rotation.x = b === 2 ? 0.25 * f : 0;
-    } else {
-      const s = Math.abs(Math.sin(t * 1.8 * Math.PI * 2));
-      brazo(J, 0, 2.4, -0.1 - s * 0.35, 0.5); brazo(J, 1, 2.4, -0.1 - s * 0.35, 0.5);
-    }
-    const m = Math.sin(t * 1.8 * Math.PI);
-    J.raiz.position.y = -0.03 * Math.abs(m); pierna(J, 0, 0, 0.12, 0.15 + Math.abs(m) * 0.15); pierna(J, 1, 0, 0.12, 0.15 + Math.abs(m) * 0.15);
-  },
+
+
+
   // EL TWIST: rodillas dobladas y la cadera girando a un lado y al otro
   twist(J, t) {
     const s = Math.sin(t * Math.PI * 3), baja = (Math.sin(t * 0.9) + 1) / 2;
@@ -1043,33 +973,11 @@ const BAILAR = {
     J.cadera.rotation.z = -0.35 - baja * 0.3; J.pecho.rotation.z = 0.25 + baja * 0.2;
     brazo(J, 0, 0.7 + s * 0.35, 0.45, 1.6); brazo(J, 1, 0.7 - s * 0.35, 0.45, 1.6);
   },
-  // EL MOONWALK: parece que anda hacia delante… pero se desliza hacia atrás
-  moonwalk(J, t, u) {
-    const c = t % 5;
-    if (c < 3.6) {
-      const p = c / 3.6;
-      J.raiz.position.x = 0.5 - p * 1.0;
-      const paso = (c * 1.9) % 1, lado = Math.floor(c * 1.9) % 2;
-      // un pie plano que resbala hacia atrás, el otro de puntillas
-      pierna(J, lado, -0.25 * paso, 0.05, 0.05);
-      pierna(J, 1 - lado, 0.1, 0.05, 0.75, 0.7);
-      J.raiz.position.y = -0.04;
-      brazo(J, 1, 0.5, 0.15, 1.4); brazo(J, 0, -0.2, 0.15, 0.4);
-      J.cabeza.rotation.x = Math.sin(c * 6) * 0.06;
-      J.pecho.rotation.z = -0.05;
-    } else {
-      const p = (c - 3.6) / 1.4, e = p * p * (3 - 2 * p);
-      J.raiz.position.x = -0.5 + e * 1.0;
-      J.raiz.rotation.y = e * Math.PI * 2;
-      J.raiz.position.y = Math.sin(p * Math.PI) * 0.05;
-      brazo(J, 1, 2.4 * Math.sin(p * Math.PI), 0.4, 0.4); brazo(J, 0, 0.1, 0.5, 0.3);
-      pierna(J, 0, 0, 0.05, 0.1); pierna(J, 1, 0.2 * Math.sin(p * Math.PI), 0.05, 0.6 * Math.sin(p * Math.PI), 0.5);
-    }
-  },
+
 };
 
 // Emotes del vestíbulo: un gesto con el cuerpo (el bocadillo lo pone el vestíbulo)
-function poseEmote(J, id, te, t) {
+function poseEmote(J, id, te, t, u) {
   const k = Math.min(1, te / 0.25) * Math.min(1, (2.6 - te) / 0.3);
   switch (id) {
     case 'contento': {
@@ -1078,60 +986,14 @@ function poseEmote(J, id, te, t) {
       J.cabeza.rotation.z = 0.25 * k; pierna(J, 0, 0, 0.05, 0.3 * s * k); pierna(J, 1, 0, 0.05, 0.3 * s * k);
       break;
     }
-    case 'enfadado':
-      brazo(J, 0, 1.0 * k, -0.4 * k, 2.2 * k); brazo(J, 1, 1.0 * k, -0.4 * k, 2.2 * k);
-      J.pecho.rotation.z = -0.12 * k; J.cabeza.rotation.z = -0.2 * k;
-      pierna(J, te * 8 % 2 < 1 ? 0 : 1, 0.4 * k * Math.abs(Math.sin(te * 8 * Math.PI / 2)), 0.05, 0.5 * k);
-      break;
-    case 'triste':
-      J.cabeza.rotation.z = -0.55 * k; J.pecho.rotation.z = -0.25 * k;
-      brazo(J, 0, 0.05, 0.02, 0.05); brazo(J, 1, 0.05, 0.02, 0.05);
-      J.raiz.position.y = -0.04 * k; J.cabeza.rotation.y = Math.sin(te * 3) * 0.15 * k;
-      break;
-    case 'peineta':
-      brazo(J, 1, 1.5 * k, 0.2, 1.3 * k); J.munecaD.rotation.y = 1.2 * k;
-      J.cabeza.rotation.z = 0.1 * k; J.torso.rotation.y = -0.25 * k;
-      break;
-    case '67': {
-      const s = Math.sin(te * 9);
-      brazo(J, 0, 0.9, 0.3, 1.6 + s * 0.5 * k); brazo(J, 1, 0.9, 0.3, 1.6 - s * 0.5 * k);
-      J.munecaI.rotation.x = 0.8; J.munecaD.rotation.x = -0.8;
-      J.cabeza.rotation.y = s * 0.15;
-      break;
-    }
     case 'risa':
       J.pecho.rotation.z = (0.35 + Math.sin(te * 22) * 0.06) * k; J.cabeza.rotation.z = 0.4 * k;
       brazo(J, 0, 0.6 * k, 0.15, 1.8 * k); brazo(J, 1, 0.6 * k, 0.15, 1.8 * k);
       J.raiz.position.y = Math.abs(Math.sin(te * 22)) * 0.015;
       break;
-    case 'sorpresa':
-      brazo(J, 0, 2.2 * k, 0.6 * k, 2.4 * k); brazo(J, 1, 2.2 * k, 0.6 * k, 2.4 * k);
-      J.pecho.rotation.z = 0.18 * k; J.raiz.position.y = te < 0.25 ? Math.sin(te / 0.25 * Math.PI) * 0.1 : 0;
-      break;
-    case 'aplauso': {
-      const s = Math.abs(Math.sin(te * 12));
-      brazo(J, 0, 1.25 * k, -0.15 - s * 0.35, 1.2); brazo(J, 1, 1.25 * k, -0.15 - s * 0.35, 1.2);
-      J.munecaI.rotation.x = -1.2; J.munecaD.rotation.x = 1.2;
-      break;
-    }
-    case 'pulgar':
-      brazo(J, 1, 1.4 * k, 0.1, 1.2 * k); J.munecaD.rotation.y = -1.4 * k; J.cabeza.rotation.z = 0.1 * k;
-      J.cabeza.rotation.x = -0.15 * k;
-      break;
-    case 'burla': {
-      const s = Math.sin(te * 14);
-      brazo(J, 0, 1.6 * k, 1.4 * k, 2.6 * k); brazo(J, 1, 1.6 * k, 1.4 * k, 2.6 * k);
-      J.munecaI.rotation.z = s * 0.6; J.munecaD.rotation.z = -s * 0.6; J.cabeza.rotation.x = s * 0.2 * k;
-      break;
-    }
-    case 'dormido':
-      J.cabeza.rotation.x = 0.45 * k; J.cabeza.rotation.z = -0.25 * k; J.pecho.rotation.z = -0.1 * k + Math.sin(te * 2) * 0.03;
-      brazo(J, 0, 0.1, 0.05, 0.3); brazo(J, 1, 0.1, 0.05, 0.3);
-      J.raiz.position.y = -0.02 * k;
-      break;
     case 'baile':
     default:
-      BAILAR.lateral(J, t);
+      BAILAR2.lateral(J, t, u);
   }
 }
 

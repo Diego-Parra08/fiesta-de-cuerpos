@@ -23,10 +23,11 @@ const CARAS = ['ninguno', 'bigote', 'gafas', 'nariz', 'barba', 'monoculo', 'parc
 // Outfits (trajes) de los personajes 3D; los modelos están en public/js/avatar3d.js
 const TRAJES = ['policia', 'ladron', 'pirata', 'papanoel', 'samurai', 'rey', 'vikingo', 'ninja', 'astronauta', 'mago',
                 'vaquero', 'gladiador', 'chef', 'esqueleto', 'dinosaurio', 'gigante', 'superheroe', 'monje',
-                'fantasma', 'futbolista', 'chica', 'hombrelobo', 'payaso', 'robot', 'zombi', 'bombero'];
+                'fantasma', 'futbolista', 'playa1', 'playa2', 'hombrelobo', 'payaso', 'robot', 'zombi', 'bombero',
+                'popeye', 'garfio', 'frankenstein', 'dracula', 'sherlock', 'quijote', 'robinhood', 'pinocho', 'arturo'];
 // Bailes del vestíbulo (public/js/avatar3d.js)
 const BAILES = ['robot', 'gallina', 'gusano', 'rana', 'lateral', 'molinillo', 'aspersor', 'fideo', 'conga', 'mareo',
-                'macarena', 'disco', 'griddy', 'floss', 'caballito', 'dab', 'ymca', 'twist', 'moonwalk'];
+                'macarena', 'disco', 'griddy', 'floss', 'caballito', 'dab', 'twist', 'moonwalk'];
 const CUENTA_ATRAS_MS = 3000;   // cuando todos están listos, la partida empieza a los 3 s
 // La pandilla: fotos de las caras en public/caras (las elige cada uno si el admin lo activa)
 const PANDILLA = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../public/caras/pandilla.json'), 'utf8')).map((p) => p.id);
@@ -711,7 +712,9 @@ class GestorSalas {
         a: !!b.a, b: !!b.b, c: !!b.c, d: !!b.d, e: !!b.e, f: !!b.f,
         // modos en 3D: hacia dónde mira (ángulos en radianes)
         r: typeof e.r === 'number' && isFinite(e.r) ? e.r : 0,
-        p: typeof e.p === 'number' && isFinite(e.p) ? Math.max(-1.2, Math.min(1.2, e.p)) : 0,
+        p: typeof e.p === 'number' && isFinite(e.p) ? Math.max(-1.3, Math.min(1.3, e.p)) : 0,
+        // el instante que se ve en su pantalla (para comprobar bien los disparos aunque haya retraso)
+        tv: typeof e.tv === 'number' && isFinite(e.tv) ? e.tv : 0,
       });
     });
 
