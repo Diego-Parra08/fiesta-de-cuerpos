@@ -13,6 +13,7 @@
 const crypto = require('crypto');
 const { MODOS, CATALOGO } = require('./modos');
 const { Campeonato } = require('./campeonato');
+const { Empaquetador } = require('./empaquetar');
 
 const MAX_JUGADORES = 10;
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sin I ni O para no confundir con 1 y 0
@@ -68,6 +69,7 @@ class Sala {
     this.ajustes = valoresPorDefecto(MODOS[this.modo].info);
     this.juego = null;
     this.bucle = null;
+    this.empaquetador = new Empaquetador();
     this.pausa = false;
     this.resultados = null;
     this.campeonato = null;      // liga + final (solo fútbol)
@@ -224,13 +226,16 @@ class Sala {
     // Si había otro socket "viejo" con este jugador (cambio de wifi a datos...), lo echamos
     if (j.socketId && j.socketId !== socket.id) {
       const viejo = this.io.sockets.sockets.get(j.socketId);
-      if (viejo) { viejo.data.salaCodigo = null; viejo.leave(this.codigo); viejo.disconnect(true); }
+      if (viejo) { viejo.data.salaCodigo = null; viejo.leave(this.codigo); viejo.leave(this.codigo + '*'); viejo.disconnect(true); }
     }
     j.conectado = true;
     j.socketId = socket.id;
     clearTimeout(j.timerBorrar);
     clearTimeout(this.timerBorrarSala);
     socket.join(this.codigo);
+    // Los que saben abrir la partida comprimida (todos, menos quien tenga abierta una página antigua)
+    if (socket.handshake.auth && socket.handshake.auth.comprimido) socket.join(this.codigo + '*');
+    this.empaquetador.reiniciar();
     socket.data.salaCodigo = this.codigo;
     socket.data.jugadorId = j.id;
     // Si el admin no está conectado, el admin pasa a quien llega
@@ -395,13 +400,26 @@ class Sala {
       }
       if (ahora - ultimoEnvio >= ENVIO_MS - 5) { // -5: margen porque setInterval no es exacto
         ultimoEnvio = ahora;
-        this.io.to(this.codigo).volatile.emit('estado', this.juego.estado());
+        this.enviarEstado();
       }
       const efectos = this.juego.sacarEventos();
       if (efectos.length) this.io.to(this.codigo).emit('fx', { t: ahora, l: efectos });
       if (this.juego.terminado()) this.terminar();
     }, PASO_MS);
     return null;
+  }
+
+  // La "foto" de la partida, comprimida (ver empaquetar.js). Las completas no se pueden perder;
+  // las demás son "volatile": si un móvil va atascado se las salta en vez de acumularlas.
+  enviarEstado() {
+    const foto = this.juego.estado();
+    const salas = this.io.sockets.adapter.rooms, todos = salas.get(this.codigo), nuevos = salas.get(this.codigo + '*');
+    if (nuevos) {
+      const { esCompleta, paquete } = this.empaquetador.empaquetar(foto);
+      const a = this.io.to(this.codigo + '*');
+      (esCompleta ? a : a.volatile).emit('e', paquete);
+    }
+    if (todos && todos.size > (nuevos ? nuevos.size : 0)) this.io.to(this.codigo).except(this.codigo + '*').volatile.emit('estado', foto);
   }
 
   terminar() {
@@ -502,7 +520,7 @@ class GestorSalas {
     const s = this.salaDe(socket);
     if (!s) return;
     const j = s.jugador(socket.data.jugadorId);
-    socket.leave(s.codigo);
+    socket.leave(s.codigo); socket.leave(s.codigo + '*');
     socket.data.salaCodigo = null;
     if (j) {
       if (quitar) s.quitarJugador(j.id); else s.desconectar(j, socket.id);
@@ -751,7 +769,7 @@ class GestorSalas {
       const j = s.jugador(d.id);
       if (!j || j.id === s.adminId) return 'No se puede';
       const sock = j.socketId && this.io.sockets.sockets.get(j.socketId);
-      if (sock) { sock.emit('expulsado'); sock.leave(s.codigo); sock.data.salaCodigo = null; }
+      if (sock) { sock.emit('expulsado'); sock.leave(s.codigo); sock.leave(s.codigo + '*'); sock.data.salaCodigo = null; }
       s.quitarJugador(j.id);
     }));
 

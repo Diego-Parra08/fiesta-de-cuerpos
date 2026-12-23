@@ -16,9 +16,10 @@ import { desbloquearAudio, sonido, musica } from './audio.js';
 import { Podio } from './podio.js';
 import { hayMunecos, figura, retrato3d } from './munecos.js';
 import { EMOTES, EMOTES_DEFECTO, emoteInfo } from './emotes.js';
+import { desempaquetar } from './desempaquetar.js';
 
 const $ = (id) => document.getElementById(id);
-const socket = io();   // "io" viene de /socket.io/socket.io.js
+const socket = io({ auth: { comprimido: 1 } });   // "io" viene de /socket.io/socket.io.js
 
 // ---------- estado de este móvil ----------
 const app = {
@@ -548,7 +549,8 @@ socket.on('inicio', (init) => {
   if (!estaEnPantallaCompleta()) $('capa-tocar').classList.remove('oculto');
 });
 
-socket.on('estado', (foto) => vista.alEstado(foto));
+// La partida llega comprimida para gastar 10 veces menos datos (ver server/empaquetar.js)
+socket.on('e', (paquete) => { const foto = desempaquetar(paquete); if (foto) vista.alEstado(foto); });
 socket.on('peticion', (d) => { toast(`${d.nombre} quiere jugar a ${d.modo}`); sonido.clic(); });
 socket.on('aviso', (texto) => toast(texto, 3500));
 socket.on('fx', (paquete) => vista.alEfectos(paquete));
