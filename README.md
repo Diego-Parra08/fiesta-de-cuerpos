@@ -466,6 +466,17 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 4.5 — Coches de choque a muerte, estadio, nave y teatro nuevos
+
+- **Coches de choque**, otro juego: todos contra todos y gana el último al que no le haya explotado el coche. Solo se hace daño con el **morro**; las paredes y los obstáculos también restan. Tu vida sale arriba, los coches van más lentos, y el **rey** (el que más vida tiene) lleva una corona que flota y brilla. Los eliminados ven la partida desde el rey. Al principio no hay rey. A los 80 s, muerte súbita.
+- **Fútbol**: estadios nuevos en 3D (`public/js/estadio.js`: gradas con público que bota, vallas, banderas, porterías, hielo, barro…) y **presentación estilo anime** antes del partido (`public/js/presentacion.js`, 9,9 s, sin texto): primeros planos de un equipo, del otro, y ojos contra ojos. Se quita en los ajustes.
+- **La Nave a Ciegas**, rehecha por fuera (`public/js/nave3d.js`): nave, enemigos, asteroides, jefe y planetas modelados en 3D, y una cabina distinta para cada puesto. La pregunta del radar ya no tapa el mapa. Las cartas del villano llevan dibujo.
+- **La Marioneta**: decorados en 3D con sombras (`public/js/decorado3d.js`): patio con casa y árbol, cocina entera y castillo de noche. Suelos, puertas, palancas y llaves nuevos, y telón de teatro en los extremos.
+- **Carreras**: las monedas vuelven a los 10 s (1 punto por cada 5), tienda en tres pasos con todo más grande, los 11 vehículos igualados y más **especiales secretos**: hay 4 como mínimo y, desde 3 jugadores, 3 más que jugadores (14 distintos).
+- **El suelo es lava**: tocar la lava o caer al vacío te elimina. Arreglada la vista torcida al girar el móvil (en todos los modos).
+- **Bandera**: ves salir tu propia flecha, y se queda clavada 12 s donde da.
+- **Infectado**: se ve la mano en el pomo y la puerta girando, y ya no hay puertas encima de otras.
+
 ## Versión 4.4 — Tu personaje en todos los juegos, sumo e infectado en 3D
 
 - **Tu personaje, en todas partes**: fútbol, zona de pruebas, carreras, lava, bandera, coches de choque, podio, premios y ayudas usan el outfit, la cara y el color que cada uno eligió en el vestíbulo. Excepciones: atraco (policía o ladrón), sumo (luchador) y la marioneta. En los modos que se dibujan en 2D lo hace `public/js/munecos.js`: pinta los muñecos 3D en un lienzo escondido y los copia donde toca.

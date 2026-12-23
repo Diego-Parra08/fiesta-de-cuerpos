@@ -4,17 +4,18 @@
 //  La usan el servidor (manda) y el móvil (predice su coche).
 //  Mando tipo "tanque": joystick arriba/abajo = acelerar/marcha
 //  atrás, izquierda/derecha = girar. A = TURBO, B = SALTITO.
-//  Los choques entre coches los resuelve solo el servidor.
+//  Los choques entre coches y el daño los resuelve solo el servidor
+//  (p.golpe = a qué velocidad te has dado contra algo).
 //  40 px = 1 metro.
 // ============================================================
 
 export const COCHE = {
   R: 44,            // radio del coche
-  VMAX: 430,        // velocidad máxima (px/s)
-  ACEL: 950,
-  GIRO: 2.9,        // rad/s
-  TURBO: 760, T_TURBO: 1.1, CD_TURBO: 5,
-  SALTO: 430, G: 1500, CD_SALTO: 2.5,
+  VMAX: 265,        // velocidad máxima (px/s): 40 px = 1 m, o sea, unos 24 km/h
+  ACEL: 470,
+  GIRO: 2.35,       // rad/s
+  TURBO: 430, T_TURBO: 0.9, CD_TURBO: 5,
+  SALTO: 400, G: 1500, CD_SALTO: 3,
 };
 
 // ---------- obstáculos que se mueven (dependen solo del tiempo t) ----------
@@ -44,7 +45,7 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
   const enAire = p.z > 0.5;
   const aceite = !enAire && ((mapa.aceite || []).some((a) => enCirculo(p, a)) || (mapa.aceiteDin || []).some((a) => enCirculo(p, a)));
   // rampas: si pasas rápido por encima, ¡a volar!
-  if (!enAire) for (const r of mapa.rampas || []) if (enRect(p, r) && p.vx * Math.cos(r.ang) + p.vy * Math.sin(r.ang) > 220 && p.vz <= 0) { p.vz = 560; ev.push('rampa'); }
+  if (!enAire) for (const r of mapa.rampas || []) if (enRect(p, r) && p.vx * Math.cos(r.ang) + p.vy * Math.sin(r.ang) > 150 && p.vz <= 0) { p.vz = 500; ev.push('rampa'); }
   if (!enAire) for (const f of mapa.flechas || []) if (enRect(p, f)) { if (p.turbo < 0.5) ev.push('flecha'); p.turbo = Math.max(p.turbo, 0.6); }
 
   if (p.girando > 0) {
@@ -60,7 +61,7 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
     const objetivo = p.turbo > 0 ? C.TURBO : gas * (gas < 0 ? vmax * 0.55 : vmax);
     const dv = objetivo - p.vel;
     p.vel += Math.sign(dv) * Math.min(Math.abs(dv), (Math.abs(objetivo) < Math.abs(p.vel) ? 1.6 : 1) * C.ACEL * dt);
-    const giro = vol * C.GIRO * Math.min(1, Math.abs(p.vel) / 160 + 0.25) * (enAire ? 0.35 : 1);
+    const giro = vol * C.GIRO * Math.min(1, Math.abs(p.vel) / 110 + 0.25) * (enAire ? 0.35 : 1);
     p.ang += giro * dt * (p.vel < -20 ? -1 : 1);
   }
   // la velocidad real va hacia donde apunta el coche (con más o menos agarre)
@@ -73,7 +74,7 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
   if (enAire || p.vz > 0) { p.vz -= C.G * dt; p.z += p.vz * dt; if (p.z <= 0) { p.z = 0; p.vz = 0; ev.push('aterriza'); } }
   // bordes de la pista: rebote acolchado
   const R = C.R;
-  const rebote = (n) => { ev.push('pared'); p.vel *= -0.25; if (n === 'x') p.vx *= -0.7; else p.vy *= -0.7; };
+  const rebote = (n) => { p.golpe = Math.max(p.golpe || 0, Math.abs(n === 'x' ? p.vx : p.vy)); ev.push('pared'); p.vel *= -0.25; if (n === 'x') p.vx *= -0.7; else p.vy *= -0.7; };
   if (p.x < R) { p.x = R; if (p.vx < 0) rebote('x'); }
   if (p.x > mapa.ancho - R) { p.x = mapa.ancho - R; if (p.vx > 0) rebote('x'); }
   if (p.y < R) { p.y = R; if (p.vy < 0) rebote('y'); }
@@ -86,7 +87,7 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
         const nx = ox / d, ny = oy / d;
         p.x = c.x + nx * (c.r + R + 1); p.y = c.y + ny * (c.r + R + 1);
         const vn = p.vx * nx + p.vy * ny;
-        p.vx += (-vn * 1.6 + 420) * nx; p.vy += (-vn * 1.6 + 420) * ny; p.vel *= 0.3;
+        p.vx += (-vn * 1.6 + 260) * nx; p.vy += (-vn * 1.6 + 260) * ny; p.vel *= 0.3;
         ev.push('seta');
       }
     }
@@ -101,7 +102,7 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
         if (dd < R + 14 && kk > 0) {
           const tx = -Math.sin(a) * k * Math.sign(mo.vel), ty = Math.cos(a) * k * Math.sign(mo.vel);
           const vBrazo = Math.abs(mo.vel) * mo.largo * kk;
-          p.vx = tx * (vBrazo * 1.6 + 350) + Math.cos(a) * k * 120; p.vy = ty * (vBrazo * 1.6 + 350) + Math.sin(a) * k * 120;
+          p.vx = tx * (vBrazo * 1.5 + 230) + Math.cos(a) * k * 80; p.vy = ty * (vBrazo * 1.5 + 230) + Math.sin(a) * k * 80;
           p.vel *= 0.3; p.x += tx * 6; p.y += ty * 6;
           ev.push('molino');
           break;
@@ -114,8 +115,9 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
       const dx = p.x - q.x, dy = p.y - q.y;
       const ox = b.w / 2 + R - Math.abs(dx), oy = b.h / 2 + R - Math.abs(dy);
       if (ox > 0 && oy > 0) {
-        if (ox < oy) { p.x += Math.sign(dx || 1) * ox; p.vx = Math.sign(dx || 1) * Math.max(Math.abs(p.vx) * 0.6, 200); }
-        else { p.y += Math.sign(dy || 1) * oy; p.vy = Math.sign(dy || 1) * Math.max(Math.abs(p.vy) * 0.6, 200); }
+        p.golpe = Math.max(p.golpe || 0, Math.abs(ox < oy ? p.vx : p.vy));
+        if (ox < oy) { p.x += Math.sign(dx || 1) * ox; p.vx = Math.sign(dx || 1) * Math.max(Math.abs(p.vx) * 0.6, 120); }
+        else { p.y += Math.sign(dy || 1) * oy; p.vy = Math.sign(dy || 1) * Math.max(Math.abs(p.vy) * 0.6, 120); }
         p.vel *= 0.4; ev.push('pared');
       }
     }

@@ -166,6 +166,24 @@ export const sonido = {
     ruido({ dur: 0.6 * vol + 0.2, vol: 0.8 * vol, f0: 1200, f1: 60 });
     tono({ tipo: 'sine', f0: 90, f1: 30, dur: 0.5, vol: 0.6 * vol });
   },
+  // para la presentación del fútbol: tambor grande, latido, y un zumbido que va subiendo
+  tambor(vol = 1) {
+    if (!listo()) return;
+    tono({ tipo: 'sine', f0: 105, f1: 36, dur: 0.85, vol: 0.9 * vol }); tono({ tipo: 'triangle', f0: 210, f1: 60, dur: 0.22, vol: 0.3 * vol });
+    ruido({ dur: 0.35, vol: 0.45 * vol, f0: 900, f1: 90 });
+  },
+  latido(vol = 1) {
+    if (!listo()) return;
+    tono({ tipo: 'sine', f0: 62, f1: 40, dur: 0.16, vol: 0.7 * vol }); tono({ tipo: 'sine', f0: 56, f1: 36, dur: 0.2, vol: 0.5 * vol, retraso: 0.2 });
+  },
+  destello(vol = 1) { // el brillo de los ojos: "¡ting!"
+    if (!listo()) return;
+    [2637, 3951, 5274].forEach((f, i) => tono({ tipo: 'sine', f0: f, dur: 0.5 - i * 0.1, vol: 0.1 * vol, retraso: i * 0.015 }));
+  },
+  tension(seg = 1.5, vol = 1) {
+    if (!listo()) return;
+    tono({ tipo: 'sawtooth', f0: 70, f1: 280, dur: seg, vol: 0.09 * vol }); tono({ tipo: 'sawtooth', f0: 105.5, f1: 424, dur: seg, vol: 0.07 * vol }); ruido({ dur: seg, vol: 0.06 * vol, f0: 500, f1: 5000 });
+  },
   alarma() {
     if (!listo()) return;
     for (let k = 0; k < 3; k++) tono({ tipo: 'square', f0: 880, f1: 660, dur: 0.18, vol: 0.12, retraso: k * 0.22 });

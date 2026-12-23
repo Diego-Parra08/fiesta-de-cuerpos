@@ -365,7 +365,7 @@ class Juego {
         if (t > L || t > fin) continue;
         const cabeza = a.z + d.z * t - o.z > CABEZA;
         this.danar(o, dueno || null, f.dano * (cabeza ? ARMAS.arco.cabeza : 1), 'arco', cabeza);
-        f.fuera = true; this.eventos.push({ t: 'flechaFin', n: f.id, x: r1(a.x + d.x * t), y: r1(a.y + d.y * t), z: r1(a.z + d.z * t), c: 0 });
+        f.fuera = true; this.eventos.push({ t: 'flechaFin', n: f.id, x: r1(a.x + d.x * t), y: r1(a.y + d.y * t), z: r1(a.z + d.z * t), c: 0, o: o.id });
         break;
       }
       if (!f.fuera && clava) { f.fuera = true; this.eventos.push({ t: 'flechaFin', n: f.id, x: r1(a.x + d.x * fin), y: r1(a.y + d.y * fin), z: r1(a.z + d.z * fin), c: 1 }); }

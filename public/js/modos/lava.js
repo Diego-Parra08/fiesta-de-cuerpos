@@ -19,7 +19,7 @@ import { sonido, vibrar } from '../audio.js';
 const { THREE } = M;
 const m = M.m;
 const ALTO_VIGAS = 9.4;     // las vigas del tejado roto (de ahí cuelgan los sacos)
-const PREMIO = { corazon: ['❤️', 'CORAZÓN: una vida más', 0xff4d6d], triple: ['🪽', 'TRIPLE SALTO durante 12 s', 0xb388ff], rapido: ['⚡', 'VELOCIDAD durante 10 s', 0xffd23f], burbuja: ['🫧', 'BURBUJA: te salva de una quemadura', 0x7ae0ff] };
+const PREMIO = { triple: ['🪽', 'TRIPLE SALTO durante 12 s', 0xb388ff], rapido: ['⚡', 'VELOCIDAD durante 10 s', 0xffd23f], pluma: ['🪶', 'PLUMA: caes despacio durante 12 s', 0x7ae0ff] };
 
 export function iniciar(vista) {
   const L = vista.lav = {
@@ -300,7 +300,7 @@ function modeloMueble(O, p, az, grupo) {
 export function crearPrediccion(vista, yo) {
   return {
     x: yo.x, y: yo.y, z: yo.z, vx: yo.vx * 60, vy: yo.vy * 60, vz: yo.vz || 0,
-    suelo: yo.su < 0 ? null : yo.su, sobre: yo.so ?? -1, saltos: yo.sa || 0, maxSaltos: yo.tr ? 3 : 2, vidas: yo.vi, prot: yo.pr || 0, burbuja: yo.bu, rapido: yo.ra ? 1 : 0, antA: !!vista.entrada?.b?.a, antB: !!vista.entrada?.b?.b,
+    suelo: yo.su < 0 ? null : yo.su, sobre: yo.so ?? -1, saltos: yo.sa || 0, maxSaltos: yo.tr ? 3 : 2, mortal: yo.fa ? 0 : 1, hunde: yo.mu || 0, pluma: yo.pl ? 1 : 0, rapido: yo.ra ? 1 : 0, antA: !!vista.entrada?.b?.a, antB: !!vista.entrada?.b?.b,
     aturdido: yo.at || 0, cdEmpujon: 0, empujando: 0, dir: { x: Math.cos(yo.r || 0), y: Math.sin(yo.r || 0) }, fantasma: !!yo.fa,
   };
 }
@@ -308,7 +308,7 @@ export function crearPrediccion(vista, yo) {
 export function pasoPropio(vista, p, entrada, dt) {
   const L = vista.lav;
   const mov = girarEntrada({ x: entrada.x, y: entrada.y }, L.mira.giro);
-  const yo = L.foto && L.foto.j.find((q) => q.id === vista.miId); if (yo) { p.maxSaltos = yo.tr ? 3 : 2; p.rapido = yo.ra ? 1 : 0; }
+  const yo = L.foto && L.foto.j.find((q) => q.id === vista.miId); if (yo) { p.maxSaltos = yo.tr ? 3 : 2; p.rapido = yo.ra ? 1 : 0; p.pluma = yo.pl ? 1 : 0; }
   const ev = pasoLava(p, { x: mov.x, y: mov.y, a: p.fantasma ? false : entrada.a, b: p.fantasma ? false : entrada.b }, vista.init.mapa, vista.tiempoJuegoAhora(), dt);
   for (const s of ev) {
     if (s === 'salto') sonido.boing(0.8);
@@ -317,22 +317,24 @@ export function pasoPropio(vista, p, entrada, dt) {
     if (s === 'trepa') sonido.toc?.(0.6);
     if (s === 'aterriza') { sonido.toc?.(0.35); L.golpeSuelo = 1; }
     if (s === 'muelle') sonido.boing(1);
-    if (s === 'quema' || s === 'salvado') { L.quemado = 0.8; sonido.plof?.(1); }
+    if (s === 'muere') { L.quemado = LAVA.T_MUERTE; p.tMuere = performance.now(); sonido.plof?.(1); vibrar(300); }
   }
 }
 
 export function reconciliar(vista, p, yo, h) {
   // pasar a fantasma (o volver a la vida en otra ronda): manda el servidor
+  // me estoy hundiendo en la lava: quieto donde dice el servidor
+  if (yo.mu > 0) { p.x = yo.x; p.y = yo.y; p.z = yo.z; p.vx = p.vy = p.vz = 0; p.fantasma = true; p.hunde = yo.mu; vista.historial = []; return; }
+  // (yo ya sé que he tocado la lava y el servidor aún no me lo ha dicho: le espero un momento)
+  if (p.fantasma && !yo.fa && p.tMuere && performance.now() - p.tMuere < 500) return;
   if (!!yo.fa !== !!p.fantasma) { Object.assign(p, crearPrediccion(vista, yo)); vista.historial = []; return; }
   const ex = yo.x - h.x, ey = yo.y - h.y, ez = yo.z - (h.z ?? p.z);
   const err = Math.hypot(ex, ey);
   // golpe que solo ve el servidor (empujón, soplido, saco…): adoptamos su velocidad
   const golpe = (yo.at || 0) > 0.05 && (p.aturdido || 0) < 0.05;
-  if (yo.vi !== undefined && Math.abs((p.vidas ?? yo.vi) - yo.vi) > 0 && !(p.prot > 1.1)) p.vidas = yo.vi;
-  p.burbuja = yo.bu;
   if (err > 110 || Math.abs(ez) > 70 || golpe) {
     p.x = yo.x; p.y = yo.y; p.z = yo.z; p.vx = yo.vx * 60; p.vy = yo.vy * 60; p.vz = yo.vz || 0;
-    p.suelo = yo.su < 0 ? null : yo.su; p.sobre = yo.so ?? -1; p.saltos = yo.sa || 0; p.aturdido = yo.at || 0; p.vidas = yo.vi; p.prot = yo.pr || 0;
+    p.suelo = yo.su < 0 ? null : yo.su; p.sobre = yo.so ?? -1; p.saltos = yo.sa || 0; p.aturdido = yo.at || 0;
     vista.historial = [];
     return;
   }
@@ -407,7 +409,8 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     if (!d) continue;
     vistos.add(p.id);
     if (p.id === vista.miId) yo = p;
-    const fantasma = p.id === vista.miId && vista.pred && !vista.pred.siguiendoServidor ? !!vista.pred.fantasma : !!d.fa;
+    const pm = p.id === vista.miId && vista.pred && !vista.pred.siguiendoServidor ? vista.pred : null, hunde = pm ? pm.hunde || 0 : d.mu || 0;
+    const fantasma = (pm ? !!pm.fantasma : !!d.fa) && !(hunde > 0);
     const clave = `${p.id}:${fantasma ? 'f' : 'v'}`;
     let g = L.modelos.get(p.id);
     if (!g || g.userData.clave !== clave) {
@@ -433,17 +436,14 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
       a += dif * Math.min(1, dt * 12); L.giros.set(p.id, a);
     }
     g.rotation.y = -a;
+    if (hunde > 0) { hundirse(E, g, p, 1 - hunde / LAVA.T_MUERTE, nivel, dt, t); if (p.id === vista.miId) L.caida.visible = false; if (g.userData.sombra) g.userData.sombra.visible = false; continue; }
     // en el aire salta de verdad (rodillas y brazos), en el doble salto da una voltereta; aturdido, se tambalea
     const mio = p.id === vista.miId && vista.pred && !vista.pred.siguiendoServidor ? vista.pred : null;
     const enAire = (mio ? mio.suelo === null || mio.suelo === undefined : d.su < 0) && !fantasma, saltos = mio ? mio.saltos : d.sa, vz = mio ? mio.vz : d.vz || 0;
     M.animarPersonaje(g, fantasma ? 0 : enAire ? 0 : vel / 40, dt);
     posturaSalto(g.userData, enAire, saltos, vz, dt, t, fantasma);
     g.rotation.z = d.at > 0 ? Math.sin(t * 20) * 0.3 : 0;
-    // recién quemado: parpadea; con burbuja, la lleva alrededor
-    g.visible = !(d.pr > 0 && !fantasma && Math.sin(t * 28) > 0.35);
     const u = g.userData;
-    if (d.bu && !u.burb) { u.burb = new THREE.Mesh(new THREE.SphereGeometry(1.12, 20, 14), new THREE.MeshLambertMaterial({ color: 0x9be7ff, transparent: true, opacity: 0.25, emissive: 0x225577, depthWrite: false })); u.burb.position.y = 0.95; g.add(u.burb); }
-    if (u.burb) { u.burb.visible = !!d.bu; u.burb.scale.setScalar(1 + Math.sin(t * 5) * 0.03); }
     // sombra en el mueble que tiene debajo
     if (!fantasma) {
       if (!u.sombra) { u.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.4, 18), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); u.sombra.rotation.x = -Math.PI / 2; E.mundo.add(u.sombra); }
@@ -465,6 +465,19 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   ctx.clearRect(0, 0, W, H);
   hudPantalla(ctx, vista, f, datos.get(vista.miId), W, H, dt, t, nivel, tj);
   return true;
+}
+
+// tocar la lava: se queda clavado, agita los brazos y se hunde entre llamas
+function hundirse(E, g, p, k, nivel, dt, t) {
+  const J = g.userData.J; g.position.y = m(nivel) - 0.15 - k * k * 2.0; g.rotation.z = Math.sin(t * 9) * 0.07;
+  M.animarPersonaje(g, 0, dt);
+  if (J) {
+    J.raiz.position.set(0, 0, 0); J.raiz.rotation.set(0, 0, 0);
+    J.hombroI.rotation.set(-2.7 + Math.sin(t * 17) * 0.35, 0, 0.2); J.hombroD.rotation.set(2.7 + Math.sin(t * 17 + 1.6) * 0.35, 0, 0.2); J.codoI.rotation.set(0, 0, 0.35 + Math.sin(t * 21) * 0.3); J.codoD.rotation.set(0, 0, 0.35 + Math.cos(t * 21) * 0.3); J.cabeza.rotation.set(0, 0, 0.35);
+    if (g.userData.real) g.userData.real.actualizar();
+  }
+  g.userData.tLlama = (g.userData.tLlama || 0) - dt;
+  if (g.userData.tLlama <= 0) { g.userData.tLlama = 0.09; M.chispas(E, p.x + (Math.random() - 0.5) * 34, p.y + (Math.random() - 0.5) * 34, [0xff6b00, 0xffc23f, 0x4a3a3a][Math.floor(Math.random() * 3)], 3, m(nivel) + 0.15); }
 }
 
 // posturas del salto: encogido al subir, piernas abiertas al bajar y voltereta en el doble
@@ -507,10 +520,9 @@ function hudPantalla(ctx, vista, f, yoD, W, H, dt, t, nivel, tj) {
   M.rotulo(ctx, `⭐ ${f.pts[vista.miId] || 0} puntos`, W - 12, 90, 13, '#80ed99', 1, 'right');
   // al quemarte, la pantalla se pone naranja
   if (L.quemado > 0) { L.quemado -= dt; const g = ctx.createRadialGradient(W / 2, H / 2, base * 0.25, W / 2, H / 2, Math.max(W, H) * 0.65); g.addColorStop(0, 'rgba(255,90,0,0)'); g.addColorStop(1, `rgba(255,70,0,${Math.max(0, L.quemado) * 0.85})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-  // corazones y premios activos
+  // premios activos
   if (yoD && !yoD.fa) {
-    let x = 40; const v = vista.pred && vista.pred.vidas !== undefined ? vista.pred.vidas : yoD.vi; for (let k = 0; k < Math.max(3, v); k++) M.rotulo(ctx, k < v ? '❤️' : '🖤', x + k * 27, 74, 21, '#ffffff', k < v ? 1 : 0.5);
-    const act = [yoD.bu && '🫧', yoD.tr && '🪽 triple salto', yoD.ra && '⚡ velocidad'].filter(Boolean); if (act.length) M.rotulo(ctx, act.join('   '), 28, 102, 14, '#ffffff', 1, 'left');
+    const act = [yoD.pl && '🪶 pluma', yoD.tr && '🪽 triple salto', yoD.ra && '⚡ velocidad'].filter(Boolean); if (act.length) M.rotulo(ctx, act.join('   '), 40, 78, 15, '#ffffff', 1, 'left');
     // el mueble en el que estoy se hunde
     const c = vista.init.mapa.caidas[vista.pred && vista.pred.sobre >= 0 ? vista.pred.sobre : yoD.so];
     if (c && yoD.su >= 0 && f.f === 'juego') M.rotulo(ctx, '⚠️ ¡SE HUNDE! ¡SALTA!', W / 2, H * 0.3, base * 0.07, '#ff4d4d', 0.7 + Math.sin(t * 22) * 0.3);
@@ -529,7 +541,10 @@ function hudPantalla(ctx, vista, f, yoD, W, H, dt, t, nivel, tj) {
     else if (falta < 5) M.rotulo(ctx, fz === 1 && tj >= 43 ? `🔥 DIFÍCIL en ${Math.ceil(falta)}…` : `🌋 La lava sube en ${Math.ceil(falta)}…`, W / 2, H * 0.2, base * 0.05, '#ff8c42', 0.7 + Math.sin(t * 10) * 0.3);
   }
   if (yoD) {
-    if (yoD.fa) M.rotulo(ctx, '👻 Eres un fantasma: SOPLA para tirar a los vivos', W / 2, H - 24, 14, '#cfe9ff');
+    const mu = vista.pred ? vista.pred.hunde || 0 : yoD.mu;
+    if (mu > 0 && f.f !== 'juego') { /* ya sale el resultado de la ronda */ }
+    else if (mu > 0) { M.rotulo(ctx, '🔥 ¡TE HAS QUEMADO!', W / 2, H * 0.36, base * 0.11, '#ff6b00', Math.min(1, mu * 2)); M.rotulo(ctx, 'Estás eliminado', W / 2, H * 0.47, base * 0.05, '#ffffff', Math.min(1, mu * 2)); }
+    else if (yoD.fa) M.rotulo(ctx, '👻 Eres un fantasma: SOPLA para tirar a los vivos', W / 2, H - 24, 14, '#cfe9ff');
     else if (yoD.su < 0 && yoD.sa === 1) M.rotulo(ctx, '¡Pulsa SALTAR otra vez para el DOBLE SALTO!', W / 2, H - 24, 13, '#ffffff', 0.8);
   }
   if (L.dobleFx > 0) { L.dobleFx -= dt; M.rotulo(ctx, '⤴ ¡DOBLE SALTO!', W / 2, H * 0.62, 16, '#ffd23f', L.dobleFx * 3); }
@@ -537,7 +552,7 @@ function hudPantalla(ctx, vista, f, yoD, W, H, dt, t, nivel, tj) {
   if (f.f === 'cuenta') {
     ctx.fillStyle = 'rgba(20,5,0,0.55)'; ctx.fillRect(0, H * 0.22, W, H * 0.4);
     M.rotulo(ctx, `Ronda ${f.rn}/${vista.init.rondas}`, W / 2, H * 0.3, base * 0.05, '#ffd23f');
-    M.rotulo(ctx, '¡EL SUELO ES LAVA! Doble salto en el aire · 3 corazones', W / 2, H * 0.4, base * 0.045);
+    M.rotulo(ctx, '¡EL SUELO ES LAVA! Si la tocas, estás eliminado', W / 2, H * 0.4, base * 0.045);
     M.rotulo(ctx, 'No te quedes quieto: los muebles se hunden. Coge monedas (+1 punto)', W / 2, H * 0.465, base * 0.036, '#ffd9a0');
     M.rotulo(ctx, String(Math.max(1, Math.ceil(3.5 - f.tf))), W / 2, H * 0.54, base * 0.08);
   }
@@ -547,7 +562,7 @@ function hudPantalla(ctx, vista, f, yoD, W, H, dt, t, nivel, tj) {
     Object.entries(f.pts).sort((a, b) => b[1] - a[1]).forEach(([id, p], i) => M.rotulo(ctx, `${i + 1}º ${nombre(id)} · ${p} pts`, W / 2, H * 0.3 + i * base * 0.065, base * 0.042, id === vista.miId ? '#ffd23f' : '#ffffff'));
   }
   L.avisos = L.avisos.filter((q) => (q.t += dt) < q.dur);
-  L.avisos.slice(-3).forEach((q, i) => M.rotulo(ctx, q.txt, W / 2, H * 0.12 + i * 20, 14, q.color, Math.min(1, (q.dur - q.t) * 2)));
+  if (f.f === 'juego') L.avisos.slice(-3).forEach((q, i) => M.rotulo(ctx, q.txt, W / 2, Math.max(74, H * 0.17) + i * 20, 14, q.color, Math.min(1, (q.dur - q.t) * 2)));
 }
 
 function aviso(vista, txt, color = '#ffffff', dur = 3) { vista.lav.avisos.push({ txt, color, t: 0, dur }); }
@@ -565,8 +580,7 @@ export function efecto(vista, e) {
     case 'cae':
       M.chispas(E, e.x, e.y, 0xff6b00, 18, 0.3);
       sonido.plof?.(1);
-      if (soyYo) { vibrar(300); aviso(vista, '🔥 ¡Te has quemado! Ahora eres un fantasma: sopla para tirar a los demás', '#ff8c42', 3.5); }
-      else aviso(vista, `🔥 ${nombre(e.id)} ha caído a la lava${e.por ? ` (por ${nombre(e.por)})` : ''} · quedan ${e.quedan}`, '#ffb37a', 2.5);
+      if (!soyYo) aviso(vista, `🔥 ${nombre(e.id)} ha caído a la lava${e.por ? ` (por ${nombre(e.por)})` : ''} · quedan ${e.quedan}`, '#ffb37a', 2.5);
       return true;
     case 'saco': M.chispas(E, e.x, e.y, 0xffffff, 6, (e.z / 40) + 1); sonido.pum?.(0.8); if (soyYo) vibrar(120); return true;
     case 'barra': M.chispas(E, e.x, e.y, 0xffd23f, 8, (e.z / 40) + 0.5); sonido.pum?.(1); if (soyYo) { vibrar(150); aviso(vista, '¡Te ha barrido la barra! Sáltala cuando pase', '#ffd23f', 2); } return true;
@@ -575,12 +589,6 @@ export function efecto(vista, e) {
       for (let k = 0; k < 6; k++) M.chispas(E, e.x + Math.cos(e.a) * (60 + k * 40), e.y + Math.sin(e.a) * (60 + k * 40), 0xcfe9ff, 2, e.z / 40 + 1);
       sonido.fiu?.(0.6); return true;
     }
-    case 'quema': {
-      M.chispas(E, e.x, e.y, 0xff8c1a, 16, e.z / 40 + 0.3);
-      if (soyYo) { vibrar(220); aviso(vista, `🔥 ¡AY! Te quedan ${e.v} ${e.v === 1 ? 'corazón' : 'corazones'}`, '#ff8c42', 2); } else sonido.plof?.(0.4);
-      return true;
-    }
-    case 'salvado': M.chispas(E, e.x, e.y, 0x9be7ff, 16, e.z / 40 + 0.5); if (soyYo) aviso(vista, '🫧 ¡La burbuja te ha salvado!', '#9be7ff', 2); return true;
     case 'muelle': if (e.i >= 0) L.rebote.set(e.i, 1); if (!soyYo) sonido.boing(0.4); return true;
     case 'geiser': M.chispas(E, e.x, e.y, 0xffb347, 14, e.z / 40 + 0.4); sonido.fiu?.(soyYo ? 1 : 0.4); if (soyYo) vibrar(100); return true;
     case 'tiembla': {
@@ -616,7 +624,7 @@ export function estadoBotones(vista) {
   if (!f) return null;
   const yo = f.j.find((q) => q.id === vista.miId);
   if (!yo) return null;
-  if (yo.fa) return { a: { texto: '💨 SOPLAR', recarga: yo.cs, resaltado: !yo.cs }, b: { texto: '👻', apagado: true } };
+  if (yo.fa) return { a: { texto: '💨 SOPLAR', recarga: yo.cs, resaltado: !yo.cs && !yo.mu, apagado: yo.mu > 0 }, b: { texto: '👻', apagado: true } };
   const p = vista.pred;
   const enAire = p && !p.siguiendoServidor ? p.suelo === null || p.suelo === undefined : yo.su < 0;
   const saltos = p && !p.siguiendoServidor ? p.saltos : yo.sa;

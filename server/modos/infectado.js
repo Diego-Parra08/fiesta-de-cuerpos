@@ -35,6 +35,8 @@ const REGLAS = { saltar: null, empujar: null };
 const VEL_RUIDO = 4.6;          // por encima de esto (px/paso) haces ruido
 const T_SALIDA_INF = 6;         // segundos que el infectado espera al principio
 const RECARGA_SALTO = 2.5;      // el "golpe" (embestida) del infectado
+const T_MANO = 0.2;             // lo que tarda la mano en llegar al pomo
+const T_PUERTA = 0.5;           // lo que dura el gesto entero (mientras, casi no te mueves)
 const RECARGA_PUERTA = 0.9;     // entre golpes a una puerta
 const VIDA_PUERTA = 3;
 
@@ -123,11 +125,18 @@ function construirMapa(COLS, FILAS) {
   const extraSet = new Set(extras.map((e) => `${e.c},${e.f},${e.eje}`));
   const candidatosMuro = huecos.filter((h) => extraSet.has(`${h.c},${h.f},${h.eje}`) && lejosCentro(h)).sort(() => Math.random() - 0.5);
   const area = COLS * FILAS / 135;   // 1 = el tamaño de siempre (15 x 9)
-  const muros = candidatosMuro.slice(0, Math.round(10 * area)).map((h, i) => ({ x: h.x, y: h.y, w: h.w, h: h.h, grupo: i % 2 }));
-  const usados = new Set(muros.map((m) => `${m.x},${m.y}`));
+  // Nada de puertas (ni muros móviles) pegadas en la misma esquina: al abrirse se meterían unas dentro de otras.
+  // Cada hueco tiene dos esquinas; una esquina solo puede tener UNA puerta o UN muro móvil.
+  const esquinas = (h) => (h.eje === 'e' ? [`${h.c + 1},${h.f}`, `${h.c + 1},${h.f + 1}`] : [`${h.c},${h.f + 1}`, `${h.c + 1},${h.f + 1}`]);
+  const ocupadas = new Set(), conPared = new Set();
+  for (const q of cajas) for (const v of esquinas(q)) conPared.add(v);
+  for (let c = 0; c <= COLS; c++) { conPared.add(`${c},0`); conPared.add(`${c},${FILAS}`); }
+  for (let f = 0; f <= FILAS; f++) { conPared.add(`0,${f}`); conPared.add(`${COLS},${f}`); }
+  const escoger = (lista, n, vale = () => true) => { const l = []; for (const h of lista) { if (l.length >= n) break; const v = esquinas(h); if (v.some((q) => ocupadas.has(q)) || !vale(v)) continue; v.forEach((q) => ocupadas.add(q)); l.push(h); } return l; };
+  const muros = escoger(candidatosMuro, Math.round(9 * area)).map((h, i) => ({ x: h.x, y: h.y, w: h.w, h: h.h, grupo: i % 2 }));
   // puertas
-  const puertas = huecos.filter((h) => !usados.has(`${h.x},${h.y}`) && lejosCentro(h)).sort(() => Math.random() - 0.5)
-    .slice(0, Math.round(16 * area)).map((h) => ({ x: h.x, y: h.y, w: h.eje === 'e' ? T - 6 : S - 8, h: h.eje === 'e' ? S - 8 : T - 6, eje: h.eje }));
+  const puertas = escoger(huecos.filter(lejosCentro).sort(() => Math.random() - 0.5), Math.round(16 * area), (v) => v.every((q) => conPared.has(q)))
+    .map((h) => ({ x: h.x, y: h.y, w: h.eje === 'e' ? T - 6 : S - 8, h: h.eje === 'e' ? S - 8 : T - 6, eje: h.eje }));
   // casillas especiales (lejos del centro y distintas entre sí)
   const casillas = [];
   for (let c = 0; c < COLS; c++) for (let f = 0; f < FILAS; f++) if (Math.abs(c - mc) + Math.abs(f - mf) > 3) casillas.push([c, f]);
@@ -301,7 +310,7 @@ class Juego {
   // ============================================================
   //  Botón A: PUERTA (humanos) o GOLPE (infectados)
   // ============================================================
-  puertaCerca(j, dist = 115) {
+  puertaCerca(j, dist = 100) {
     let mejor = null, dm = dist;
     const { x, y } = j.cuerpo.position;
     for (const p of this.puertas) {
@@ -312,17 +321,29 @@ class Juego {
     return mejor;
   }
 
+  // la mano llega al pomo: ahora sí, la puerta se abre o se cierra
+  moverPuerta(j, dt) {
+    const q = j.puerta, p = q.p; q.t += dt;
+    if (!q.hecho && q.t >= T_MANO) {
+      q.hecho = true;
+      if (p.estado === 0) {
+        if (!this.ocupado(p)) { p.estado = 1; p.vida = VIDA_PUERTA; this.ponerCuerpo(p, true); j.stats.puertas++; this.eventos.push({ t: 'puerta', x: r1(p.x), y: r1(p.y), cerrada: 1, id: j.id }); }
+      } else if (p.estado === 1) { p.estado = 0; this.ponerCuerpo(p, false); this.eventos.push({ t: 'puerta', x: r1(p.x), y: r1(p.y), cerrada: 0, id: j.id, l: q.lado }); }
+      j.ruido = Math.max(j.ruido, 1.5);
+    }
+    if (q.t >= T_PUERTA || j.inf) j.puerta = null;
+  }
+
   boton(j) {
     const { x, y } = j.cuerpo.position;
     if (!j.inf) {
       const p = this.puertaCerca(j);
       if (!p) return;
-      if (p.estado === 0) {
-        if (this.ocupado(p)) return;
-        p.estado = 1; p.vida = VIDA_PUERTA; this.ponerCuerpo(p, true); j.stats.puertas++;
-      } else { p.estado = 0; this.ponerCuerpo(p, false); }
-      j.ruido = Math.max(j.ruido, 1.5);
-      this.eventos.push({ t: 'puerta', x: r1(p.x), y: r1(p.y), cerrada: p.estado === 1 ? 1 : 0, id: j.id });
+      if (j.puerta || (p.estado === 0 && this.ocupado(p))) return;
+      // primero alarga el brazo hasta el pomo; la puerta se mueve cuando llega (ver moverPuerta)
+      const lado = p.eje === 'e' ? Math.sign(x - p.x) || 1 : Math.sign(y - p.y) || 1;
+      j.puerta = { p, t: 0, hecho: false, lado };
+      this.eventos.push({ t: 'mano', id: j.id, i: this.puertas.indexOf(p), l: lado, x: r1(p.x), y: r1(p.y) });
       return;
     }
     if (j.cdGolpe > 0 || this.tiempo < T_SALIDA_INF) return;
@@ -333,9 +354,9 @@ class Juego {
       j.cdGolpe = RECARGA_PUERTA;
       if (p.vida <= 0) {
         p.estado = 2; this.ponerCuerpo(p, false); j.stats.rotas++;
-        this.eventos.push({ t: 'puertaRota', x: r1(p.x), y: r1(p.y), eje: p.eje });
+        this.eventos.push({ t: 'puertaRota', x: r1(p.x), y: r1(p.y), eje: p.eje, id: j.id });
       } else {
-        this.eventos.push({ t: 'golpePuerta', x: r1(p.x), y: r1(p.y), vida: p.vida });
+        this.eventos.push({ t: 'golpePuerta', x: r1(p.x), y: r1(p.y), vida: p.vida, id: j.id });
       }
       return;
     }
@@ -375,7 +396,8 @@ class Juego {
       const e = congelado ? quieto : j.entrada;
       if (e.a && !j.antBoton && j.mareo === 0) this.boton(j);
       j.antBoton = !!e.a;
-      j.mult = j.inf ? multInf : 1;
+      if (j.puerta) this.moverPuerta(j, dt);
+      j.mult = j.inf ? multInf : j.puerta ? 0.14 : 1;
       pasoJugador(j, e, this.mapa, dt, REGLAS);
       Body.setVelocity(c, { x: j.vx, y: j.vy });
       // Ruido: correr

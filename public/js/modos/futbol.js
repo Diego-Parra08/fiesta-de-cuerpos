@@ -14,6 +14,8 @@
 // ============================================================
 
 import { dibujarElementosSuelo, objetosMapa, dibujarMuro } from '../mapa.js';
+import { dibujarPresentacion, terminarPresentacion } from '../presentacion.js';
+import { hornearEstadio, anuncios, banderin, banderas, nieve, porteria, gradaDeFrente, TEMAS } from '../estadio.js';
 import { paredesFutbol } from '../compartido/fisica.mjs';
 import { estrella, AnimPersonaje, dibujarPersonaje } from '../personaje.js';
 import { hayMunecos, prepararMunecos, dibujarMuneco, patada } from '../munecos.js';
@@ -116,6 +118,8 @@ export function alEstado(vista, foto) {
   f.marcador = foto.mc;
   f.oro = foto.oro;
   f.fase = foto.f;
+  // el reloj de la presentación corre en el móvil (el del servidor solo lo corrige)
+  if (foto.in) { const ya = performance.now() / 1000; if (!f.intro || Math.abs(ya - f.intro.t0 - foto.in.t) > 0.25) f.intro = { ...foto.in, t0: ya - foto.in.t, visto: f.intro?.visto || {} }; } else if (f.intro) { terminarPresentacion(); f.intro = null; }
   // El del punch: cuando vuelve a tocar el suelo -> ¡PLOF!
   if (f.volando) {
     const v = foto.j.find((q) => q.id === f.volando.id);
@@ -140,51 +144,29 @@ export function antesDePredecir(vista, p, entrada) {
 // ============================================================
 //  Campo
 // ============================================================
+// El estadio se fotografía una vez (y otra si cambia el tamaño de la pantalla)
+function estadio(vista) {
+  const f = vista.fut, W = vista.mapa.ancho, H = vista.mapa.alto, e = vista.escala, k = Math.min(e * vista.dpr, 2.2), clave = [vista.ancho, vista.alto, vista.dpr, vista.mapa.id, W].join();
+  if (f.estadio && f.estadio.clave === clave) return f.estadio;
+  // qué trozo de mundo se ve en la pantalla (lo mismo que calcula juego.js)
+  const cx = W / 2, cy = H / 2 - 65, mx = vista.ancho / e / 2 + 14, my = vista.alto / e / 2 + 14, tema = TEMAS[vista.mapa.id] ? vista.mapa.id : 'champinon';
+  f.estadio = hornearEstadio({ tema, W, H, F: vista.init.profundidad, gI: vista.init.porterias[0], gD: vista.init.porterias[1], x0: cx - mx, x1: cx + mx, y0: cy - my, y1: cy + my, k });
+  f.estadio.clave = clave; f.estadio.tema = tema; return f.estadio;
+}
+
 export function dibujarFondo(ctx, vista, t) {
   const W = vista.mapa.ancho, H = vista.mapa.alto, F = vista.init.profundidad;
-  const f = vista.fut;
-  const [gI, gD] = f.porterias;
-  const cy = H / 2;
-
-  // Gradas
-  ctx.fillStyle = '#2b2d42';
-  ctx.fillRect(-F - 400, -400, W + 2 * F + 800, H + 800);
-  const euforia = Math.max(0, 1 - (performance.now() / 1000 - f.tGol) / 3);
-  for (const p of f.publico) {
-    const salto = Math.abs(Math.sin(t * (3 + euforia * 8) + p.fase)) * (3 + euforia * 18);
-    ctx.fillStyle = p.color;
-    ctx.beginPath(); ctx.arc(p.x, p.y - salto, 13, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // Borde del campo (con hueco para las porterías)
-  ctx.fillStyle = '#ffb703';
-  ctx.strokeStyle = LINEA; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.roundRect(-30, -30, W + 60, H + 60, 30); ctx.fill(); ctx.stroke();
-
-  // Porterías (detrás de la línea)
-  dibujarPorteria(ctx, 0, cy, gI, -1, F, COLOR.rojo);
-  dibujarPorteria(ctx, W, cy, gD, 1, F, COLOR.azul);
-
-  // Césped
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  const franjas = 12;
-  for (let i = 0; i < franjas; i++) {
-    ctx.fillStyle = i % 2 ? '#4fb286' : '#5cc293';
-    ctx.fillRect((W / franjas) * i, 0, W / franjas + 1, H);
-  }
-  // Líneas
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, W - 6, H - 6);
-  ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
-  ctx.beginPath(); ctx.arc(W / 2, cy, Math.min(110, H * 0.15), 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.beginPath(); ctx.arc(W / 2, cy, 8, 0, Math.PI * 2); ctx.fill();
-  const area = Math.min(W * 0.13, 220);
-  for (const [x0, dir, g] of [[0, 1, gI], [W, -1, gD]]) {
-    ctx.strokeRect(Math.min(x0, x0 + dir * area), cy - g - 90, area, 2 * g + 180);
-    ctx.beginPath(); ctx.arc(x0 + dir * area * 0.7, cy, 6, 0, Math.PI * 2); ctx.fill();
-  }
+  const f = vista.fut, cy = H / 2, [gI, gD] = f.porterias, S = estadio(vista), neon = S.tema === 'laberinto';
+  const euforia = Math.max(0, 1 - (performance.now() / 1000 - f.tGol) / 4);
+  ctx.drawImage(S.cv, S.x0, S.y0, S.an, S.al);
+  // el público bota (dos fotogramas) y, si hay gol, se vuelve loco
+  if (S.capas.length) { const ft = Math.floor(t * (euforia ? 7 : 2.4)) % 2; ctx.drawImage(S.capas[(euforia > 0 ? 2 : 0) + ft], S.x0, S.y0 , S.an, S.al); }
+  banderas(ctx, W, H, F, t, [COLOR.rojo, COLOR.azul], euforia);
+  anuncios(ctx, W, F, t, S.tema, euforia, f.colorGol || '#ffd23f');
+  // porterías (pueden crecer con la caja sorpresa)
+  if (!porteria(ctx, 0, cy, gI, -1, F, COLOR.rojo, neon)) dibujarPorteria(ctx, 0, cy, gI, -1, F, COLOR.rojo);
+  if (!porteria(ctx, W, cy, gD, 1, F, COLOR.azul, neon)) dibujarPorteria(ctx, W, cy, gD, 1, F, COLOR.azul);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   dibujarElementosSuelo(ctx, vista.mapa, t);
   // charcos de las segadas
   const ahora = performance.now() / 1000;
@@ -227,7 +209,8 @@ function dibujarPorteria(ctx, xLinea, cy, g, lado, F, color) {
 // ============================================================
 export function objetos(ctx, vista, estado, dt, cosas, t) {
   objetosMapa(ctx, vista.mapa, t, cosas);
-  const f = vista.fut;
+  const f = vista.fut, W = vista.mapa.ancho, H = vista.mapa.alto;
+  for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H]]) cosas.push({ y, dibujar: () => banderin(ctx, x, y, t, x ? COLOR.azul : COLOR.rojo) });
   for (const b of estado.balones) {
     const giro = (f.giros.get(b.id) || 0) + (b.vx * dt) / b.r;
     f.giros.set(b.id, giro);
@@ -517,10 +500,11 @@ export function efecto(vista, e) {
 // Durante la segada, el penalti y la celebración de un gol escondemos los botones
 // (no hacen falta y taparían la portería de la derecha)
 export function ocultarMandos(vista) {
-  return !!vista.fut.cine || vista.fut.fase === 'gol';
+  return !!vista.fut.cine || vista.fut.fase === 'gol' || vista.fut.fase === 'intro';
 }
 
 export function hud(vista) {
+  if (vista.fut.fase === 'intro') return '';
   const m = vista.fut.marcador;
   return `<span style="color:${COLOR.rojo}">${NOMBRE.rojo} ${m.rojo}</span>`
     + `<span class="guion">–</span>`
@@ -666,6 +650,7 @@ const ALTO_PORTERIA = 120, FONDO_PORTERIA = 70;
 
 export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   const f = vista.fut;
+  if (f.intro) { dibujarPresentacion(ctx, vista, f.intro, dt, W, H); return true; }
   const c = f.cine && f.cine.tipo === 'penalti' ? f.cine
     : (performance.now() < f.penaltiHasta ? f.ultimoPenalti : null);
   if (!c || c.x0 === undefined || !estado) return false;
@@ -709,7 +694,8 @@ function dibujarPenalti(ctx, vista, estado, c, dt, W, H) {
   }
   const yGrada = P(0, -220).y;
   const euforia = Math.max(0, 1 - (performance.now() / 1000 - f.tGol) / 3);
-  for (let fila = 0; fila < 7; fila++) {
+  const tema = TEMAS[vista.mapa.id] ? vista.mapa.id : 'champinon';
+  if (!gradaDeFrente(ctx, tema, -200, VW + 200, yGrada + 6, 150, t, euforia)) for (let fila = 0; fila < 7; fila++) {
     const y = yGrada - 12 - fila * 15;
     for (let k = 0; k < 40; k++) {
       const x = -40 + k * 22 + (fila % 2) * 11;
@@ -720,14 +706,12 @@ function dibujarPenalti(ctx, vista, estado, c, dt, W, H) {
   }
   // vallas de publicidad
   const yVallaArriba = P(0, -200, 28).y, yVallaAbajo = P(0, -200, 0).y;
-  ctx.fillStyle = '#ff5a8a'; ctx.fillRect(-200, yVallaArriba, VW + 400, yVallaAbajo - yVallaArriba);
-  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (let k = -1; k < 5; k++) ctx.fillText('FIESTA DE CUERPOS', 90 + k * 200 - ((t * 20) % 200), (yVallaArriba + yVallaAbajo) / 2);
+{ const an = 170, des = (t * 20) % (an * 4), h = yVallaAbajo - yVallaArriba, L = [['BAR MANOLO: MENÚ 9 €', '#0f5a3a'], ['CHAPA Y PINTURA PACO', '#e9b83a'], ['🍕 PIZZA FRÍA', '#4a2a86'], ['SE VENDE OPEL CORSA', '#0f2f5a']]; ctx.font = `bold ${h * 0.5}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; for (let k = -6; k < 12; k++) { const [x, c] = L[((k % 4) + 4) % 4], px = k * an - des; ctx.fillStyle = c; ctx.fillRect(px, yVallaArriba, an - 1.5, h); ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(px, yVallaArriba, an - 1.5, h * 0.16); ctx.fillStyle = c === '#e9b83a' ? '#1b1b2f' : '#ffffff'; ctx.fillText(x, px + an / 2, yVallaArriba + h * 0.56, an - 14); } }
 
   // ---- césped con rayas en perspectiva ----
   for (let d = -200, i = 0; d < CAMD; d += 70, i++) {
     const a = P(0, d), b = P(0, d + 70);
-    ctx.fillStyle = i % 2 ? '#4fb286' : '#5cc293';
+    ctx.fillStyle = i % 2 ? TEMAS[tema].a : TEMAS[tema].b;
     ctx.fillRect(-200, a.y, VW + 400, b.y - a.y + 1);
   }
   // ---- líneas ----

@@ -226,7 +226,7 @@ function hacerExpr(u) {
   return X;
 }
 const ROJO = new THREE.Color(0xff3a2a);
-// e: { boca, enfado, parpados, llanto, humo } (0..1)
+// e: { boca, enfado, parpados, llanto, humo, ceno (cejas de concentración, sin enseñar los dientes) } (0..1)
 export function expresion(u, e, t = 0) {
   const X = u.expr || (e ? hacerExpr(u) : null);
   if (u.real) u.real.cara = e || null;                   // modelos propios: usan sus formas
@@ -234,13 +234,13 @@ export function expresion(u, e, t = 0) {
   const real = !!u.real;
   if (real && u.real.expr) { X.g.scale.setScalar(u.real.expr.esc); X.g.position.set(u.real.expr.x, u.real.expr.y, 0); } else { X.g.scale.setScalar(1); X.g.position.set(0, 0, 0); }
   const ver = (o, v) => { o.visible = v; };
-  const boca = e?.boca || 0, enf = e?.enfado || 0, par = e?.parpados || 0, lla = e?.llanto || 0, hum = e?.humo || 0;
+  const boca = e?.boca || 0, enf = e?.enfado || 0, par = e?.parpados || 0, lla = e?.llanto || 0, hum = e?.humo || 0, cen = e?.ceno || 0;
   ver(X.bocaA, boca > 0.05 && !real); if (boca > 0.05) X.bocaA.scale.set(1, boca, 0.75 + boca * 0.25);
-  ver(X.bocaE, enf > 0.05 && !real); if (enf > 0.05) X.bocaE.scale.set(1, enf, 1);
+  const ap = enf > 0.05 ? enf : cen > 0.05 && !u.conFoto && boca <= 0.05 ? 0.3 : 0; ver(X.bocaE, ap > 0 && !real); if (ap > 0) X.bocaE.scale.set(1, ap, enf > 0.05 ? 1 : 0.8);
   const oj = e?.ojazos || 0; ver(X.ojazos, oj > 0.05 && !real); ver(X.cejasA, oj > 0.05 && u.conFoto && !real); if (oj > 0.05) for (const o of X.ojazos.children) o.scale.set(oj, 0.75 + oj * 0.32, 0.75 + oj * 0.3);
-  ver(X.cejas, enf > 0.05 && !real); ver(X.parp, par > 0.5 && !real && u.conFoto); u.ojosCerrados = par > 0.5;
-  if (u.boca) u.boca.visible = boca <= 0.05 && enf < 0.3;
-  if (u.cejas) for (const c of u.cejas) { c.visible = enf <= 0.05; c.position.y = 0.075 + (e?.cejasArriba || 0) * 0.022; }
+  ver(X.cejas, (enf > 0.05 || cen > 0.05) && !real); ver(X.parp, par > 0.5 && !real && u.conFoto); u.ojosCerrados = par > 0.5;
+  if (u.boca) u.boca.visible = boca <= 0.05 && enf < 0.3 && cen <= 0.05;
+  if (u.cejas) for (const c of u.cejas) { c.visible = enf <= 0.05 && cen <= 0.05; c.position.y = 0.075 + (e?.cejasArriba || 0) * 0.022; }
   for (const { l, s, k, en } of X.lag) {
     const on = lla > 0.05; ver(l, on); if (!on) continue;
     const f = (t * 1.5 + k * 0.5 + (s > 0 ? 0.23 : 0)) % 1, y = -0.0 - f * 0.17, [x, yy, z] = en(y, s * (0.42 + f * 0.1), 0.012 + f * f * 0.03);
@@ -275,7 +275,7 @@ function lazo(u) {
   for (const o of g.children) o.castShadow = true;
   return u.lazo;
 }
-export function quitarAtrezo(u) { if (u.lazo) u.lazo.g.visible = false; }
+export function quitarAtrezo(u) { if (u.lazo) u.lazo.g.visible = false; if (u.movil) u.movil.visible = false; }
 
 const _a = V(), _b = V();
 function entre(o, A, B) { _a.copy(B).sub(A); const L = _a.length(); o.position.copy(A).addScaledVector(_a, 0.5); o.quaternion.setFromUnitVectors(V(0, 1, 0), _a.normalize()); o.scale.set(1, L, 1); }

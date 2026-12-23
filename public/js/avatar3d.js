@@ -820,10 +820,10 @@ function moverCola(u, a) { u.cola.forEach((c, k) => { c.rotation.y = Math.sin(u.
 //  est = { baile, emote, tEmote (s desde que empezó), salto (0..1) }
 export function animarAvatar(g, dt, est = {}) {
   const u = g.userData, J = u.J;
-  u.t += dt;
+  u.t += dt; const DE = est.durEmote || 2.6;      // lo que dura un emote (la presentación del fútbol los alarga)
   // cada baile empieza por su principio, y al cambiar de baile, de emote o al parar se pasa
   // suavemente de una postura a otra (sin saltos)
-  const clave = est.emote && est.tEmote < 2.6 ? 'e' + est.emote : est.baile ? 'b' + est.baile : '';
+  const clave = est.emote && est.tEmote < DE ? 'e' + est.emote : est.baile ? 'b' + est.baile : '';
   if (clave !== u.claveAnim) {
     if (u.claveAnim !== undefined && !est.deGolpe) { u.desde = {}; for (const k in J) u.desde[k] = [J[k].quaternion.clone(), J[k].position.clone()]; u.tMezcla = 0.3; }
     u.claveAnim = clave; u.tBaile = 0;
@@ -832,14 +832,14 @@ export function animarAvatar(g, dt, est = {}) {
   posturaReposo(g);
   J.raiz.rotation.set(0, 0, 0);
   // las manos y la cara vuelven a lo normal (cada gesto pone lo suyo)
-  const conGesto = est.emote && est.tEmote < 2.6 ? est.emote : est.baile || null;
+  const conGesto = est.emote && est.tEmote < DE ? est.emote : est.baile || null;
   if (u.arma) { u.arma.mano.visible = !conGesto; u.arma.funda.visible = !!conGesto; if (!conGesto) { gesto(u, 0, null); gesto(u, 1, null); } }
   if (u.gestoDe !== conGesto) { gesto(u, 0, null); gesto(u, 1, null); u.gestoDe = conGesto; }
   if (u.expr) expresion(u, null);
   quitarAtrezo(u);
   J.hombroI.position.y = J.hombroD.position.y = u.yHombro ?? 0.225; J.cuello.position.x = 0;
-  if (est.emote && est.tEmote < 2.6) {
-    const te = est.tEmote, k = Math.min(1, te / 0.25) * Math.min(1, (2.6 - te) / 0.3);
+  if (est.emote && est.tEmote < DE) {
+    const te = est.tEmote, k = Math.min(1, te / 0.25) * Math.min(1, (DE - te) / 0.3);
     if (EMOTAR[est.emote]) EMOTAR[est.emote](J, te, k * k * (3 - 2 * k), u); else poseEmote(J, est.emote, te, t, u);
   } else if (est.baile && BAILAR2[est.baile]) BAILAR2[est.baile](J, t, u);
   else if (est.baile && BAILAR[est.baile]) BAILAR[est.baile](J, t, u);

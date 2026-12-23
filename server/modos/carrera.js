@@ -9,7 +9,8 @@
 //  CARRERA: 3 vueltas, vista desde arriba. Joystick = hacia dónde
 //  quieres ir (el vehículo gira hacia allí y acelera). Los botones
 //  son tus objetos. Monedas en la pista.
-//  PUNTOS: según la posición (10, 8, 6, 5…) + 1 por moneda.
+//  PUNTOS: según la posición (10, 8, 6, 5…) + 1 por cada 5 monedas
+//  (las monedas vuelven a salir a los 10 s de cogerlas).
 //  Gana quien sume más puntos al final.
 // ============================================================
 
@@ -20,22 +21,24 @@ const { PISTAS, ANCHO_PISTA, VALLA, muestras, alCentro, peligros } = pistas;
 
 const VUELTAS = 3;
 const DINERO = 100;
-const T_TIENDA = 30;
+const T_TIENDA = 45;
+const T_MONEDA = 10;            // s que tarda en volver a salir una moneda cogida
+const MONEDAS_PUNTO = 5;        // cada 5 monedas, 1 punto (como ahora vuelven a salir, si no valdrían más que ganar)
 const PUNTOS_POS = [10, 8, 6, 5, 4, 3, 2, 1, 1, 1];
 
 // Vehículos: vmax (px/paso), acel, giro (rad/paso), agarre (0-1, cuánto se "pega"), masa, radio
 const VEHICULOS = {
-  kart:     { nombre: 'Kart', emoji: '🏎️', vmax: 9.6, acel: 0.30, giro: 0.075, agarre: 0.16, masa: 1, radio: 34, desc: 'Equilibrado en todo.' },
-  moto:     { nombre: 'Moto', emoji: '🏍️', vmax: 10.6, acel: 0.30, giro: 0.085, agarre: 0.14, masa: 0.6, radio: 30, desc: 'La más rápida, pero ligera: te empujan.' },
-  camion:   { nombre: 'Camión', emoji: '🚚', vmax: 8.6, acel: 0.20, giro: 0.05, agarre: 0.2, masa: 3, radio: 44, desc: 'Lento pero lo aparta todo: rompe los muros y el aceite no le afecta.', inmuneAceite: true },
-  patinete: { nombre: 'Patinete', emoji: '🛴', vmax: 8.4, acel: 0.55, giro: 0.1, agarre: 0.2, masa: 0.5, radio: 28, desc: 'Acelera al instante y gira muy bien.' },
-  monociclo:{ nombre: 'Monociclo', emoji: '🛞', vmax: 9.4, acel: 0.32, giro: 0.14, agarre: 0.12, masa: 0.5, radio: 28, desc: 'Gira muchísimo… y se tambalea.', tambalea: true },
-  carrito:  { nombre: 'Carrito del súper', emoji: '🛒', vmax: 10.2, acel: 0.32, giro: 0.08, agarre: 0.05, masa: 0.8, radio: 32, desc: 'Muy rápido, pero derrapa un montón.' },
-  sofa:     { nombre: 'Sofá con ruedas', emoji: '🛋️', vmax: 8.8, acel: 0.24, giro: 0.06, agarre: 0.18, masa: 2, radio: 42, desc: 'Lento, pero tiene 4 huecos de objetos.', huecos: 4 },
-  inodoro:  { nombre: 'Inodoro a reacción', emoji: '🚽', vmax: 9.2, acel: 0.28, giro: 0.07, agarre: 0.15, masa: 1, radio: 32, desc: 'Empieza cada carrera con un turbo gratis.', turboGratis: true },
-  cama:     { nombre: 'Cama', emoji: '🛏️', vmax: 9.2, acel: 0.26, giro: 0.065, agarre: 0.17, masa: 1.6, radio: 40, desc: 'Va dormido: no le pueden invertir los controles.', inmuneInvertir: true },
-  pato:     { nombre: 'Pato hinchable', emoji: '🦆', vmax: 9.2, acel: 0.3, giro: 0.08, agarre: 0.14, masa: 0.7, radio: 32, desc: 'Rebota mucho y no le afecta el agua ni el hielo.', anfibio: true },
-  cesped:   { nombre: 'Cortacésped', emoji: '🌱', vmax: 8.8, acel: 0.28, giro: 0.075, agarre: 0.18, masa: 1.2, radio: 36, desc: 'Rozar los quitamiedos no le frena, y el agua tampoco.', todoterreno: true },
+  kart:     { nombre: 'Kart', emoji: '🏎️', vmax: 9.4, acel: 0.30, giro: 0.075, agarre: 0.16, masa: 1, radio: 34, desc: 'Equilibrado en todo.' },
+  moto:     { nombre: 'Moto', emoji: '🏍️', vmax: 9.7, acel: 0.29, giro: 0.085, agarre: 0.14, masa: 0.7, radio: 30, desc: 'Rápida, pero ligera: te empujan.' },
+  camion:   { nombre: 'Camión', emoji: '🚚', vmax: 9.2, acel: 0.24, giro: 0.058, agarre: 0.17, masa: 1.3, radio: 41, desc: 'Rompe los muros y casi no patina con el aceite.', duroAceite: true },
+  patinete: { nombre: 'Patinete', emoji: '🛴', vmax: 8.55, acel: 0.44, giro: 0.1, agarre: 0.2, masa: 0.5, radio: 28, desc: 'Acelera al instante y gira muy bien.' },
+  monociclo:{ nombre: 'Monociclo', emoji: '🛞', vmax: 9.5, acel: 0.32, giro: 0.14, agarre: 0.12, masa: 0.7, radio: 28, desc: 'Gira muchísimo… y se tambalea.', tambalea: true },
+  carrito:  { nombre: 'Carrito del súper', emoji: '🛒', vmax: 10.2, acel: 0.32, giro: 0.08, agarre: 0.07, masa: 0.8, radio: 32, desc: 'Corre mucho, pero derrapa un montón.' },
+  sofa:     { nombre: 'Sofá con ruedas', emoji: '🛋️', vmax: 9.45, acel: 0.27, giro: 0.06, agarre: 0.18, masa: 1.6, radio: 40, desc: 'Cabe de todo: tiene 4 huecos de objetos.', huecos: 4 },
+  inodoro:  { nombre: 'Inodoro a reacción', emoji: '🚽', vmax: 9.25, acel: 0.28, giro: 0.07, agarre: 0.15, masa: 1, radio: 32, desc: 'Empieza cada carrera con un turbo gratis.', turboGratis: true },
+  cama:     { nombre: 'Cama', emoji: '🛏️', vmax: 9.4, acel: 0.29, giro: 0.065, agarre: 0.17, masa: 1.5, radio: 40, desc: 'Va dormido: no le pueden invertir los controles.', inmuneInvertir: true },
+  pato:     { nombre: 'Pato hinchable', emoji: '🦆', vmax: 9.35, acel: 0.3, giro: 0.08, agarre: 0.14, masa: 1, radio: 32, desc: 'Rebota mucho y no le afecta el agua ni el hielo.', anfibio: true },
+  cesped:   { nombre: 'Cortacésped', emoji: '🌱', vmax: 9.1, acel: 0.3, giro: 0.075, agarre: 0.18, masa: 1.2, radio: 36, desc: 'Rozar los quitamiedos no le frena, y el agua tampoco.', todoterreno: true },
 };
 
 const OBJETOS = {
@@ -53,6 +56,16 @@ const ESPECIALES = {
   rayo:     { nombre: 'Rayo', emoji: '⚡', desc: 'Todos los demás van a mitad de velocidad 3 s.' },
   fantasma: { nombre: 'Fantasma', emoji: '👻', desc: 'Atraviesas todo y nada te afecta durante 6 s.' },
   tinta:    { nombre: 'Tinta de calamar', emoji: '🦑', desc: 'Mancha la pantalla de todos los demás 4 s.' },
+  elefante: { nombre: 'Modo elefante', emoji: '🐘', desc: '7 s enorme e intocable: a quien roces, trompo.' },
+  onda:     { nombre: 'Onda expansiva', emoji: '💥', desc: 'Todos los que tengas cerca salen despedidos.' },
+  cambiazo: { nombre: 'Cambiazo', emoji: '🌀', desc: 'Te cambias de sitio con el que va justo delante.' },
+  marea:    { nombre: 'Marea negra', emoji: '🛢️', desc: 'Llena de aceite el camino del que va primero.' },
+  frio:     { nombre: 'Ola de frío', emoji: '❄️', desc: 'A todos los demás les patinan las ruedas 5 s.' },
+  trimisil: { nombre: 'Tres misiles', emoji: '🎯', desc: 'Un misil para cada uno de los tres primeros.' },
+  oro:      { nombre: 'Fiebre del oro', emoji: '💎', desc: '+6 monedas ya, y 12 s con imán y monedas dobles.' },
+  muralla:  { nombre: 'Muralla', emoji: '🧱', desc: 'Levanta detrás de ti un muro con un solo hueco.' },
+  freno:    { nombre: 'Freno de mano', emoji: '🔒', desc: 'El que va primero se queda clavado 2 s.' },
+  maletin:  { nombre: 'Maletín', emoji: '🧰', desc: '3 objetos de la tienda al azar, gratis.' },
 };
 
 const info = {
@@ -69,6 +82,8 @@ const info = {
   tipo: 'individual',
   equipos() { return []; },
 };
+// Cuántos especiales se ofrecen: como mínimo 4, y a partir de 3 jugadores, 3 más que jugadores
+const cuantosEspeciales = (n) => Math.min(Object.keys(ESPECIALES).length, n < 3 ? 4 : n + 3);
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -126,7 +141,7 @@ class Juego {
     this.pista = this.ajustes.circuito === 'todos' ? ids[(this.numCarrera - 1) % ids.length] : this.ajustes.circuito;
     this.fase = 'tienda';
     this.tFase = 0;
-    this.ofertaEspecial = Object.keys(ESPECIALES).sort(() => Math.random() - 0.5).slice(0, 3);
+    this.ofertaEspecial = Object.keys(ESPECIALES).sort(() => Math.random() - 0.5).slice(0, cuantosEspeciales(this.jugadores.size));
     for (const j of this.jugadores.values()) {
       j.dinero = DINERO; j.inv = []; j.especial = null; j.pide = null; j.listo = false;
     }
@@ -184,7 +199,8 @@ class Juego {
     for (let k = 0; k < 34; k++) {
       const i = Math.floor(((k + 0.5) / 34) * n), q = this.L[i];
       const off = ((k % 3) - 1) * 70;
-      this.monedas.push({ x: q.x + q.nx * off, y: q.y + q.ny * off, viva: true });
+      const x = q.x + q.nx * off, y = q.y + q.ny * off;
+      this.monedas.push({ x, y, x0: x, y0: y, viva: true, t: 1 });     // (x0, y0): donde vuelve a salir
     }
     this.aceites = []; this.muros = []; this.misiles = []; this.idCosa = 0;
     // parrilla de salida (detrás de la línea, de 2 en 2)
@@ -203,7 +219,7 @@ class Juego {
       Composite.add(this.motor.world, j.cuerpo);
       Object.assign(j, {
         ang: q.ang, idx: i, vuelta: -1, cp: 0, efectivo: i - n, acabado: null, puesto: 0, monedas: 0,
-        turbo: 0, escudo: 0, iman: 0, invertido: 0, trompo: 0, lento: 0, fantasma: 0, tinta: 0, caido: 0, antes: {},
+        turbo: 0, escudo: 0, iman: 0, invertido: 0, trompo: 0, lento: 0, fantasma: 0, tinta: 0, caido: 0, elefante: 0, patina: 0, clavado: 0, oro: 0, antes: {},
         ultimoSeguro: i,
       });
       if (V.turboGratis) j.inv.push('turbo');
@@ -225,15 +241,17 @@ class Juego {
       if (mu && co && (this.jugadores.get(co.plugin.jid) || {}).veh === 'camion') { const q = this.muros.find((z) => z.cuerpo === mu); if (q && q.vida > 0.05) { q.vida = 0.01; this.eventos.push({ t: 'rompe', x: r1(q.x), y: r1(q.y) }); } }
       if (A.label === 'coche' && B.label === 'coche') {
         const v = Math.hypot(A.velocity.x - B.velocity.x, A.velocity.y - B.velocity.y);
+        const ja = this.jugadores.get(A.plugin.jid), jb = this.jugadores.get(B.plugin.jid);      // el elefante hace rodar a quien toca
+        if (ja && jb) for (const [x, y] of [[ja, jb], [jb, ja]]) if (x.elefante > 0 && !(y.elefante > 0) && y.trompo === 0) this.pendientes.push(() => this.hacerTrompo(y, x.id, 'elefante'));
         if (v > 4) this.eventos.push({ t: 'choque', x: r1((A.position.x + B.position.x) / 2), y: r1((A.position.y + B.position.y) / 2) });
       }
     }
   }
 
-  inmune(j) { return j.escudo > 0 || j.fantasma > 0; }
+  inmune(j) { return j.escudo > 0 || j.fantasma > 0 || j.elefante > 0; }
 
   hacerTrompo(j, por = null, que = 'trompo') {
-    if (this.inmune(j)) { this.eventos.push({ t: 'escudo', id: j.id }); return; }
+    if (this.inmune(j)) { if (this.reloj - (j.tEsc || -9) > 0.6) { j.tEsc = this.reloj; this.eventos.push({ t: 'escudo', id: j.id }); } return; }
     j.trompo = 1.3; j.stats.trompos++;
     this.eventos.push({ t: 'trompo', id: j.id, de: por, que, x: r1(j.cuerpo.position.x), y: r1(j.cuerpo.position.y) });
   }
@@ -256,6 +274,42 @@ class Juego {
     else if (e === 'fantasma') { j.fantasma = 6; }
     else if (e === 'rayo') { for (const o of this.jugadores.values()) if (o !== j && !this.inmune(o)) o.lento = 3; }
     else if (e === 'tinta') { for (const o of this.jugadores.values()) if (o !== j && !this.inmune(o)) o.tinta = 4; }
+    else if (e === 'elefante') { j.elefante = 7; j.trompo = 0; }
+    else if (e === 'onda') {
+      for (const o of this.jugadores.values()) {
+        if (o === j || !o.cuerpo || o.acabado !== null) continue; const dx = o.cuerpo.position.x - x, dy = o.cuerpo.position.y - y, d = Math.hypot(dx, dy) || 1; if (d > 430) continue;
+        if (!this.inmune(o)) { const k = 15 * (1 - d / 620); Body.setVelocity(o.cuerpo, { x: dx / d * k, y: dy / d * k }); } this.hacerTrompo(o, j.id, 'onda');
+      }
+    } else if (e === 'cambiazo') {
+      const orden = this.clasificacion().filter((q) => q.acabado === null), o = orden[orden.indexOf(j) - 1];
+      if (!o) { j.turbo = 2.5; j.turboX = 1.7; }                          // si ya vas primero, te llevas un turbo
+      else this.pendientes.push(() => {
+        const a = { ...j.cuerpo.position }, b = { ...o.cuerpo.position }, va = { ...j.cuerpo.velocity }, vb = { ...o.cuerpo.velocity };
+        Body.setPosition(j.cuerpo, b); Body.setPosition(o.cuerpo, a); Body.setVelocity(j.cuerpo, vb); Body.setVelocity(o.cuerpo, va);
+        for (const k of ['ang', 'idx', 'vuelta', 'cp', 'efectivo', 'ultimoSeguro']) { const t = j[k]; j[k] = o[k]; o[k] = t; }
+        this.eventos.push({ t: 'cambiazo', id: j.id, a: o.id, x: r1(a.x), y: r1(a.y), x2: r1(b.x), y2: r1(b.y) });
+      });
+    } else if (e === 'marea') {
+      const o = this.clasificacion().find((q) => q !== j && q.acabado === null), n = this.L.length;
+      if (o) for (let k = 0; k < 8; k++) { const q = this.L[(o.idx + 9 + k * 5) % n], w = (Math.random() - 0.5) * (this.anchoPista - 110); this.aceites.push({ id: ++this.idCosa, x: q.x + q.nx * w, y: q.y + q.ny * w, r: 55, vida: 14, de: j.id }); }
+    } else if (e === 'frio') { for (const o of this.jugadores.values()) if (o !== j && !this.inmune(o)) o.patina = 5; }
+    else if (e === 'trimisil') {
+      const fx = Math.cos(j.ang), fy = Math.sin(j.ang);
+      this.clasificacion().filter((q) => q !== j && q.acabado === null).slice(0, 3).forEach((o, k) => {
+        j.stats.misiles++; const a = j.ang + (k - 1) * 0.45;
+        this.misiles.push({ id: ++this.idCosa, x: x + fx * 50, y: y + fy * 50, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12, obj: o.id, de: j.id, vida: 9 });
+        this.eventos.push({ t: 'te', a: o.id, de: j.id, que: 'misil' });
+      });
+    } else if (e === 'oro') { j.monedas += 6; j.stats.monedas += 6; j.oro = 12; j.iman = 12; }
+    else if (e === 'muralla') {
+      const q = this.L[(j.idx - 4 + this.L.length) % this.L.length], n = Math.max(3, Math.floor((this.anchoPista + 2 * VALLA) / 88)), hueco = Math.floor(Math.random() * n), paso = (this.anchoPista + 2 * VALLA) / n;
+      for (let k = 0; k < n; k++) {
+        if (k === hueco) continue; const w = (k + 0.5) * paso - this.anchoPista / 2 - VALLA, mx = q.x + q.nx * w, my = q.y + q.ny * w, ang = q.ang + Math.PI / 2;
+        const cuerpo = Bodies.rectangle(mx, my, paso, 36, { isStatic: true, angle: ang, label: 'muro', collisionFilter: { category: CAT.MURO } }); Composite.add(this.motor.world, cuerpo);
+        this.muros.push({ id: ++this.idCosa, x: mx, y: my, ang, vida: 11, cuerpo, w: paso });
+      }
+    } else if (e === 'freno') { const o = this.clasificacion().find((q) => q !== j && q.acabado === null); if (o) { if (this.inmune(o)) this.eventos.push({ t: 'escudo', id: o.id }); else { o.clavado = 2; this.eventos.push({ t: 'te', a: o.id, de: j.id, que: 'freno' }); } } }
+    else if (e === 'maletin') { const l = Object.keys(OBJETOS); for (let k = 0; k < 3 && j.inv.length < 5; k++) j.inv.push(azar(l)); }
     this.eventos.push({ t: 'especial', id: j.id, e, x: r1(x), y: r1(y) });
   }
 
@@ -297,7 +351,7 @@ class Juego {
 
   pasoCoche(j, dt) {
     const c = j.cuerpo, V = VEHICULOS[j.veh];
-    for (const k of ['turbo', 'escudo', 'iman', 'invertido', 'trompo', 'lento', 'fantasma', 'tinta', 'caido']) j[k] = Math.max(0, j[k] - dt);
+    for (const k of ['turbo', 'escudo', 'iman', 'invertido', 'trompo', 'lento', 'fantasma', 'tinta', 'caido', 'elefante', 'patina', 'clavado', 'oro']) j[k] = Math.max(0, (j[k] || 0) - dt);
     const { x, y } = c.position;
     // ¿dónde estoy en la pista?
     const { i } = alCentro(this.L, x, y, j.idx);
@@ -337,13 +391,13 @@ class Juego {
       this.pendientes.push(() => { Body.setPosition(c, { x: q.x, y: q.y }); Body.setVelocity(c, { x: 0, y: 0 }); j.ang = q.ang; });
     }
     // aceite
-    if (!V.inmuneAceite && j.trompo === 0) {
+    if (j.trompo === 0) {
       const a = this.aceites.find((q) => Math.hypot(q.x - x, q.y - y) < q.r + 10 && !(q.de === j.id && q.vida > 23));
-      if (a) this.hacerTrompo(j, a.de, 'aceite');
+      if (a) { this.hacerTrompo(j, a.de, 'aceite'); if (V.duroAceite && j.trompo > 0) j.trompo = 0.5; }
     }
 
     // ---- conducción ----
-    let e = j.acabado !== null || this.fase !== 'carrera' || j.caido > 0 ? { x: 0, y: 0 } : j.entrada;
+    let e = j.acabado !== null || this.fase !== 'carrera' || j.caido > 0 || j.clavado > 0 ? { x: 0, y: 0 } : j.entrada;
     if (j.invertido > 0) e = { ...e, x: -e.x, y: -e.y };
     const fuerza = Math.min(1, Math.hypot(e.x || 0, e.y || 0));
     if (j.trompo > 0) {
@@ -361,15 +415,16 @@ class Juego {
     const hielo = !V.anfibio && this.pel.hielo.some((q) => Math.hypot(q.x - x, q.y - y) < q.r);
     const agua = !V.anfibio && !V.todoterreno && this.pel.agua.some((q) => Math.hypot(q.x - x, q.y - y) < q.r);
     let vmax = V.vmax;
-    if (agua) vmax *= 0.55;
+    if (agua) vmax *= 0.72;
     if (j.turbo > 0) vmax *= j.turboX || 1.6;
     if (j.lento > 0) vmax *= 0.5;
+    if (j.clavado > 0) vf *= 0.86;
     const acel = V.acel * (j.turbo > 0 ? 2 : 1);
     if (j.trompo > 0 || j.caido > 0) vf *= 0.95;
     else if (fuerza > 0.25) vf += acel * fuerza * Math.max(-0.5, 1 - vf / vmax);
     else vf *= 0.985;
     if (vf > vmax) vf += (vmax - vf) * 0.08;   // si vas más rápido de lo que toca, frenas poco a poco
-    const agarre = hielo ? 0.015 : j.trompo > 0 ? 0.03 : V.agarre;
+    const agarre = hielo || (j.patina > 0 && !V.anfibio) ? 0.015 : j.trompo > 0 ? 0.03 : V.agarre;
     lx *= 1 - agarre; ly *= 1 - agarre;
     Body.setVelocity(c, { x: fx * vf + lx, y: fy * vf + ly });
     c.collisionFilter.mask = j.fantasma > 0 ? CAT.MURO * 0 : CAT.COCHE | CAT.MURO;
@@ -390,7 +445,7 @@ class Juego {
       if (!m.viva) continue;
       const dm = Math.hypot(m.x - x, m.y - y);
       if (dm < radio) {
-        if (dm < V.radio + 26) { m.viva = false; j.monedas++; j.stats.monedas++; this.eventos.push({ t: 'moneda', id: j.id, x: r1(m.x), y: r1(m.y) }); }
+        if (dm < V.radio + 26) { const k = j.oro > 0 ? 2 : 1; m.viva = false; m.t = T_MONEDA; j.monedas += k; j.stats.monedas += k; this.eventos.push({ t: 'moneda', id: j.id, x: r1(m.x), y: r1(m.y) }); }
         else { m.x += ((x - m.x) / dm) * 14; m.y += ((y - m.y) / dm) * 14; }
       }
     }
@@ -429,9 +484,9 @@ class Juego {
   terminarCarrera() {
     const orden = this.clasificacion();
     orden.forEach((j, k) => {
-      const pts = (PUNTOS_POS[k] || 0) + j.monedas;
+      const mon = Math.floor(j.monedas / MONEDAS_PUNTO), pts = (PUNTOS_POS[k] || 0) + mon;
       j.puntos += pts;
-      j.ultima = { puesto: k + 1, pos: PUNTOS_POS[k] || 0, monedas: j.monedas };
+      j.ultima = { puesto: k + 1, pos: PUNTOS_POS[k] || 0, monedas: j.monedas, mon };
     });
     this.fase = 'podio';
     this.tFase = 0;
@@ -479,6 +534,8 @@ class Juego {
       }
     }
     this.misiles = this.misiles.filter((m) => m.vida > 0);
+    // las monedas cogidas vuelven a salir en su sitio a los 10 s
+    for (const m of this.monedas) { if (m.viva) m.t = Math.min(1, m.t + dt * 3); else { m.t -= dt; if (m.t <= 0) { m.viva = true; m.x = m.x0; m.y = m.y0; m.t = 0; } } }
     for (const a of this.aceites) a.vida -= dt;
     this.aceites = this.aceites.filter((a) => a.vida > 0);
     for (const m of this.muros) { m.vida -= dt; if (m.vida <= 0) Composite.remove(this.motor.world, m.cuerpo); }
@@ -508,7 +565,7 @@ class Juego {
       botones: info.botones,
       reglas: { saltar: null, empujar: null },
       vehiculos: VEHICULOS, objetos: OBJETOS, especiales: ESPECIALES,
-      vueltas: VUELTAS, dinero: DINERO, tTienda: T_TIENDA, carreras: this.ajustes.carreras,
+      vueltas: VUELTAS, dinero: DINERO, monedasPunto: MONEDAS_PUNTO, tTienda: T_TIENDA, carreras: this.ajustes.carreras,
       puntosPos: PUNTOS_POS,
     };
   }
@@ -527,7 +584,7 @@ class Juego {
       };
       // efectos activos (solo si hay alguno, para que el mensaje sea corto)
       const ef = {};
-      for (const k of ['turbo', 'escudo', 'iman', 'invertido', 'trompo', 'lento', 'fantasma', 'tinta', 'caido']) if (j[k] > 0) ef[k] = r1(j[k]);
+      for (const k of ['turbo', 'escudo', 'iman', 'invertido', 'trompo', 'lento', 'fantasma', 'tinta', 'caido', 'elefante', 'patina', 'clavado', 'oro']) if (j[k] > 0) ef[k] = r1(j[k]);
       if (Object.keys(ef).length) base.ef = ef;
       if (j.ultima && this.fase === 'podio') base.ul = j.ultima;
       jug.push(base);
@@ -540,9 +597,9 @@ class Juego {
     if (this.fase === 'tienda') { st.oferta = this.ofertaEspecial; st.tt = Math.max(0, Math.ceil(T_TIENDA - this.tFase)); }
     else {
       st.mo = this.monedas ? this.monedas.map((m, i) => (m.viva ? i : -1)).filter((i) => i >= 0) : [];
-      st.mm = this.monedas ? this.monedas.filter((m) => m.viva).map((m) => [r1(m.x), r1(m.y)]) : [];
+      st.mm = this.monedas ? this.monedas.filter((m) => m.viva).map((m) => (m.t < 1 ? [r1(m.x), r1(m.y), r2(m.t)] : [r1(m.x), r1(m.y)])) : [];
       st.ac = this.aceites ? this.aceites.map((a) => [r1(a.x), r1(a.y)]) : [];
-      st.mu = this.muros ? this.muros.map((m) => [r1(m.x), r1(m.y), r2(m.ang)]) : [];
+      st.mu = this.muros ? this.muros.map((m) => (m.w ? [r1(m.x), r1(m.y), r2(m.ang), r1(m.w)] : [r1(m.x), r1(m.y), r2(m.ang)])) : [];
       st.mi = this.misiles ? this.misiles.map((m) => [r1(m.x), r1(m.y), r2(Math.atan2(m.vy, m.vx))]) : [];
       st.tc = r1(this.tCarrera || 0);
     }

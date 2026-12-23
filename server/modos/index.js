@@ -56,7 +56,7 @@ const CATALOGO = [
   { id: 'lava', nombre: 'El suelo es lava (3D)', disponible: true,
     desc: 'Salta de mueble en mueble con doble salto. La lava sube… ¡el último en pie gana!' },
   { id: 'choques', nombre: 'Coches de choque (3D)', disponible: true,
-    desc: 'Unos son policías y chocan contra los ladrones; los ladrones, a escapar.' },
+    desc: 'Todos contra todos: dale con el morro. ¡Gana el último coche que no explote!' },
 ];
 
 module.exports = { MODOS, CATALOGO };

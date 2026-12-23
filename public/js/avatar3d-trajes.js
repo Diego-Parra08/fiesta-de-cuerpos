@@ -705,7 +705,7 @@ export function ponerTraje(g, id, op) {
       // capucha con cabeza de dino
       if (cab) {
         const h = grupoRopa(g, J.cabeza, 0, 0.15, 0); h.scale.set(0.97, 1.07, 0.93);
-        pieza(h, geo('capuchaD', () => new THREE.SphereGeometry(0.175, 24, 14, 0, Math.PI * 2, 0, 1.55)), vM, 0, 0, 0);
+        pieza(h, geo('capuchaD', () => new THREE.SphereGeometry(0.175, 24, 14, 0, Math.PI * 2, 0, 1.62)), vM, -0.004, 0.004, 0, 1, 1, 1, 0, 0, 0.5);     // echada hacia atrás: que se vean los ojos
         pieza(h, esfera(16), vM, 0.13, 0.13, 0, 0.13, 0.07, 0.12);     // hocico de arriba
         for (let k = 0; k < 7; k++) pieza(h, cono(0.012, 0.03, 4), M(0xffffff), 0.13 + Math.cos((k - 3) * 0.35) * 0.1, 0.07, Math.sin((k - 3) * 0.35) * 0.1, 1, 1, 1, Math.PI, 0, 0);
         ambos((s) => { pieza(h, esfera(12), M(0xffffff, { rugoso: 0.2 }), 0.12, 0.2, s * 0.06, 0.03); pieza(h, esfera(8), M(0x111111), 0.145, 0.2, s * 0.062, 0.014); });

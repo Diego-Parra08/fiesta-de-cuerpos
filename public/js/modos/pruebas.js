@@ -14,7 +14,7 @@ export function iniciar(vista) {
 }
 
 export function dibujarFondo(ctx, vista, t) {
-  dibujarSuelo(ctx, vista.init.mapa, t);
+  dibujarSuelo(ctx, vista.init.mapa, t, vista);
 }
 
 // Añade a la lista "cosas" lo que debe ordenarse por profundidad (y)

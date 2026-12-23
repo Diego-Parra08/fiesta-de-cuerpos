@@ -5,14 +5,13 @@
 //  lava y va SUBIENDO. Hay que saltar de mueble en mueble (con DOBLE
 //  SALTO) y no quedarse quieto: si te paras mucho rato en un mueble,
 //  se hunde (tiembla antes; luego vuelve a salir).
-//   · Cada uno tiene 3 corazones por ronda: si tocas la lava te
-//     quemas, pierdes uno y sales rebotado. Sin corazones, eliminado.
+//   · Si tocas la lava, eliminado: te hundes y eres un fantasma.
 //   · Muebles especiales: alfombras voladoras, mesas con globos que
 //     suben y bajan, camas elásticas y cosas frágiles.
 //   · Obstáculos: sacos de boxeo, barras que giran, ventiladores,
 //     géiseres (te lanzan muy alto) y, al final, bolas de fuego.
-//   · Monedas (+1 punto) y premios: corazón, triple salto, velocidad
-//     y burbuja (te salva de una).
+//   · Monedas (+1 punto) y premios: triple salto, velocidad y pluma
+//     (caes despacio).
 //   · Eliminado eres un FANTASMA: vuelas y puedes SOPLAR.
 //  Botones: A = SALTAR (doble salto en el aire), B = EMPUJAR.
 // ============================================================
@@ -106,7 +105,7 @@ function construirSalon(n) {
   return { ancho: W, alto: H, plats, sacos, barras, vientos, geiseres, caidas: {} };
 }
 
-const PREMIOS = ['corazon', 'triple', 'rapido', 'burbuja'];
+const PREMIOS = ['triple', 'rapido', 'pluma'];
 
 class Juego {
   constructor(ajustes, jugadores) {
@@ -116,7 +115,7 @@ class Juego {
     this.puntos = new Map(jugadores.map((d) => [d.id, 0]));
     this.jugadores = new Map();
     this.ronda = 0;
-    this.stats = new Map(jugadores.map((d) => [d.id, { ganadas: 0, saltos: 0, dobles: 0, sacos: 0, barras: 0, empujones: 0, soplidos: 0, venganzas: 0, primero: 0, tiempo: 0, monedas: 0, quemaduras: 0, muelles: 0 }]));
+    this.stats = new Map(jugadores.map((d) => [d.id, { ganadas: 0, saltos: 0, dobles: 0, sacos: 0, barras: 0, empujones: 0, soplidos: 0, venganzas: 0, primero: 0, tiempo: 0, monedas: 0, muelles: 0 }]));
     this.nuevaRonda();
   }
 
@@ -140,7 +139,7 @@ class Juego {
       const s = sitios[i % sitios.length];
       this.jugadores.set(d.id, {
         id: d.id, nombre: d.nombre, x: s.x + (i >= sitios.length ? 20 : 0), y: s.y, z: s.z, vx: 0, vy: 0, vz: 0,
-        suelo: s.z, sobre: this.mapa.plats.indexOf(s), tSobre: 0, saltos: 0, maxSaltos: 2, vidas: compLava.LAVA.VIDAS, prot: 0, burbuja: 0, rapido: 0, triple: 0, coyote: 0, guarda: 0, antA: false, antB: false, aturdido: 0, cdEmpujon: 0, empujando: 0, dir: { x: 1, y: 0 },
+        suelo: s.z, sobre: this.mapa.plats.indexOf(s), tSobre: 0, saltos: 0, maxSaltos: 2, mortal: 0, hunde: 0, pluma: 0, rapido: 0, triple: 0, coyote: 0, guarda: 0, antA: false, antB: false, aturdido: 0, cdEmpujon: 0, empujando: 0, dir: { x: 1, y: 0 },
         fantasma: false, cdSoplido: 0, giro: 0, entrada: { x: 0, y: 0, a: false, b: false, r: 0 },
         sopladoPor: null, tSoplido: -9, golpeados: new Set(), c: 'feliz',
         stats: this.stats.get(d.id) || viejos.get(d.id)?.stats,
@@ -153,9 +152,9 @@ class Juego {
     if (this.jugadores.has(d.id)) return;
     this.datos.push(d);
     this.puntos.set(d.id, this.puntos.get(d.id) || 0);
-    if (!this.stats.has(d.id)) this.stats.set(d.id, { ganadas: 0, saltos: 0, dobles: 0, sacos: 0, barras: 0, empujones: 0, soplidos: 0, venganzas: 0, primero: 0, tiempo: 0, monedas: 0, quemaduras: 0, muelles: 0 });
+    if (!this.stats.has(d.id)) this.stats.set(d.id, { ganadas: 0, saltos: 0, dobles: 0, sacos: 0, barras: 0, empujones: 0, soplidos: 0, venganzas: 0, primero: 0, tiempo: 0, monedas: 0, muelles: 0 });
     // quien llega a mitad de ronda empieza de fantasma
-    this.jugadores.set(d.id, { id: d.id, nombre: d.nombre, x: this.mapa.ancho / 2, y: this.mapa.alto / 2, z: 190, vx: 0, vy: 0, vz: 0, suelo: null, sobre: -1, tSobre: 0, saltos: 2, maxSaltos: 2, vidas: 0, prot: 0, burbuja: 0, rapido: 0, triple: 0, coyote: 0, guarda: 0,
+    this.jugadores.set(d.id, { id: d.id, nombre: d.nombre, x: this.mapa.ancho / 2, y: this.mapa.alto / 2, z: 190, vx: 0, vy: 0, vz: 0, suelo: null, sobre: -1, tSobre: 0, saltos: 2, maxSaltos: 2, mortal: 0, hunde: 0, pluma: 0, rapido: 0, triple: 0, coyote: 0, guarda: 0,
       antA: false, antB: false, aturdido: 0, cdEmpujon: 0, empujando: 0, dir: { x: 1, y: 0 }, fantasma: true, cdSoplido: 0, giro: 0,
       entrada: { x: 0, y: 0, a: false, b: false, r: 0 }, sopladoPor: null, tSoplido: -9, golpeados: new Set(), c: 'feliz', stats: this.stats.get(d.id) });
   }
@@ -170,7 +169,7 @@ class Juego {
   vivos() { return [...this.jugadores.values()].filter((j) => !j.fantasma); }
 
   morir(j) {
-    j.fantasma = true; j.suelo = null; j.sobre = -1; j.vz = 0; j.saltos = 2; j.vidas = 0;
+    j.fantasma = true; j.suelo = null; j.sobre = -1; j.vz = 0; j.saltos = 2;
     this.muertos.push(j.id);
     const vivosAntes = this.datos.length;
     // puntos: tantos como los que ya habían caído antes que tú
@@ -190,6 +189,7 @@ class Juego {
     this.tFase += dt;
     if (this.fase === 'cuenta') { if (this.tFase > 3.5) { this.fase = 'juego'; this.tFase = 0; this.eventos.push({ t: 'ya' }); } }
     if (this.fase === 'finRonda') {
+      for (const j of this.jugadores.values()) if (j.hunde > 0) j.hunde = Math.max(0, j.hunde - dt);
       if (this.tFase > 5) { if (this.ronda >= this.ajustes.rondas) { this.fase = 'fin'; this.tFase = 0; } else this.nuevaRonda(); }
       return;
     }
@@ -211,12 +211,10 @@ class Juego {
       const mov = fps.girarEntrada({ x: e.x, y: e.y }, j.giro);
       j.cdSoplido = Math.max(0, j.cdSoplido - dt);
       // fantasma: A = soplar
-      if (j.fantasma && e.a && !j.antA && j.cdSoplido === 0 && jugando) this.soplar(j);
-      j.rapido = Math.max(0, j.rapido - dt); j.triple = Math.max(0, j.triple - dt); j.maxSaltos = j.triple > 0 ? 3 : 2;
-      const vAntes = j.vidas;
-      if (!jugando) j.vidas = undefined;                 // en la cuenta atrás no pasa nada
+      if (j.fantasma && !(j.hunde > 0) && e.a && !j.antA && j.cdSoplido === 0 && jugando) this.soplar(j);
+      j.pluma = Math.max(0, j.pluma - dt); j.rapido = Math.max(0, j.rapido - dt); j.triple = Math.max(0, j.triple - dt); j.maxSaltos = j.triple > 0 ? 3 : 2;
+      j.mortal = jugando && !j.fantasma ? 1 : 0;          // en la cuenta atrás no pasa nada
       const ev = compLava.pasoLava(j, { x: mov.x, y: mov.y, a: j.fantasma ? false : e.a, b: j.fantasma ? false : e.b }, this.mapa, this.t, dt);
-      if (!jugando) j.vidas = vAntes;
       if (j.fantasma) j.antA = !!e.a;
       for (const s of ev) {
         if (s === 'salto') j.stats.saltos++;
@@ -225,9 +223,7 @@ class Juego {
         if (s === 'barra') { j.stats.barras++; this.eventos.push({ t: 'barra', id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z) }); }
         if (s === 'muelle') { j.stats.muelles++; this.eventos.push({ t: 'muelle', id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z), i: this.mapa.plats.findIndex((p) => p.muelle && Math.abs(p.x - j.x) < p.w && Math.abs(p.y - j.y) < p.h) }); }
         if (s === 'geiser') this.eventos.push({ t: 'geiser', id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z) });
-        if (s === 'quema') { j.stats.quemaduras++; this.eventos.push({ t: 'quema', id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z), v: j.vidas, por: j.sopladoPor && this.t - j.tSoplido < 2.5 ? j.sopladoPor : null }); }
-        if (s === 'salvado') this.eventos.push({ t: 'salvado', id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z) });
-        if (s === 'muere') j.cayendo = true;
+        if (s === 'muere') { j.cayendo = true; j.fantasma = false; }
         if (s === 'empujon') { j.golpeados = new Set(); this.eventos.push({ t: 'empujon', id: j.id }); }
       }
       j.c = j.fantasma ? 'feliz' : j.aturdido > 0 ? 'mareo' : j.vz > 200 ? 'celebra' : j.suelo === null && j.vz < -500 ? 'susto' : 'feliz';
@@ -239,7 +235,6 @@ class Juego {
         if (b === a || b.fantasma || a.golpeados.has(b.id)) continue;
         if (Math.hypot(a.x - b.x, a.y - b.y) < compLava.LAVA.R * 2 + 18 && Math.abs(a.z - b.z) < 60) {
           a.golpeados.add(b.id);
-          if (b.prot > 0) continue;
           b.vx = a.dir.x * 580; b.vy = a.dir.y * 580; b.vz = 340; b.suelo = null; b.sobre = -1; b.saltos = 1; b.aturdido = 0.34;
           a.stats.empujones++;
           b.sopladoPor = a.id; b.tSoplido = this.t;   // si cae, cuenta como suyo (sin venganza: está vivo)
@@ -312,7 +307,7 @@ class Juego {
     this.monedas = this.monedas.filter((m) => { const j = coge(m); if (j === undefined) return true; if (j) { this.puntos.set(j.id, (this.puntos.get(j.id) || 0) + 1); j.stats.monedas++; this.eventos.push({ t: 'moneda', id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z) }); } return false; });
     this.premios = this.premios.filter((m) => {
       const j = coge(m); if (j === undefined) return true;
-      if (j) { if (m.k === 'corazon') j.vidas = Math.min(4, j.vidas + 1); if (m.k === 'triple') j.triple = 12; if (m.k === 'rapido') j.rapido = 10; if (m.k === 'burbuja') j.burbuja = 1; this.eventos.push({ t: 'premio', id: j.id, k: m.k, x: r1(j.x), y: r1(j.y), z: r1(j.z) }); }
+      if (j) { if (m.k === 'triple') j.triple = 12; if (m.k === 'rapido') j.rapido = 10; if (m.k === 'pluma') j.pluma = 12; this.eventos.push({ t: 'premio', id: j.id, k: m.k, x: r1(j.x), y: r1(j.y), z: r1(j.z) }); }
       return false;
     });
   }
@@ -333,7 +328,7 @@ class Juego {
     this.bolas = this.bolas.filter((b) => {
       if (this.t < b.cae) return true;
       for (const j of this.jugadores.values()) {
-        if (j.fantasma || j.prot > 0) continue;
+        if (j.fantasma) continue;
         const d = Math.hypot(j.x - b.x, j.y - b.y);
         if (d > B.R + compLava.LAVA.R) continue;
         const nx = (j.x - b.x) / (d || 1), ny = (j.y - b.y) / (d || 1);
@@ -379,7 +374,7 @@ class Juego {
       jug.push({
         id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z), vx: r2(j.vx / 60), vy: r2(j.vy / 60), vz: r1(j.vz), c: j.c,
         m: 0, g: this.fase !== 'juego' ? 1 : 0, r: r2(j.giro),
-        fa: j.fantasma ? 1 : 0, vi: j.vidas, bu: j.burbuja ? 1 : 0, ra: j.rapido > 0 ? 1 : 0, tr: j.triple > 0 ? 1 : 0, pr: r1(j.prot || 0), so: j.sobre, ts: r1(j.tSobre || 0), su: j.suelo === null ? -1 : r1(j.suelo), sa: j.saltos, at: r2(j.aturdido),
+        fa: j.fantasma ? 1 : 0, mu: r2(j.hunde || 0), pl: j.pluma > 0 ? 1 : 0, ra: j.rapido > 0 ? 1 : 0, tr: j.triple > 0 ? 1 : 0, so: j.sobre, ts: r1(j.tSobre || 0), su: j.suelo === null ? -1 : r1(j.suelo), sa: j.saltos, at: r2(j.aturdido),
         ce: r2(j.cdEmpujon / 1.4), cs: r2(j.cdSoplido / CD_SOPLIDO), em: j.empujando > 0 ? 1 : 0,
       });
     }
@@ -406,7 +401,6 @@ class Juego {
     premio('Rey del sofá', (n) => `Ha ganado ${pl(n, 'ronda', 'rondas')}`, 'ganadas');
     premio('Canguro', (n) => pl(n, 'doble salto', 'dobles saltos'), 'dobles');
     premio('Coleccionista', (n) => pl(n, 'moneda', 'monedas'), 'monedas');
-    premio('Pies quemados', (n) => pl(n, 'quemadura', 'quemaduras'), 'quemaduras');
     premio('Muelle humano', (n) => pl(n, 'rebote', 'rebotes') + ' en la cama elástica', 'muelles');
     premio('Saco de boxeo', (n) => `Ha rebotado en ${pl(n, 'saco', 'sacos')}`, 'sacos');
     premio('Barrido', (n) => `La barra le ha tirado ${pl(n, 'vez', 'veces')}`, 'barras');

@@ -116,7 +116,7 @@ export function ponerReal(g, id) {
       const e = miReal.cara || {}, ah = performance.now(), dt = Math.min(0.1, (ah - antes) / 1000); antes = ah; tP += dt;
       if (tP > sigP + 0.16) { tP = 0; sigP = 2 + Math.random() * 3.5; }
       const pest = tP > sigP ? Math.sin((tP - sigP) / 0.16 * Math.PI) : 0;
-      const des = { boca: Math.min(1, (e.boca || 0) * 0.95), enfado: e.enfado || 0, pena: e.llanto ? 1 : 0, parpado: Math.max(e.parpados || 0, 0), risa: e.risa || 0 };
+      const des = { boca: Math.min(1, (e.boca || 0) * 0.95), enfado: Math.max(e.enfado || 0, (e.ceno || 0) * 0.55), pena: e.llanto ? 1 : 0, parpado: Math.max(e.parpados || 0, 0), risa: e.risa || 0 };
       for (const k of Object.keys(forma)) forma[k] += (des[k] - forma[k]) * (miReal.deGolpe ? 1 : 0.3);
       for (const o of conCara) for (const k of Object.keys(forma)) { const n = o.morphTargetDictionary[k]; if (n !== undefined) o.morphTargetInfluences[n] = k === 'parpado' ? Math.max(forma[k], pest) : forma[k]; }
     }

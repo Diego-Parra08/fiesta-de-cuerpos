@@ -5,8 +5,7 @@
 //  El mundo es una casa sin tejado vista desde arriba (x, y en px) y
 //  cada mueble es un rectángulo con una ALTURA (z de arriba).
 //    · 40 px = 1 metro (igual que los otros modos 3D)
-//    · el suelo es lava: si la tocas te quemas, pierdes un corazón y
-//      sales rebotado; sin corazones, fuera
+//    · el suelo es lava: si la tocas, estás eliminado
 //    · doble salto: en el aire puedes saltar una vez más
 //    · hay muebles que se mueven (alfombras voladoras, mesas con
 //      globos), camas elásticas y cosas frágiles que se hunden
@@ -21,12 +20,12 @@ export const LAVA = {
   SALTO: 770,       // velocidad del salto
   VEL: 350,         // velocidad andando (px/s)
   PASO: 14,         // escalón que se sube sin saltar
-  BORDE: 34,        // si llegas casi arriba, te agarras al borde y subes
+  BORDE: 42,        // si llegas casi arriba, te agarras al borde y subes
   COYOTE: 0.11,     // s para saltar después de salirte del borde
   ANTES: 0.13,      // s: si pulsas saltar un pelín antes de caer, también vale
   MUELLE: 1240,     // la cama elástica
-  REBOTE: 1010,     // el salto que pegas al quemarte
-  VIDAS: 3,
+  PLUMA: 270,       // con la pluma, velocidad máxima al caer
+  T_MUERTE: 1.7,    // s que tardas en hundirte en la lava antes de ser fantasma
   VEL_FANTASMA: 420,
   Z_FANTASMA: 230,
 };
@@ -119,20 +118,21 @@ export function sueloEn(mapa, x, y, zMax, t = 0) { return pisando(mapa, x, y, zM
 
 // ============================================================
 //  Un paso del personaje
-//   p: { x, y, z, vx, vy, vz, suelo, sobre, saltos, maxSaltos, vidas, prot, antA, antB, aturdido, cdEmpujon, dir, fantasma, rapido }
+//   p: { x, y, z, vx, vy, vz, suelo, sobre, saltos, maxSaltos, mortal, hunde, pluma, antA, antB, aturdido, cdEmpujon, dir, fantasma, rapido }
 //   e: { x, y } dirección en el mundo (ya girada según la cámara), a = saltar, b = empujar
-//   devuelve una lista de sucesos ('salto', 'doble', 'saco', 'barra', 'aterriza', 'muelle', 'trepa', 'geiser', 'quema', 'muere')
+//   devuelve una lista de sucesos ('salto', 'doble', 'saco', 'barra', 'aterriza', 'muelle', 'trepa', 'geiser', 'muere')
 // ============================================================
 export function pasoLava(p, e, mapa, t, dt) {
   const ev = [];
   const L = LAVA;
+  // hundiéndose en la lava: ya no se mueve
+  if (p.hunde > 0) { p.hunde = Math.max(0, p.hunde - dt); p.vx = p.vy = p.vz = 0; p.antA = !!e.a; p.antB = !!e.b; return ev; }
   const quiereA = !!e.a, pulsaA = quiereA && !p.antA;
   p.antA = quiereA;
   const pulsaB = !!e.b && !p.antB; p.antB = !!e.b;
   p.aturdido = Math.max(0, (p.aturdido || 0) - dt);
   p.cdEmpujon = Math.max(0, (p.cdEmpujon || 0) - dt);
   p.empujando = Math.max(0, (p.empujando || 0) - dt);
-  p.prot = Math.max(0, (p.prot || 0) - dt);
   p.guarda = pulsaA ? L.ANTES : Math.max(0, (p.guarda || 0) - dt);
   p.coyote = Math.max(0, (p.coyote || 0) - dt);
   const mag = Math.min(1, Math.hypot(e.x || 0, e.y || 0));
@@ -210,6 +210,7 @@ export function pasoLava(p, e, mapa, t, dt) {
   }
   if (p.suelo === null || p.suelo === undefined) {
     p.vz -= L.G * dt;
+    if (p.pluma > 0 && p.vz < -L.PLUMA) p.vz = -L.PLUMA;
     p.z += p.vz * dt;
     if (p.vz <= 0) {
       const s = pisando(mapa, p.x, p.y, Math.max(zAntes, p.z) + 6, t);
@@ -222,7 +223,7 @@ export function pasoLava(p, e, mapa, t, dt) {
   }
 
   // ----- obstáculos -----
-  if (p.aturdido < 0.2 && !(p.prot > 0)) {
+  if (p.aturdido < 0.2) {
     for (const s of mapa.sacos || []) {
       const q = posSaco(s, t);
       const d = Math.hypot(p.x - q.x, p.y - q.y);
@@ -256,11 +257,7 @@ export function pasoLava(p, e, mapa, t, dt) {
   }
 
   // ----- ¡la lava! -----
-  if (p.vidas !== undefined && p.z <= nivelLava(t) + 0.5) {
-    if (p.burbuja || p.vidas > 1) {
-      if (p.burbuja) { p.burbuja = 0; ev.push('salvado'); } else { p.vidas--; ev.push('quema'); }
-      p.z = nivelLava(t) + 1; p.vz = L.REBOTE; p.suelo = null; p.sobre = -1; p.saltos = 1; p.aturdido = 0; p.prot = 1.6; p.guarda = 0;
-    } else ev.push('muere');
-  }
+  // (tocarla es estar fuera: te quedas ahí mismo, hundiéndote, y luego eres un fantasma)
+  if (p.mortal && p.z <= nivelLava(t) + 0.5) { p.z = nivelLava(t); p.vx = p.vy = p.vz = 0; p.suelo = null; p.sobre = -1; p.hunde = L.T_MUERTE; p.fantasma = true; ev.push('muere'); }
   return ev;
 }

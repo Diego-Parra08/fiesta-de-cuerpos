@@ -12,7 +12,7 @@
 import * as M from '../motor3d.js';
 import { construirBandera } from '../mapas3d.js';
 import { girarEntrada } from '../compartido/fps.mjs';
-import { BAN, pasoBandera, direccion, primera3, rayoJugador, posFlecha, escaleraEn } from '../compartido/bandera.mjs';
+import { BAN, pasoBandera, direccion, primera3, rayoJugador, posFlecha, FLECHA, escaleraEn } from '../compartido/bandera.mjs';
 import * as Bombas from '../bombas3d.js';
 import { empunar, soltar } from '../empunar.js';
 import { sonido, vibrar } from '../audio.js';
@@ -384,15 +384,55 @@ function posturaCombate(u, d, esc, p, t, dt) {
   if (u.real) u.real.actualizar();
 }
 
-// flechas del arco: vuelan igual que en el servidor y se quedan clavadas un rato
+// ------------------------------------------------------------
+//  Flechas y virotes: vuelan igual que en el servidor, dejan estela y
+//  se quedan clavados un rato donde dan. La TUYA sale del arco (abajo a
+//  la derecha) y se va centrando: si saliera de tus ojos la verías justo
+//  por detrás, como un puntito, y parecería que no sale nada.
+// ------------------------------------------------------------
+const EJE = new THREE.Vector3(1, 0, 0), ARRIBA = new THREE.Vector3(0, 1, 0), T_CLAVADA = 12;
+const _d = new THREE.Vector3(), _q = new THREE.Vector3(), _z = new THREE.Vector3();
+function estela(E, color) { const o = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.004, 1, 6, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); o.renderOrder = 3; E.mundo.add(o); return o; }
+// de lejos se dibuja más grande para que se siga viendo
+const tamFlecha = (E, pos, min, max) => Math.max(min, Math.min(max, E.camera.position.distanceTo(pos) * 0.2));
 function moverFlechas(vista, dt) {
-  const B = vista.ban, E = B.E, eje = new THREE.Vector3(1, 0, 0), v = new THREE.Vector3();
+  const B = vista.ban, E = B.E;
   for (const [n, f] of B.flechas) {
-    f.t += dt; const a = posFlecha(f, f.t), b = posFlecha(f, f.t + 0.01);
-    f.obj.position.set(M.m(a.x), M.m(a.z), M.m(a.y)); v.set(b.x - a.x, b.z - a.z, b.y - a.y).normalize(); f.obj.quaternion.setFromUnitVectors(eje, v);
-    if (f.t > 4.2) { E.mundo.remove(f.obj); B.flechas.delete(n); }
+    f.t += dt; const en = (t, v) => {
+      const q = f.recta ? { x: f.x + f.vx * t, y: f.y + f.vy * t, z: f.z + f.vz * t } : posFlecha(f, t); v.set(M.m(q.x), M.m(q.z), M.m(q.y));
+      if (f.lado) { const k = Math.max(0, 1 - t / 0.55); v.addScaledVector(f.lado, k * k); } return v;
+    };
+    const t = f.recta ? Math.min(f.t, f.dura) : f.t; en(t, f.obj.position); en(t + 0.012, _d).sub(f.obj.position).normalize(); if (_d.lengthSq() > 0) f.obj.quaternion.setFromUnitVectors(EJE, _d);
+    f.obj.scale.setScalar(tamFlecha(E, f.obj.position, 1.5, 3.2));
+    en(Math.max(0, t - 0.13), _q); const L = _q.distanceTo(f.obj.position); f.est.visible = L > 0.05; f.est.position.copy(_q).add(f.obj.position).multiplyScalar(0.5); f.est.scale.set(f.obj.scale.x, L, f.obj.scale.x); f.est.quaternion.setFromUnitVectors(ARRIBA, _z.copy(f.obj.position).sub(_q).normalize());
+    if (f.recta && f.t >= f.dura) { quitarFlecha(B, E, n, f); if (f.clava) clavar(vista, f.obj, f.fin, _d.clone()); else E.mundo.remove(f.obj); }
+    else if (f.t > 4.2) { quitarFlecha(B, E, n, f); E.mundo.remove(f.obj); }
   }
-  B.clavadas = B.clavadas.filter((f) => { f.t -= dt; if (f.t <= 0) { E.mundo.remove(f.obj); return false; } return true; });
+  B.clavadas = B.clavadas.filter((f) => {
+    f.t -= dt; if (f.t <= 0 || !f.obj.parent) { f.obj.parent?.remove(f.obj); return false; }
+    if (f.cuerpo) return true;                                  // clavada en alguien: se mueve con él
+    const k = tamFlecha(E, f.fin, 1.3, 4.6) * Math.min(1, f.t * 2), ed = f.dur - f.t, tiembla = ed < 0.7 ? Math.sin(ed * 75) * 0.09 * (1 - ed / 0.7) : 0;
+    f.obj.scale.setScalar(k); _d.copy(f.dir); _d.y += tiembla; _d.normalize(); f.obj.quaternion.setFromUnitVectors(EJE, _d); f.obj.position.copy(f.fin).addScaledVector(_d, 0.07 - 0.38 * k);
+    return true;
+  });
+}
+function quitarFlecha(B, E, n, f) { B.flechas.delete(n); E.mundo.remove(f.est); }
+// La pared que se VE no siempre está justo donde choca (piedras que sobresalen…): se busca la de verdad con un rayo
+const rayo = new THREE.Raycaster();
+function superficie(vista, fin, dir) {
+  const B = vista.ban, E = B.E, fuera = new Set([...B.modelos.values(), ...B.clavadas.map((c) => c.obj), ...[...B.flechas.values()].flatMap((f) => [f.obj, f.est]), ...E.efectos.map((q) => q.obj)]);
+  rayo.camera = E.camera; rayo.set(_q.copy(fin).addScaledVector(dir, -1.6), dir); rayo.near = 0; rayo.far = 2.6;
+  const h = rayo.intersectObjects(E.mundo.children.filter((o) => !fuera.has(o) && o.visible), true).find((q) => q.object.isMesh && !q.object.isSkinnedMesh && !q.object.material.transparent);
+  return h ? h.point.clone() : fin;
+}
+function clavar(vista, obj, fin, dir) {
+  fin = superficie(vista, fin, dir);
+  const B = vista.ban, q = B.clavadas.length * 2.4; dir.y -= 0.55; dir.x += Math.cos(q) * 0.22; dir.z += Math.sin(q) * 0.22; dir.normalize(); B.clavadas.push({ obj, fin, dir, t: T_CLAVADA, dur: T_CLAVADA }); if (B.clavadas.length > 40) { const v = B.clavadas.shift(); v.obj.parent?.remove(v.obj); }
+}
+// clavada en el cuerpo de alguien (se ve unos segundos)
+function clavarEnCuerpo(vista, obj, fin, dir, id) {
+  const B = vista.ban, g = B.modelos.get(id); if (!g || id === vista.miId) { obj.parent?.remove(obj); return; }
+  obj.scale.setScalar(1.15); obj.position.copy(fin).addScaledVector(dir, -0.2); obj.quaternion.setFromUnitVectors(EJE, dir); g.updateMatrixWorld(true); g.attach(obj); B.clavadas.push({ obj, cuerpo: true, t: 5, dur: 5 });
 }
 
 function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
@@ -607,6 +647,8 @@ function filaBaja(ctx, vista, q, xDer, y) {
   ctx.restore();
 }
 
+// de dónde sale mi disparo respecto a mis ojos (derecha y abajo), en metros
+function ladoArma(B, der, arr) { const a = B.mira.giro; return new THREE.Vector3(-Math.sin(a) * der, arr, Math.cos(a) * der); }
 function aviso(vista, txt, color = '#ffffff', dur = 3) { vista.ban.avisos.push({ txt, color, t: 0, dur }); }
 
 export function efecto(vista, e) {
@@ -625,7 +667,10 @@ export function efecto(vista, e) {
         // la trazadora sale del cañón (un poco a la derecha y abajo) y acaba donde ha dado
         const x1 = e.x + di.x * 34 - Math.sin(a) * der, y1 = e.y + di.y * 34 + Math.cos(a) * der, z1 = z0 + di.z * 34 - 9;
         const x2 = e.x + di.x * d, y2 = e.y + di.y * d, z2 = z0 + di.z * d;
-        M.trazadora(E, x1, y1, x2, y2, e.arma === 'ballesta' ? 0xffffff : 0xffe066, M.m(z1), M.m(z2));
+        if (e.arma === 'ballesta') {
+          const V = 3400, dura = Math.max(0.03, d / V), obj = M.flechaModelo(2.3); E.mundo.add(obj);
+          B.flechas.set('v' + (B.nVirote = (B.nVirote || 0) + 1), { recta: true, x: e.x, y: e.y, z: z0, vx: di.x * V, vy: di.y * V, vz: di.z * V, dura, t: 0, obj, est: estela(E, 0xbfe9ff), lado: soyYo ? ladoArma(B, 0.3, -0.24) : null, clava: !toca && d < 2950, fin: new THREE.Vector3(M.m(x2), M.m(z2), M.m(y2)) });
+        } else M.trazadora(E, x1, y1, x2, y2, 0xffe066, M.m(z1), M.m(z2));
         if (!toca && z2 >= 0) M.chispas(E, x2, y2, z2 < 2 ? 0xc9b48c : 0xdddddd, 3, M.m(z2) + 0.02);
       }
       { const g = B.modelos.get(e.id); if (g) { g.userData.golpe = 1; g.userData.tDisparo = 0.7; } }
@@ -639,15 +684,16 @@ export function efecto(vista, e) {
       return true;
     }
     case 'flecha': {
-      const obj = M.flechaModelo(); obj.scale.setScalar(1.15); E.mundo.add(obj);
-      B.flechas.set(e.n, { ...e, obj, t: soyYo ? 0.02 : 0 }); sonido.fiu(soyYo ? 0.9 : lejos(e.x, e.y) * 0.6);
+      const obj = M.flechaModelo(2.3), g = B.modelos.get(e.id); E.mundo.add(obj); if (g) g.userData.tDisparo = 0.5;
+      B.flechas.set(e.n, { ...e, obj, est: estela(E, 0xffffff), lado: soyYo ? ladoArma(B, 0.34, -0.26) : null, t: soyYo ? 0.02 : 0 }); sonido.fiu(soyYo ? 0.9 : lejos(e.x, e.y) * 0.6);
       if (soyYo) { B.haDisparado = true; B.tension = 0; B.cdArco = 0.35; M.retroceso(E, 0.5); }
       return true;
     }
     case 'flechaFin': {
       const q = B.flechas.get(e.n); if (!q) return true;
-      B.flechas.delete(e.n);
-      if (e.c) { q.obj.position.set(M.m(e.x), M.m(e.z), M.m(e.y)); B.clavadas.push({ obj: q.obj, t: 9 }); if (B.clavadas.length > 30) E.mundo.remove(B.clavadas.shift().obj); sonido.toc(lejos(e.x, e.y) * 0.5); } else E.mundo.remove(q.obj);
+      quitarFlecha(B, E, e.n, q);
+      const fin = new THREE.Vector3(M.m(e.x), M.m(e.z), M.m(e.y)), dir = new THREE.Vector3(q.vx, q.vz - FLECHA.G * q.t, q.vy).normalize();
+      if (e.c) { clavar(vista, q.obj, fin, dir); M.chispas(E, e.x, e.y, 0xd9c7a0, 6, fin.y); sonido.toc(Math.max(0.35, lejos(e.x, e.y) * 0.8)); } else clavarEnCuerpo(vista, q.obj, fin, dir, e.o);
       return true;
     }
     case 'recarga': if (soyYo) { sonido.clic?.(); vista.alternar?.('d', false); } return true;

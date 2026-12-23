@@ -101,6 +101,7 @@ export function construir(E, N, I) {
   const luces = [];
   for (let k = 0; k < mp.cajas.length; k++) {
     const q = az(), p = pared(k);
+    if (q >= 0.24 && N.puertas.some((d) => Math.hypot(d.x - p.x * 40, d.y - p.z * 40) < 135)) continue;      // nada que sobresalga donde se abre una puerta
     if (q < 0.1) plano(X.carteles[az() * X.carteles.length | 0], 1.1, 0.55, p, 2.05, 0.22);
     else if (q < 0.24) for (let j = 0; j < 2 + az() * 2; j++) { const o = plano(X.huella, 0.36, 0.36, { ...p, x: p.x + (p.nz ? (az() - 0.5) * 1.1 : 0), z: p.z + (p.nx ? (az() - 0.5) * 1.1 : 0) }, 1.0 + az() * 0.8, 0.45); o.rotation.z = (az() - 0.5) * 1.4; }
     else if (q < 0.34) { O.caja('metal', p.x + p.nx * 0.1, 0, p.z + p.nz * 0.1, p.nx ? 0.2 : 0.75, 0.75, p.nx ? 0.75 : 0.2, { color: 0x9db0b5 }); O.caja('liso', p.x + p.nx * 0.21, 0.3, p.z + p.nz * 0.21, p.nx ? 0.02 : 0.16, 0.16, p.nx ? 0.16 : 0.02, { color: 0xc1121f, ao: 0 }); }
@@ -116,12 +117,13 @@ export function construir(E, N, I) {
   if (!I) return;
   // ---- puertas (hoja, marco y tirador), muros que suben del suelo, linterna y luz del que lleva la cámara ----
   I.puertas = N.puertas.map((p) => {
-    const g = new THREE.Group(), v = p.eje === 'e', L = m(v ? p.h : p.w), G = new Obra(), marco = new THREE.Group(); g.position.set(m(p.x), 0, m(p.y)); g.rotation.y = v ? PI / 2 : 0;
-    for (const s of [-1, 1]) G.caja('madera', s * (L / 2 + 0.02), 0, 0, 0.14, 2.62, 0.62, { color: 0x7a5230, ao: 0 }); G.caja('madera', 0, 2.5, 0, L + 0.2, 0.16, 0.62, { color: 0x7a5230, ao: 0 }); G.caja('revoco', 0, 2.66, 0, L + 0.3, ALTO - 2.66, 0.6, { color: TONO.yeso, tam: 3.2, ao: 0 }); G.terminar({ mundo: marco }, { sombra: false }); g.add(marco);
+    const g = new THREE.Group(), v = p.eje === 'e', Lp = m(v ? p.h : p.w) + 0.2, L = Lp - 0.75, G = new Obra(), marco = new THREE.Group(); g.position.set(m(p.x), 0, m(p.y)); g.rotation.y = v ? PI / 2 : 0;
+    for (const s of [-1, 1]) G.caja('madera', s * (L / 2 + 0.02), 0, 0, 0.14, 2.62, 0.62, { color: 0x7a5230, ao: 0 }); for (const s of [-1, 1]) G.caja('revoco', s * (L / 2 + 0.09 + (Lp - L) / 4 + 0.13), 0, 0, (Lp - L) / 2 + 0.26, ALTO, 0.6, { color: TONO.yeso, tam: 3.2, ao: 0 });
+    G.caja('madera', 0, 2.5, 0, L + 0.2, 0.16, 0.62, { color: 0x7a5230, ao: 0 }); G.caja('revoco', 0, 2.66, 0, L + 0.3, ALTO - 2.66, 0.6, { color: TONO.yeso, tam: 3.2, ao: 0 }); G.terminar({ mundo: marco }, { sombra: false }); g.add(marco);
     const hojas = [-1, 1].map((s) => { const e = new THREE.Group(), H2 = new Obra(); e.position.x = s * L / 2; const w = L / 2 - 0.02; H2.caja('madera', -s * w / 2, 0.02, 0, w, 2.46, 0.09, { color: 0xc08a54, tam: 1.4, ao: 0 }); for (const y of [0.25, 1.35]) H2.caja('madera', -s * w / 2, y, 0, w * 0.72, 0.85, 0.12, { color: 0x9c6b3c, tam: 1.4, ao: 0 }); for (const z of [-0.09, 0.09]) H2.malla('metal', new THREE.SphereGeometry(0.06, 8, 6), -s * (w - 0.12), 1.12, z, { color: 0xffd23f }); H2.terminar({ mundo: e }, { sombra: false }); g.add(e); return e; });
     // tablas rotas en el suelo
     const rota = new THREE.Group(), R = new Obra(); for (let k = 0; k < 9; k++) R.caja('madera', (az() - 0.5) * L * 0.85, 0.02 + k * 0.004, (az() - 0.5) * 1.5, 0.5 + az() * 0.7, 0.05, 0.16, { ry: az() * 6, color: 0xb07a43, tam: 1, ao: 0 }); R.terminar({ mundo: rota }, { sombra: false }); rota.visible = false; g.add(rota);
-    E.mundo.add(g); return { g, hojas, rota, abre: 1, tiembla: 0, L };
+    E.mundo.add(g); return { g, hojas, rota, abre: 1, va: 1, dir: 1, tiembla: 0, L };
   });
   I.muros = N.muros.map((r) => { const g = new THREE.Group(), G = new Obra(), w = m(r.w), d = m(r.h), v = d > w, L = Math.max(w, d); G.caja('metal', 0, 0, 0, w, ALTO - 0.15, d, { color: 0x8d86b5, tam: 1.5 }); for (let k = 0; k < 6; k++) { const l = (k - 2.5) * L / 6; G.caja('liso', v ? 0 : l, ALTO - 0.55, v ? l : 0, v ? w + 0.02 : L / 12, 0.3, v ? L / 12 : d + 0.02, { color: 0xffc400, ao: 0 }); } G.terminar({ mundo: g }, { sombra: false }); const luz = new THREE.Mesh(new THREE.BoxGeometry(v ? w + 0.05 : 0.5, 0.12, v ? 0.5 : d + 0.05), new THREE.MeshBasicMaterial({ color: 0x551010 })); luz.position.y = ALTO - 0.1; g.add(luz); const ranura = new THREE.Mesh(new THREE.BoxGeometry(w * 1.02, 0.02, d * 1.02), new THREE.MeshLambertMaterial({ color: 0x2c2a3c })); ranura.position.set(m(r.x), 0.005, m(r.y)); g.position.set(m(r.x), 0, m(r.y)); E.mundo.add(g, ranura); return { g, luz, ranura, y: null }; });
   I.foco = new THREE.SpotLight(0xfff0cf, 60, 15, 0.62, 0.55, 1.25); I.foco.target = new THREE.Object3D(); E.mundo.add(I.foco, I.foco.target);
@@ -156,12 +158,24 @@ function posturaZombi(L, vel, dt, t, mareo) {
   if (L.trans > 0 || mareo) { const q = tt * 26; J.raiz.rotation.x += Math.sin(q) * 0.1; J.torso.rotation.x += Math.cos(q * 0.9) * 0.18; J.cabeza.rotation.x += Math.sin(q * 1.2) * 0.3; }
 }
 // humano: anda de puntillas si va despacio; con la linterna por delante
-function posturaHumano(L, p, vel, dt, t, d) {
+// mano al pomo: el brazo izquierdo sigue el tirador de la hoja más cercana mientras se mueve
+const T_PUERTA = 0.62;
+function manoPuerta(I, L, t) {
+  const q = L.puerta, D = I.puertas[q.i]; if (!D) return; const J = L.g.userData.J, k = Math.min(1, q.t / 0.17) * Math.min(1, (T_PUERTA - q.t) / 0.16);
+  J.torso.rotation.z = -0.24 * k; J.pecho.rotation.y = -0.35 * k; J.cabeza.rotation.z = -0.1 * k;
+  L.g.updateMatrixWorld(true); D.g.updateMatrixWorld(true);
+  const w = q.hoja === undefined ? D.hojas.map((h, n) => { const s = n ? 1 : -1; return [h.localToWorld(V(-s * (D.L / 2 - 0.14), 1.12, 0)).distanceTo(J.pecho.getWorldPosition(V(0, 0, 0))), n]; }).sort((a, b) => a[0] - b[0])[0][1] : q.hoja; q.hoja = w;
+  const s = w ? 1 : -1, obj = J.pecho.worldToLocal(D.hojas[w].localToWorld(V(-s * (D.L / 2 - 0.14), 1.12, 0)));
+  if (obj.length() > 0.86) obj.setLength(0.86); obj.x = Math.max(0.12, obj.x);
+  mano(J, 0, V(0.2, -0.3, -0.28).lerp(obj, k), V(-0.2, -1, -0.5));
+}
+function posturaHumano(L, p, vel, dt, t, d, I) {
   const u = L.g.userData, J = u.J; M.animarPersonaje(L.g, vel, dt); if (u.arma) { u.arma.mano.visible = false; u.arma.funda.visible = true; }
   const sig = vel > 0.4 && !d.ru, tt = t + L.fase;
   if (sig) { J.torso.rotation.z = -0.26; J.cuello.rotation.z = 0.2; J.raiz.position.y -= 0.07; } else if (d.ru) { J.torso.rotation.z = -0.14; J.cabeza.rotation.y = Math.sin(tt * 5) * 0.35; }
   // brazo derecho estirado con la linterna; el izquierdo, encogido de miedo si corre
   mano(J, 1, V(0.44, 0.1 + Math.sin(tt * 2) * 0.012, 0.15), V(-0.3, -1, 0.5)); if (sig) mano(J, 0, V(0.34, 0.2, -0.12), V(-0.2, -1, -0.6));
+  if (L.puerta) manoPuerta(I, L, t);
   if (d.m) { const q = tt * 9; J.raiz.rotation.x = Math.sin(q) * 0.18; J.cabeza.rotation.x = Math.cos(q) * 0.4; } else J.raiz.rotation.x = 0;
 }
 
@@ -174,8 +188,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   const t = performance.now() / 1000, datos = new Map(f.j.map((q) => [q.id, q])), yoD = datos.get(vista.miId), soyInf = !!(yoD && yoD.i), yo = estado.jugadores.find((q) => q.id === vista.miId) || { x: vista.mapa.ancho / 2, y: vista.mapa.alto / 2, vx: 0, vy: 0 };
   // ---------- puertas y muros ----------
   I.puertas.forEach((p, i) => {
-    const e = Math.floor(f.pu[i] / 10), vida = f.pu[i] % 10; p.tiembla = Math.max(0, p.tiembla - dt); p.abre += ((e === 1 ? 0 : 1) - p.abre) * Math.min(1, dt * 11); p.rota.visible = e === 2;
-    const gol = p.tiembla > 0 ? Math.sin(t * 60) * p.tiembla * 0.25 : 0; p.hojas.forEach((h, k) => { const s = k ? 1 : -1; h.visible = e !== 2; h.rotation.y = s * p.abre * 1.5 + gol; h.rotation.z = e === 1 ? (3 - vida) * 0.035 * s : 0; });
+    const e = Math.floor(f.pu[i] / 10), vida = f.pu[i] % 10; p.tiembla = Math.max(0, p.tiembla - dt); // la hoja gira en 0,35 s (y al cerrar da un golpecito)
+    const quiere = e === 1 ? 0 : 1; if (p.va !== quiere) { p.va += Math.sign(quiere - p.va) * Math.min(Math.abs(quiere - p.va), dt / 0.35); if (p.va === 0) p.tiembla = 0.22; } p.abre = p.va * p.va * (3 - 2 * p.va); p.rota.visible = e === 2;
+    const gol = p.tiembla > 0 ? Math.sin(t * 60) * p.tiembla * 0.25 : 0; p.hojas.forEach((h, k) => { const s = k ? 1 : -1; h.visible = e !== 2; h.rotation.y = s * p.abre * 1.54 * p.dir + gol; h.rotation.z = e === 1 ? (3 - vida) * 0.035 * s : 0; });
   });
   I.muros.forEach((q, i) => { const y = f.mu[i] ? 0 : -ALTO - 0.1; q.y = q.y === null ? y : q.y + (y - q.y) * Math.min(1, dt * 6); q.g.position.y = q.y; q.g.visible = q.y > -ALTO; const av = f.am && Math.floor(t * 6) % 2; q.luz.material.color.setHex(av ? 0xff3030 : 0x5a1414); q.ranura.material.color.setHex(av ? 0xb03030 : 0x2c2a3c); });
 
@@ -186,9 +201,11 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     const info = vista.jugadoresSala.get(p.id) || {}, inf = !!d.i, firma = `${inf}|${info.color}|${info.traje}|${info.quien}|${info.sombrero}`; let L = I.modelos.get(p.id);
     if (!L || L.firma !== firma) { const ang = L ? L.ang : null; if (L) E.mundo.remove(L.g); L = crear(vista, p.id, inf); L.ang = ang; E.mundo.add(L.g); I.modelos.set(p.id, L); }
     const mio = p.id === vista.miId, vel = Math.hypot(p.vx, p.vy) / 40; let q = L.ang ?? (mio ? I.mira.giro : 0); if (vel > 0.5) q = Math.atan2(p.vy, p.vx); else if (mio && !inf) q = I.mira.giro;
-    L.ang = L.ang === null ? q : L.ang + corto(q - L.ang) * Math.min(1, dt * 11); L.emb = Math.max(0, L.emb - dt); L.trans = Math.max(0, L.trans - dt);
-    L.g.position.set(m(p.x), 0, m(p.y)); L.g.rotation.set(0, -L.ang, 0);
-    if (inf) posturaZombi(L, vel, dt, t, d.m); else posturaHumano(L, p, vel, dt, t, d);
+    // abriendo o cerrando: se gira hacia la puerta y da un paso hacia ella (solo se ve; no cambia dónde estás)
+    let px = 0, py = 0; if (L.puerta) { const w = L.puerta; w.t += dt; if (w.t >= T_PUERTA) L.puerta = null; else { const P = N.puertas[w.i], dx = P.x - p.x, dy = P.y - p.y, D = Math.hypot(dx, dy) || 1, a = Math.min(34, Math.max(0, D - 26)) * Math.sin(Math.min(1, w.t / T_PUERTA) * PI); q = Math.atan2(dy, dx); px = dx / D * a; py = dy / D * a; } }
+    L.ang = L.ang === null ? q : L.ang + corto(q - L.ang) * Math.min(1, dt * (L.puerta ? 20 : 11)); L.emb = Math.max(0, L.emb - dt); L.trans = Math.max(0, L.trans - dt);
+    L.g.position.set(m(p.x + px), 0, m(p.y + py)); L.g.rotation.set(0, -L.ang, 0);
+    if (inf) posturaZombi(L, vel, dt, t, d.m); else posturaHumano(L, p, vel, dt, t, d, I);
     const u = L.g.userData; if (u.real) u.real.actualizar();
     if (u.lint) { L.g.updateMatrixWorld(true); const w = u.J.munecaD.localToWorld(V(0, -0.08, 0)); L.g.worldToLocal(w); u.lint.position.copy(w); const on = !f.ap || Math.random() < 0.06; u.haz.visible = on; const lar = Math.min(3, m(libre(tapan, p.x, p.y, L.ang, 130)) - 0.55); u.haz.scale.set(Math.max(0.15, lar / 3), Math.max(0.05, lar / 3), Math.max(0.15, lar / 3)); u.bomb.material.color.setHex(on ? 0xfff7d8 : 0x3a3a30); }
     // el que oye: ruido de los humanos (solo lo notan los infectados)
@@ -308,8 +325,9 @@ export function efecto(vista, e) {
     case 'ronda': vista.init = { ...vista.init, ...e.datos }; prepararMapa(vista); vista.pred = null; I.cam = null; return true;
     case 'contagio': ch(0x7cc576, 26); ch(0xd4ffb0, 10, 0.6); anillo(I, e.x, e.y, 0.08, 2.6, 0x9dff7a, 0.7); letra(I, soyYo ? '¡TE HAN PILLADO!' : '¡CONTAGIADO!', e.x, e.y, 2.2, COLOR_INF, 1.1, 1.4); sonido.zap?.(); sonido.plof(0.8 * vol); if (soyYo) { vibrar(300); I.anuncio = 3.5; vista.temblor = 16; } if (e.por === vista.miId) { vibrar(80); cartel(vista, '🧟 ¡Uno más!', COLOR_INF, 1.4); } return true;
     case 'empujon': { const L = I.modelos.get(e.id); if (L) L.emb = 0.32; sonido.fiu(soyYo ? 0.9 : 0.5 * vol); return true; }
-    case 'puerta': sonido.toc((e.cerrada ? 1 : 0.6) * vol); return true;
-    case 'golpePuerta': { const p = pu(); if (p) p.tiembla = 0.4; ch(0xb07a43, 10); sonido.pum(0.8 * vol); if (vol > 0.7) vista.temblor = Math.max(vista.temblor, 6); return true; }
+    case 'mano': { const L = I.modelos.get(e.id); if (L) L.puerta = { i: e.i, t: 0 }; sonido.clic?.(); return true; }
+    case 'puerta': { const p = pu(); if (p && e.l) p.dir = -e.l; if (e.cerrada) setTimeout(() => sonido.pum(0.55 * vol), 300); else { sonido.toc(0.6 * vol); sonido.fiu(0.35 * vol); } return true; }
+    case 'golpePuerta': { const p = pu(), Z = I.modelos.get(e.id); if (p) p.tiembla = 0.4; if (Z) { Z.emb = 0.32; Z.ang = Math.atan2(e.y / 40 - Z.g.position.z, e.x / 40 - Z.g.position.x); } ch(0xb07a43, 10); sonido.pum(0.8 * vol); if (vol > 0.7) vista.temblor = Math.max(vista.temblor, 6); return true; }
     case 'puertaRota': ch(0xb07a43, 22); ch(0x5c3a1e, 12, 0.7); letra(I, '¡CRAC!', e.x, e.y, 2, '#ffd23f'); sonido.crack?.(); if (vol > 0.6) vista.temblor = Math.max(vista.temblor, 12); return true;
     case 'trampilla': letra(I, '¡TOBOGÁN!', e.x, e.y, 1.8, '#e0b878', 0.9); sonido.fiu(vol); if (soyYo) { vibrar(150); I.cam = null; } return true;
     case 'portal': ch(0xb388ff, 12); anillo(I, e.x2, e.y2, 0.08, 1.8, 0xb388ff, 0.6); sonido.portal(); if (soyYo) I.cam = null; return true;
@@ -340,6 +358,6 @@ export function estadoBotones(vista) {
   if (yo.i) return { a: { texto: 'GOLPE', recarga: yo.cd, apagado: f.sal > 0 || yo.cd > 0 } };
   // ¿Hay una puerta cerca? (lo mismo que mira el servidor)
   let cerca = false;
-  vista.init.puertas.forEach((p, i) => { if (Math.floor(f.pu[i] / 10) !== 2 && Math.hypot(p.x - yo.x, p.y - yo.y) < 115) cerca = true; });
+  vista.init.puertas.forEach((p, i) => { if (Math.floor(f.pu[i] / 10) !== 2 && Math.hypot(p.x - yo.x, p.y - yo.y) < 100) cerca = true; });
   return { a: { texto: 'PUERTA', apagado: !cerca, resaltado: cerca } };
 }

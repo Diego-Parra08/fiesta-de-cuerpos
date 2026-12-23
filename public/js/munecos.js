@@ -38,12 +38,14 @@ export const hayMunecos = () => empezar();
 
 const firmaDe = (i) => [i.color, i.quien || '', i.nombre || '', i.traje || '', i.acento || '', i.sombrero || '', i.cara || ''].join('|');
 function crear(p) {
-  const i = p.info, g = crearAvatar({ calidad: 'juego', color: i.color || '#ff5a5f', nombre: i.nombre || '', semilla: i.nombre || p.clave, quien: i.quien, conNombre: false });
+  const i = p.info, g = crearAvatar({ calidad: p.alta ? 'alta' : 'juego', ligero: true, color: i.color || '#ff5a5f', nombre: i.nombre || '', semilla: i.nombre || p.clave, quien: i.quien, conNombre: false });
   vestirAvatar(g, i.traje || null, { acento: i.acento || i.color, tinte: 0.6, sombrero: i.sombrero, cara: i.cara });
   if (i.alCrear) i.alCrear(g, THREE);
-  escena.add(g);
-  return { g, firma: firmaDe(i), ang: null, visto: 0, patada: 0, z: 0, t: Math.random() * 5 };
+  (p.anime ? escenaAnime() : escena).add(g);
+  return { g, anime: !!p.anime, firma: firmaDe(i), ang: null, visto: 0, patada: 0, z: 0, t: Math.random() * 5 };
 }
+
+function quitar(f) { f.g.removeFromParent(); f.g.traverse((o) => { if (o.userData.contorno) o.material = o.geometry = undefined; }); liberarAvatar(f.g); f.toon?.forEach((q, m) => m.dispose()); }
 
 // el que acaba de darle al balón mueve la pierna
 export function patada(clave) { const f = figuras.get(clave); if (f) f.patada = 0.34; }
@@ -62,10 +64,10 @@ export function prepararMunecos(lista, dt, marca = '') {
   let x = 0, y = 0, fila = 0, W = 64, H = 64; const max = Math.min(4096, R.capabilities.maxTextureSize);
   for (const p of lista) {
     let f = figuras.get(p.clave);
-    if (f && f.firma !== firmaDe(p.info)) { escena.remove(f.g); liberarAvatar(f.g); f = null; }
+    if (f && f.firma !== firmaDe(p.info)) { quitar(f); f = null; }
     if (!f) { f = crear(p); figuras.set(p.clave, f); }
     f.visto = ahora; f.marca = marca;
-    const w = Math.max(16, Math.min(1024, Math.ceil(CAJA.an * p.ppm))), h = Math.max(16, Math.min(1120, Math.ceil(CAJA.al * p.ppm)));
+    const w = p.cam ? Math.max(16, Math.min(2048, Math.ceil(p.w))) : Math.max(16, Math.min(1024, Math.ceil(CAJA.an * p.ppm))), h = p.cam ? Math.max(16, Math.min(1400, Math.ceil(p.h))) : Math.max(16, Math.min(1120, Math.ceil(CAJA.al * p.ppm)));
     if (x + w > max) { x = 0; y += fila; fila = 0; }
     f.celda = { x, y, w, h }; x += w; fila = Math.max(fila, h); W = Math.max(W, x); H = Math.max(H, y + h);
     animar(f, p, dt);
@@ -76,17 +78,71 @@ export function prepararMunecos(lista, dt, marca = '') {
   for (const f of figuras.values()) f.g.visible = false;
   for (const p of lista) {
     const f = figuras.get(p.clave), c = f.celda, inc = (p.incl ?? 27) * G, tam = p.tam || 1;
+    R.setViewport(c.x, cv.height - c.y - c.h, c.w, c.h); R.setScissor(c.x, cv.height - c.y - c.h, c.w, c.h);
+    if (f.anime) { dibujoAnimado(f); A.clave.intensity = 2.3 * (p.luz ?? 1); A.cielo.intensity = 0.1 + 2.5 * (p.luz ?? 1); A.contra1.color.set(p.brillo || '#ffffff'); A.contra2.color.set(p.brillo || '#ffffff'); }
+    if (p.cam) { f.g.visible = true; f.g.scale.setScalar(tam); primerPlano(f, p, c); R.render(f.anime ? A.s : escena, A.cam); f.g.visible = false; continue; }
     // cámara sin perspectiva, inclinada: los pies siempre caen en el mismo punto de la casilla
     camara.left = -CAJA.an / 2; camara.right = CAJA.an / 2; camara.bottom = -CAJA.pie; camara.top = CAJA.al - CAJA.pie; camara.updateProjectionMatrix();
     camara.position.set(0, Math.sin(inc) * 12, Math.cos(inc) * 12); camara.up.set(0, 1, 0); camara.lookAt(0, 0, 0);
     f.g.visible = true; f.g.scale.set(tam * 1.1, tam, tam * 1.1);          // un pelín más anchos: de lejos se ven mejor
-    R.setViewport(c.x, cv.height - c.y - c.h, c.w, c.h); R.setScissor(c.x, cv.height - c.y - c.h, c.w, c.h);
-    R.render(escena, camara); f.g.visible = false;
+    R.render(f.anime ? A.s : escena, camara); f.g.visible = false;
   }
   // los que hace rato que no salen, fuera
-  for (const [k, f] of figuras) if (ahora - f.visto > 9000) { escena.remove(f.g); liberarAvatar(f.g); figuras.delete(k); }
+  for (const [k, f] of figuras) if (ahora - f.visto > 9000) { quitar(f); figuras.delete(k); }
   return true;
 }
+
+// ------------------------------------------------------------
+//  Estilo anime (la presentación del fútbol): luz a escalones, contorno negro
+//  y cámara con perspectiva pegada a la cara
+// ------------------------------------------------------------
+let A = null;
+function escenaAnime() {
+  if (A) return A.s;
+  const s = new THREE.Scene(), cielo = new THREE.HemisphereLight(0xdfe6ff, 0x3a2f55, 1.2), clave = new THREE.DirectionalLight(0xfff3e0, 2.9), contra1 = new THREE.DirectionalLight(0xffffff, 3.4), contra2 = new THREE.DirectionalLight(0xffffff, 2.2);
+  clave.position.set(3.2, 3.4, 3); contra1.position.set(-4, 1.5, -2.2); contra2.position.set(4, 0.6, -3); s.add(cielo, clave, contra1, contra2);
+  const tonos = (L) => { const q = new THREE.DataTexture(new Uint8Array(L), 8, 1, THREE.RedFormat); q.minFilter = q.magFilter = THREE.NearestFilter; q.needsUpdate = true; return q; }, g = tonos([0, 0, 0, 0, 90, 165, 255, 255]);
+  const linea = new THREE.MeshBasicMaterial({ color: 0x0b0814, side: THREE.BackSide }), lineaFina = linea.clone();
+  lineaFina.onBeforeCompile = linea.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    #ifdef USE_SKINNING
+      vec3 nl = normalize(transformedNormal);
+    #else
+      vec3 nl = normalize(normalMatrix * normal);
+    #endif
+    #ifdef USE_SKINNING
+      mvPosition.xyz += nl * 0.0013;
+    #else
+      mvPosition.xyz += nl * 0.0045;
+    #endif
+    gl_Position = projectionMatrix * mvPosition;`); };
+  A = { s, cielo, clave, contra1, contra2, lineaFina, g, gCara: tonos([0, 0, 60, 120, 170, 215, 235, 255]), linea, cam: new THREE.PerspectiveCamera(30, 1, 0.05, 30) }; return s;
+}
+// cambia los materiales por los de dibujo animado y añade el contorno (solo a lo que aún no lo tiene)
+function dibujoAnimado(f) {
+  f.toon = f.toon || new Map(); const nuevos = [], X = f.g.userData.expr;
+  if (X && !X.gordas) { X.gordas = true; X.cejas.position.set(f.g.userData.conFoto ? 0.0085 : 0.003, -0.019, 0); for (const c of X.cejas.children) c.scale.set(1, 1.3, 1.12); }      // cejas de dibujo animado, por delante de la foto
+  f.g.traverse((o) => {
+    if (!o.isMesh || o.userData.contorno || o.userData.animado === o.material) return; const m = o.material; if (Array.isArray(m) || m.isMeshBasicMaterial) return;
+    let q = f.toon.get(m); if (!q) { q = new THREE.MeshToonMaterial({ map: m.map, normalMap: m.normalMap || null, alphaMap: m.alphaMap || null, transparent: m.transparent, opacity: m.opacity, side: m.side, depthWrite: m.depthWrite, alphaTest: m.alphaTest, vertexColors: m.vertexColors, gradientMap: o.userData.noFusionar ? A.gCara : A.g, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits }); q.color = m.color; f.toon.set(m, q); }
+    o.material = q; o.userData.animado = q;
+    if (m.transparent || o.userData.noFusionar) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const e = o.getWorldScale(V(0, 0, 0)); if (o.geometry.boundingSphere.radius * Math.max(e.x, e.y, e.z) > 0.034) nuevos.push(o);
+  });
+  for (const o of nuevos) { let l; if (o.isSkinnedMesh) { l = new THREE.SkinnedMesh(o.geometry, A.lineaFina); l.bind(o.skeleton, o.bindMatrix); } else l = new THREE.Mesh(o.geometry, A.linea); l.userData.contorno = true; l.userData.vivo = true; l.frustumCulled = false; o.add(l); }
+}
+// p.cam: { az (0 = de frente), el, d (distancia), fov, sube, giro, lado } alrededor de la cara
+const _c = new THREE.Vector3();
+function primerPlano(f, p, c) {
+  const q = p.cam, J = f.g.userData.J, cam = A ? A.cam : (escenaAnime(), A.cam); f.g.updateMatrixWorld(true); _c.set(0.05, 0.165, 0).applyMatrix4(J.cabeza.matrixWorld);
+  // sigue a la cabeza, pero con calma (que no tiemble con la respiración)
+  if (!f.foco || q.corte !== f.corte) { f.foco = _c.clone(); f.corte = q.corte; } else f.foco.lerp(_c, 0.12);
+  const az = q.az || 0, el = q.el || 0, d = q.d || 1; cam.fov = q.fov || 30; cam.aspect = c.w / c.h; cam.up.set(Math.sin(q.giro || 0), Math.cos(q.giro || 0), 0);
+  cam.position.set(f.foco.x + Math.sin(az) * Math.cos(el) * d, f.foco.y + Math.sin(el) * d + (q.sube || 0), f.foco.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(f.foco.x + (q.lado || 0), f.foco.y + (q.sube || 0), f.foco.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  // dónde caen los ojos en el recuadro (para el destello)
+  f.ojos = [-1, 1].map((s) => { _c.set(0.15, 0.186, s * 0.056).applyMatrix4(J.cabeza.matrixWorld).project(cam); return { x: (_c.x + 1) / 2, y: (1 - _c.y) / 2 }; });
+}
+export const ojosDe = (clave) => figuras.get(clave)?.ojos || [];
+/** Copia el recuadro de un primer plano (los que se prepararon con cam) */
+export function dibujarPlano(ctx, clave, x, y, w, h) { const f = figuras.get(clave); if (!f || !f.celda || roto) return false; const c = f.celda; ctx.drawImage(R.domElement, c.x, c.y, c.w, c.h, x, y, w, h); return true; }
 
 function animar(f, p, dt) {
   const u = f.g.userData, J = u.J, v = Math.hypot(p.vx || 0, p.vy || 0), z = p.z || 0, M = 76;
@@ -100,7 +156,7 @@ function animar(f, p, dt) {
   f.g.rotation.set(0, -f.ang, 0);
   const em = p.emote, baile = p.baile || (p.expr === 'celebra' ? bailePara(p) : null);
   if ((em && em.id) || (baile && v < 60 && z < 5)) {
-    animarAvatar(f.g, dt, { emote: em ? em.id : null, tEmote: em ? em.edad : 9, baile: em ? null : baile });
+    animarAvatar(f.g, dt, { emote: em ? em.id : null, tEmote: em ? em.edad : 9, durEmote: em ? em.dura : 0, deGolpe: em ? em.corte : false, baile: em ? null : baile });
   } else {
     u.claveAnim = undefined; if (u.expr) expresion(u, null);
     animarAndar(f.g, z > 4 ? 0 : v / M * 1.35, dt);
@@ -146,6 +202,16 @@ function extras(f, p, u, J) {
     f.yeso = [J.rodillaI, J.rodillaD].map((m) => { const o = new THREE.Mesh(gYeso, mYeso); o.position.y = -0.2; m.add(o); return o; });
   }
   if (f.yeso) for (const o of f.yeso) o.visible = !!p.yeso;
+}
+
+/** Fotografía una escena cualquiera y la devuelve en un canvas normal (lo usa estadio.js para "hornear" el campo) */
+export function hornear(escena2, cam, w, h, sombras = false) {
+  if (!empezar()) return null;
+  const cv = R.domElement, W0 = cv.width, H0 = cv.height, max = Math.min(4096, R.capabilities.maxTextureSize), k = Math.min(1, max / Math.max(w, h)), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+  R.setScissorTest(false); R.setSize(W, H, false); R.setViewport(0, 0, W, H); R.clear();
+  if (sombras) { R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; } R.render(escena2, cam); R.shadowMap.enabled = false;
+  const out = document.createElement('canvas'); out.width = W; out.height = H; out.getContext('2d').drawImage(cv, 0, 0);
+  R.setSize(W0, H0, false); return out;
 }
 
 /** Copia el muñeco ya preparado: los pies en (0,0) del contexto. ppu = unidades del dibujo por metro. */

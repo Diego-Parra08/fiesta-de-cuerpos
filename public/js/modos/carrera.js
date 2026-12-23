@@ -27,7 +27,7 @@ const TEMA = {
 
 export function iniciar(vista) {
   ANCHO_PISTA = vista.init.anchoPista || ANCHO_BASE;
-  vista.car = { E: M.escena3d(), pistaHecha: null, foto: null, angulos: new Map(), coches: new Map(), cartel: null, avisos: [], miEspecial: null, decor: new Map(), tienda: null, firma: '' };
+  vista.car = { E: M.escena3d(), pistaHecha: null, foto: null, angulos: new Map(), coches: new Map(), cartel: null, avisos: [], miEspecial: null, decor: new Map(), tienda: null, firma: '', paso: 1 };
   crearTienda(vista);
 }
 
@@ -54,6 +54,8 @@ function crearTienda(vista) {
   (document.getElementById('pantalla-juego') || document.body).appendChild(d);
   vista.car.tienda = d;
   vista.car.firma = '';
+  // deslizar la lista con el dedo no es mover el joystick
+  for (const t of ['pointerdown', 'touchstart', 'touchmove']) d.addEventListener(t, (ev) => ev.stopPropagation(), { passive: true });
   d.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-acc]');
     if (!b || b.disabled) return;
@@ -66,67 +68,69 @@ function crearTienda(vista) {
       const e = vista.car.miEspecial === b.dataset.e ? null : b.dataset.e;
       vista.car.miEspecial = e;
       vista.enviarAccion({ t: 'especial', e });
-      vista.car.firma = '';
+      vista.car.firma = ''; pintarTienda(vista, vista.car.foto);
     } else if (acc === 'listo') vista.enviarAccion({ t: 'listo' });
-    else if (acc === 'info') { vista.car.info = b.dataset.txt; vista.car.firma = ''; pintarTienda(vista, vista.car.foto); }
+    else if (acc === 'paso') { vista.car.paso = Number(b.dataset.n); vista.car.firma = ''; pintarTienda(vista, vista.car.foto); }
   });
 }
 
+// Fotos de los 11 vehículos (con tu color), hechas una vez con el mismo motor 3D del juego
+function fotosVehiculos(vista) {
+  const C = vista.car, color = (vista.jugadoresSala.get(vista.miId) || {}).color || '#ff5a5f'; if (C.fotos && C.fotos.color === color) return C.fotos;
+  const F = { color }, R = C.E.renderer, esc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1.5, 0.1, 50), w = 330, h = 220;
+  try {
+    esc.add(new THREE.HemisphereLight(0xffffff, 0x8a8fb8, 2.4)); const sol = new THREE.DirectionalLight(0xfff2dc, 2.6); sol.position.set(3, 6, 5); esc.add(sol);
+    const pr = R.getPixelRatio(), fondo = R.getClearAlpha(); R.setPixelRatio(1); R.setSize(w, h, false); R.setClearColor(0x2b2a55, 1);
+    for (const id of Object.keys(vista.init.vehiculos)) {
+      const v = modeloVehiculo(id, color); v.rotation.y = 0.62; esc.add(v); const cj = new THREE.Box3().setFromObject(v), c = cj.getCenter(new THREE.Vector3()), t = cj.getSize(new THREE.Vector3()), d = Math.max(t.x / 1.5, t.y * 1.12, t.z * 0.7) * 2.55 + 0.7;
+      cam.position.set(c.x + d * 0.12, c.y + d * 0.36, c.z + d); cam.lookAt(c); R.render(esc, cam);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(R.domElement, 0, 0, w, h); F[id] = cv.toDataURL('image/webp', 0.86); esc.remove(v);
+    }
+    R.setPixelRatio(pr); R.setClearColor(0x000000, fondo); C.E.ancho = 0;                 // que la partida vuelva a su tamaño
+  } catch { /* sin fotos: se ven los emojis */ }
+  C.fotos = F; return F;
+}
+const PASOS = [['1', 'Vehículo'], ['2', 'Objetos'], ['3', 'Especial secreto']];
+const rayitas = (v, a, b) => { const n = Math.max(1, Math.min(5, Math.round((v - a) / (b - a) * 4) + 1)); return `<i class="tc-ray">${'<u></u>'.repeat(n)}${'<s></s>'.repeat(5 - n)}</i>`; };
+
 function pintarTienda(vista, f) {
-  const d = vista.car.tienda, I = vista.init;
+  const C = vista.car, d = C.tienda, I = vista.init;
   const yo = f.j.find((q) => q.id === vista.miId);
   if (!d || !yo) return;
   d.classList.remove('oculto');
-  if (f.tf < 0.2) vista.car.miEspecial = null;
-  const firma = JSON.stringify([yo.v, yo.inv, yo.din, yo.li, f.tt, f.oferta, vista.car.miEspecial, f.j.map((q) => q.li), vista.car.info]);
-  if (firma === vista.car.firma) return;
-  vista.car.firma = firma;
-  const huecos = I.vehiculos[yo.v].huecos || 3;
-  const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
-  const listos = f.j.filter((q) => q.li).map((q) => nombre(q.id));
-  const vehs = Object.entries(I.vehiculos).map(([id, v]) =>
-    `<button class="tc-veh ${yo.v === id ? 'sel' : ''}" data-acc="vehiculo" data-v="${id}"><span>${v.emoji}</span>${v.nombre}</button>`).join('');
-  const objs = Object.entries(I.objetos).map(([id, o]) => {
-    const puede = yo.din >= o.precio && yo.inv.length < huecos;
-    return `<button class="tc-obj" data-acc="comprar" data-o="${id}" ${puede ? '' : 'disabled'}><span>${o.emoji}</span>${o.nombre}<b>${o.precio}</b></button>`;
-  }).join('');
-  const slots = Array.from({ length: huecos }, (_, k) => yo.inv[k]
-    ? `<button class="tc-slot lleno" data-acc="vender" data-i="${k}" title="Tocar para devolver">${I.objetos[yo.inv[k]].emoji}</button>`
-    : '<span class="tc-slot"></span>').join('');
-  const esp = (f.oferta || []).map((id) => {
-    const e = I.especiales[id];
-    return `<button class="tc-esp ${vista.car.miEspecial === id ? 'sel' : ''}" data-acc="especial" data-e="${id}"><span>${e.emoji}</span><b>${e.nombre}</b><small>${e.desc}</small></button>`;
-  }).join('');
-  const v = I.vehiculos[yo.v];
-  d.innerHTML = `
-    <div class="tc-cab">
-      <span>Carrera ${f.n}/${I.carreras} · ${PISTAS[f.pista].nombre}</span>
-      <span class="tc-dinero">💰 ${yo.din}</span>
-      <span class="tc-tiempo">⏱ ${f.tt}s</span>
-    </div>
-    <div class="tc-cuerpo">
-      <div class="tc-col">
-        <h4>Vehículo</h4>
-        <div class="tc-vehs">${vehs}</div>
-        <p class="tc-desc">${v.emoji} <b>${v.nombre}:</b> ${v.desc}</p>
-      </div>
-      <div class="tc-col">
-        <h4>Tienda <small>(todos tenéis ${I.dinero})</small></h4>
-        <div class="tc-objs">${objs}</div>
-        <div class="tc-slots">${slots}</div>
-        <p class="tc-desc">${vista.car.info || 'Toca un hueco para devolver el objeto.'}</p>
-        <div class="tc-ayuda">${Object.values(I.objetos).map((o) => `<button data-acc="info" data-txt="${o.emoji} ${o.nombre}: ${o.desc}">${o.emoji}?</button>`).join('')}</div>
-      </div>
-      <div class="tc-col">
-        <h4>Especial secreto</h4>
-        <div class="tc-esps">${esp}</div>
-        <p class="tc-desc">Solo te lo llevas si <b>nadie más</b> lo elige.</p>
-      </div>
-    </div>
-    <div class="tc-pie">
-      <button class="btn ${yo.li ? 'gris' : ''}" data-acc="listo">${yo.li ? 'Esperando… (tocar para cambiar)' : '¡LISTO!'}</button>
-      <span>${listos.length ? '✓ ' + listos.join(', ') : ''}</span>
-    </div>`;
+  if (f.tf < 0.2) { C.miEspecial = null; C.paso = 1; }
+  const firma = JSON.stringify([yo.v, yo.inv, yo.din, yo.li, f.tt, f.oferta, C.miEspecial, f.j.map((q) => q.li), C.paso]);
+  if (firma === C.firma) return;
+  // (no se repinta la lista si solo ha cambiado el reloj: así no se corta el deslizar con el dedo)
+  const cuerpo = JSON.stringify([yo.v, yo.inv, yo.din, f.oferta, C.miEspecial, C.paso, yo.li]);
+  C.firma = firma;
+  const huecos = I.vehiculos[yo.v].huecos || 3, v = I.vehiculos[yo.v];
+  const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?', listos = f.j.filter((q) => q.li);
+  if (cuerpo !== C.firmaCuerpo) {
+    C.firmaCuerpo = cuerpo; const F = fotosVehiculos(vista), viejo = d.querySelector('.tc-hoja'), scroll = viejo && viejo.dataset.paso === String(C.paso) ? viejo.scrollTop : 0;
+    const hojas = {
+      1: () => `<div class="tc-reja tc-r-veh">${Object.entries(I.vehiculos).map(([id, q]) => `
+        <button class="tc-carta tc-veh ${yo.v === id ? 'sel' : ''}" data-acc="vehiculo" data-v="${id}">${F[id] ? `<img src="${F[id]}" alt="">` : `<span class="tc-emo">${q.emoji}</span>`}
+          <b>${q.nombre}</b><div class="tc-datos"><em>Velocidad</em>${rayitas(q.vmax, 8.6, 10.1)}<em>Aceleración</em>${rayitas(q.acel, 0.22, 0.42)}<em>Giro</em>${rayitas(q.giro, 0.055, 0.12)}</div></button>`).join('')}</div>`,
+      2: () => `<div class="tc-reja tc-r-obj">${Object.entries(I.objetos).map(([id, o]) => {
+        const lleno = yo.inv.length >= huecos, caro = yo.din < o.precio;
+        return `<button class="tc-carta tc-obj ${lleno || caro ? 'no' : ''}" data-acc="comprar" data-o="${id}" ${lleno || caro ? 'disabled' : ''}><span class="tc-emo">${o.emoji}</span><div><b>${o.nombre}</b><small>${o.desc}</small></div><span class="tc-precio">💰 ${o.precio}</span></button>`; }).join('')}</div>`,
+      3: () => `<div class="tc-reja tc-r-esp${(f.oferta || []).length > 8 ? ' muchos' : ''}">${(f.oferta || []).map((id) => { const e = I.especiales[id]; return `<button class="tc-carta tc-esp ${C.miEspecial === id ? 'sel' : ''}" data-acc="especial" data-e="${id}"><span class="tc-emo">${e.emoji}</span><div><b>${e.nombre}</b><small>${e.desc}</small></div></button>`; }).join('')}</div>`,
+    };
+    const ayuda = { 1: `${v.emoji} <b>${v.nombre}:</b> ${v.desc}`, 2: yo.inv.length ? 'Toca un objeto de abajo para devolverlo' : `Tienes ${I.dinero} monedas y ${huecos} huecos`, 3: 'Elige uno. Solo te lo llevas si <b>nadie más</b> lo pide' };
+    const slots = Array.from({ length: huecos }, (_, k) => yo.inv[k] ? `<button class="tc-slot lleno" data-acc="vender" data-i="${k}" title="Tocar para devolver">${I.objetos[yo.inv[k]].emoji}</button>` : '<span class="tc-slot"></span>').join('');
+    d.innerHTML = `
+      <div class="tc-cab"><span class="tc-tit">Carrera ${f.n}/${I.carreras} · ${PISTAS[f.pista].nombre}</span>
+        <div class="tc-pasos">${PASOS.map(([n, t]) => `<button class="${C.paso === Number(n) ? 'sel' : ''}" data-acc="paso" data-n="${n}"><b>${n}</b> ${t}${n === '3' && C.miEspecial ? ' ✓' : ''}</button>`).join('')}</div>
+        <span class="tc-tiempo"></span></div>
+      <div class="tc-hoja" data-paso="${C.paso}">${hojas[C.paso]()}</div>
+      <div class="tc-pie"><span class="tc-dinero">💰 ${yo.din}</span><div class="tc-slots">${slots}${C.miEspecial ? `<span class="tc-slot esp" title="Tu especial (si nadie más lo pide)">${I.especiales[C.miEspecial].emoji}</span>` : ''}</div>
+        <p class="tc-desc">${ayuda[C.paso]}</p>
+        ${C.paso < 3 && !yo.li ? `<button class="btn tc-sig" data-acc="paso" data-n="${C.paso + 1}">SIGUIENTE ▸</button>` : `<button class="btn ${yo.li ? 'gris' : ''}" data-acc="listo">${yo.li ? 'ESPERANDO…' : '¡LISTO!'}</button>`}</div>`;
+    d.querySelector('.tc-hoja').scrollTop = scroll;
+  }
+  d.querySelector('.tc-tiempo').innerHTML = `⏱ ${f.tt} s <small>✓ ${listos.length}/${f.j.length}</small>`;
+  d.querySelector('.tc-tiempo').title = listos.map((q) => nombre(q.id)).join(', ');
 }
 
 // ============================================================
@@ -157,9 +161,9 @@ function cosas3d(E) {
 }
 function pintarCosas(C, f, t) {
   const X = C.cosas, mon = X.monedas((f.mm || []).length), ac = X.aceites((f.ac || []).length), mu = X.muros((f.mu || []).length), mi = X.misiles((f.mi || []).length);
-  (f.mm || []).forEach(([x, y], i) => { mon[i].position.set(m(x), Math.sin(t * 3 + x) * 0.05, m(y)); mon[i].userData.e.rotation.y = t * 3 + x * 0.01; });
+  (f.mm || []).forEach(([x, y, k = 1], i) => { mon[i].position.set(m(x), Math.sin(t * 3 + x) * 0.05 + (1 - k) * 0.6, m(y)); mon[i].scale.setScalar(Math.max(0.02, k < 1 ? k * (1 + Math.sin(k * Math.PI) * 0.6) : 1)); mon[i].userData.e.rotation.y = t * 3 + x * 0.01; });
   (f.ac || []).forEach(([x, y], i) => ac[i].position.set(m(x), 0, m(y)));
-  (f.mu || []).forEach(([x, y, a], i) => { mu[i].position.set(m(x), 0.575, m(y)); mu[i].rotation.y = -a; });
+  (f.mu || []).forEach(([x, y, a, w], i) => { mu[i].position.set(m(x), 0.575, m(y)); mu[i].scale.x = w ? m(w) / 3 : 1; mu[i].rotation.y = -a; });
   (f.mi || []).forEach(([x, y, a], i) => { mi[i].position.set(m(x), 1.3, m(y)); mi[i].rotation.set(t * 8, -a, 0); mi[i].userData.f.scale.y = 0.7 + Math.random() * 0.6; });
 }
 
@@ -230,7 +234,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   ctx.translate(W / 2 + tx, H / 2 + ty);
   ctx.scale(escala, escala);
   ctx.translate(-C.cam.x, -C.cam.y);
-  for (const { p, d } of lista) { const ef = d.ef || {}; if (!ef.invertido && !ef.lento) continue; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ef.invertido ? '🔄' : '⚡', p.x, p.y - 125); }
+  for (const { p, d } of lista) { const ef = d.ef || {}; if (!ef.invertido && !ef.lento && !ef.patina && !ef.clavado && !ef.elefante) continue; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ef.clavado ? '🔒' : ef.invertido ? '🔄' : ef.elefante ? '🐘' : ef.patina ? '❄️' : '⚡', p.x, p.y - 125 - (ef.elefante ? 45 : 0)); }
   for (const { p } of lista) vista.dibujarNombre(ctx, { ...p, z: -88 });
   vista.dibujarParticulas(ctx, dt);
   vista.dibujarTextos(ctx, dt);
@@ -252,7 +256,7 @@ function vehiculo(C, vista, p, d, a, dif, dt, t) {
   c.fu.visible = !!ef.turbo; if (ef.turbo) c.fu.scale.set(0.8 + Math.random() * 0.7, 1, 1);
   const al = ef.fantasma ? 0.42 : 1; if (al !== c.alfa) { transparentar(c.v, al); c.alfa = al; }
   // caerse a la lava: se hunde dando vueltas
-  const cae = ef.caido ? Math.min(1, (1.4 - ef.caido) * 1.4) : 0; c.lad.scale.setScalar(Math.max(0.02, 1 - cae)); if (cae) c.giro.rotation.y += cae * 5; c.s.visible = !cae;
+  const cae = ef.caido ? Math.min(1, (1.4 - ef.caido) * 1.4) : 0; c.ele = (c.ele || 0) + ((ef.elefante ? 1 : 0) - (c.ele || 0)) * Math.min(1, dt * 7); c.lad.scale.setScalar(Math.max(0.02, 1 - cae) * (1 + c.ele * 0.65)); if (ef.oro && Math.random() < 0.35) vista.particulasEn(p.x, p.y, 1, ['#ffd23f', '#fff3b0'], 130); if (cae) c.giro.rotation.y += cae * 5; c.s.visible = !cae;
   if (d.v === 'cesped' && vel > 0.2 && Math.random() < 0.5) vista.particulasEn(p.x - Math.cos(a) * 40, p.y - Math.sin(a) * 40, 1, ['#52b788', '#95d5b2'], 80);
 }
 
@@ -289,7 +293,7 @@ function pantalla(ctx, vista, f, W, H, dt, L) {
     rotulo(ctx, `${yo.pu}º`, W - base * 0.12, H * 0.2, base * 0.12, yo.pu === 1 ? '#ffd23f' : '#ffffff');
     rotulo(ctx, `/${n}`, W - base * 0.03, H * 0.23, base * 0.05);
     rotulo(ctx, yo.ac ? '¡META!' : `Vuelta ${Math.min(I.vueltas, yo.vu + 1)}/${I.vueltas}`, W - base * 0.1, H * 0.31, base * 0.04);
-    rotulo(ctx, `🪙 ${yo.mo}`, x0 + 60, y0 + mh + 26, base * 0.045, '#ffd23f');
+    rotulo(ctx, `🪙 ${yo.mo}${yo.ef && yo.ef.oro ? ' x2' : ''}`, x0 + 60, y0 + mh + 26, base * 0.045, '#ffd23f');
   }
   if (f.f === 'salida') {
     const n = Math.max(1, 3 - Math.floor(f.tf));
@@ -322,7 +326,7 @@ function pantalla(ctx, vista, f, W, H, dt, L) {
       ctx.save(); ctx.font = `bold ${base * 0.042}px "Trebuchet MS", sans-serif`; ctx.textBaseline = 'middle';
       ctx.fillStyle = q.id === vista.miId ? '#ffd23f' : '#ffffff';
       ctx.textAlign = 'left'; ctx.fillText(`${u.puesto}º  ${nombre(q.id)}`, W * 0.2, y);
-      ctx.textAlign = 'right'; ctx.fillText(`+${u.pos} +${u.monedas}🪙   = ${q.pts}`, W * 0.8, y);
+      ctx.textAlign = 'right'; ctx.fillText(`+${u.pos}  +${u.mon ?? 0} (${u.monedas}🪙)   = ${q.pts}`, W * 0.8, y);
       ctx.restore();
     });
   }
@@ -338,7 +342,7 @@ export function efecto(vista, e) {
   const I = vista.init, soyYo = e.id === vista.miId;
   const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
   switch (e.t) {
-    case 'tienda': vista.car.miEspecial = null; vista.car.info = null; vista.car.firma = ''; return true;
+    case 'tienda': vista.car.miEspecial = null; vista.car.paso = 1; vista.car.firma = vista.car.firmaCuerpo = ''; return true;
     case 'especiales': {
       const mio = e.res.find((r) => r.piden.includes(vista.miId));
       if (mio) {
@@ -365,16 +369,20 @@ export function efecto(vista, e) {
       const es = I.especiales[e.e];
       aviso(vista, soyYo ? `${es.emoji} ¡${es.nombre}!` : `${es.emoji} ${nombre(e.id)} usa ${es.nombre}`, '#b388ff');
       sonido.poder?.();
+      if (e.e === 'onda') { vista.particulasEn(e.x, e.y, 40, ['#ffd23f', '#ffffff', '#ff7b2e'], 760); vista.temblor = Math.max(vista.temblor, 14); sonido.boom?.(0.8); }
+      if (e.e === 'oro') vista.particulasEn(e.x, e.y, 24, ['#ffd23f', '#fff3b0'], 420);
+      if (e.e === 'frio' && !soyYo) aviso(vista, '❄️ ¡Te patinan las ruedas!', '#9be7ff');
       return true;
     }
+    case 'cambiazo': vista.particulasEn(e.x, e.y, 16, ['#b388ff', '#ffffff'], 320); vista.particulasEn(e.x2, e.y2, 16, ['#b388ff', '#ffffff'], 320); sonido.portal?.(); if (soyYo || e.a === vista.miId) { vista.car.cam = null; vibrar(150); } if (e.a === vista.miId) aviso(vista, `🌀 ¡${nombre(e.id)} te ha robado el sitio!`, '#ff8080'); return true;
     case 'te': {
       if (e.a !== vista.miId) return true;
-      const txt = e.que === 'misil' ? `🎯 ¡${nombre(e.de)} te ha lanzado un misil!` : `🔄 ${nombre(e.de)} te ha invertido los controles`;
+      const txt = e.que === 'misil' ? `🎯 ¡${nombre(e.de)} te ha lanzado un misil!` : e.que === 'freno' ? `🔒 ¡${nombre(e.de)} te ha echado el freno de mano!` : `🔄 ${nombre(e.de)} te ha invertido los controles`;
       aviso(vista, txt, '#ff8080'); vibrar(150); sonido.alarma?.();
       return true;
     }
     case 'trompo':
-      vista.texto(e.que === 'aceite' ? '¡RESBALÓN!' : e.que === 'misil' ? '¡BOOM!' : '¡TROMPO!', e.x, e.y - 100, '#ffd23f');
+      vista.texto(e.que === 'aceite' ? '¡RESBALÓN!' : e.que === 'misil' ? '¡BOOM!' : e.que === 'elefante' ? '¡APLASTADO!' : e.que === 'onda' ? '¡FUERA!' : '¡TROMPO!', e.x, e.y - 100, '#ffd23f');
       if (soyYo) { vibrar(200); if (e.de && e.de !== vista.miId && e.que === 'aceite') aviso(vista, `🛢️ Has pisado el aceite de ${nombre(e.de)}`, '#ff8080'); }
       sonido.plof(0.7);
       return true;

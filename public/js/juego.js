@@ -56,6 +56,7 @@ export class VistaJuego {
     this.jugadoresSala = new Map();   // id -> {nombre, color, sombrero, cara, equipo}
     this.coloresEquipo = new Map();
     window.addEventListener('resize', () => this.ajustarTamano());
+    window.addEventListener('orientationchange', () => { for (const ms of [60, 300, 800]) setTimeout(() => this.ajustarTamano(), ms); });
   }
 
   empezar(init, miId) {
@@ -374,6 +375,9 @@ export class VistaJuego {
 
   dibujar(estado, dt) {
     const ctx = this.ctx;
+    // Hay móviles que avisan del giro ANTES de haber girado del todo: si nos fiamos del aviso,
+    // el juego se queda con las medidas de vertical y se ve torcido. Lo comprobamos siempre.
+    if (this.canvas.clientWidth !== this.ancho || this.canvas.clientHeight !== this.alto) this.ajustarTamano();
     const { ancho: W, alto: H } = this;
     if (W === 0 || H === 0) { this.ajustarTamano(); return; }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

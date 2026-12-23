@@ -340,11 +340,11 @@ export function modeloArma(tipo) {
   return fusionarArma(g, quedan);
 }
 function fusionarArma(g, quedan) { const u = g.userData; fusionar(g, quedan); g.userData = u; return g; }
-export function flechaModelo() {
-  const f = new THREE.Group(), L = (c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide });
-  const a = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.72, 6), L(0xd9b98a)); a.rotation.z = Math.PI / 2; f.add(a);
-  const p = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.06, 6), L(0xb9c2cc)); p.rotation.z = -Math.PI / 2; p.position.x = 0.385; f.add(p);
-  for (let k = 0; k < 3; k++) { const q = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.035), L(k ? 0xf4f4f4 : 0xff4d6d)); const h = new THREE.Group(); h.rotation.x = k * 2.094; q.position.set(-0.3, 0.022, 0); h.add(q); f.add(h); }
+export function flechaModelo(g = 1) {            // g = grosor (las que vuelan van más gordas: si no, de lejos ni se ven)
+  const f = new THREE.Group(), L = (c) => new THREE.MeshLambertMaterial({ color: c, emissive: g > 1 ? c : 0, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+  const a = new THREE.Mesh(new THREE.CylinderGeometry(0.0065 * g, 0.0065 * g, 0.72, 6), L(g > 1 ? 0xf0d9a8 : 0xd9b98a)); a.rotation.z = Math.PI / 2; f.add(a);
+  const p = new THREE.Mesh(new THREE.ConeGeometry(0.017 * g, 0.06 * g, 6), L(0xb9c2cc)); p.rotation.z = -Math.PI / 2; p.position.x = 0.385; f.add(p);
+  for (let k = 0; k < 3; k++) { const q = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.035 * g), L(k ? 0xffffff : 0xff2f55)), h = new THREE.Group(); h.rotation.x = k * 2.094; q.position.set(-0.28, 0.02 * g, 0); h.add(q); f.add(h); }
   return f;
 }
 

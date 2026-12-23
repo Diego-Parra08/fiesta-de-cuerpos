@@ -13,6 +13,7 @@ import { sonido, vibrar } from '../audio.js';
 import { estrella, dibujarAccesorios } from '../personaje.js';
 import { dibujarTitere, MIEMBROS } from '../titere.js';
 import { dibujarBocadillo } from '../emotes.js';
+import * as D3 from '../decorado3d.js';
 
 const LINEA = '#1b1b2f';
 const NOMBRE_PARTE = { bi: 'BRAZO IZQ.', bd: 'BRAZO DER.', pi: 'PIERNA IZQ.', pd: 'PIERNA DER.' };
@@ -93,8 +94,7 @@ export function dibujarEspecial(ctx, vista, _estado, dt, W, H) {
   mr.cam.y += (objY - mr.cam.y) * Math.min(1, dt * 3);
   const cx = mr.cam.x, cy = mr.cam.y;
 
-  dibujarCielo(ctx, C, cx, W, H, s);
-  dibujarTema(ctx, C, cx, W, H, s, H * 0.55 + (C.sueloY - cy) * s);
+  const yS = H * 0.55 + (C.sueloY - cy) * s; if (!D3.fondo(ctx, idFondo(C), cx, W, H, s, yS, vista.dpr, performance.now() / 1000)) { dibujarCielo(ctx, C, cx, W, H, s); dibujarTema(ctx, C, cx, W, H, s, yS); }
 
   ctx.save();
   ctx.translate(W / 2, H * 0.55);
@@ -103,6 +103,7 @@ export function dibujarEspecial(ctx, vista, _estado, dt, W, H) {
   ctx.translate(-cx, -cy);
   const visible = { x0: cx - W / 2 / s - 100, x1: cx + W / 2 / s + 100 };
 
+  dibujarTelon(ctx, C, visible, cy, H / s);
   dibujarDecorFondo(ctx, C, yo, visible);
   dibujarTerreno(ctx, C, visible);
   dibujarPlataformas(ctx, C, e.tj);
@@ -291,107 +292,85 @@ function dibujarCastillo(ctx, x, b, s, n) {
   }
 }
 
+// madera redonda (postes, peldaños…): un degradado a lo ancho
+const palo = (ctx, x, y, w, h, claro = '#e0a866', medio = '#b9793c', osc = '#6d3f1a') => { const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, medio); g.addColorStop(0.3, claro); g.addColorStop(1, osc); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.25); ctx.fill(); };
+const metal = (ctx, x0, y0, x1, y1, c = ['#eef3fa', '#aab3c6', '#5d6680']) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, c[1]); g.addColorStop(0.3, c[0]); g.addColorStop(1, c[2]); return g; };
+const ORO = ['#fff3b8', '#ffc93a', '#a86a0c'];
+// el telón del teatro tapa lo que hay antes del principio y después del final
+function dibujarTelon(ctx, C, v, cy, alto) {
+  const fin = Math.max(...C.suelo.map((r) => r.x + r.w)), y0 = cy - alto, h = alto * 2, pinta = (x0, x1, dir) => {
+    const p = 46; for (let x = x0; x < x1; x += p) { const g = ctx.createLinearGradient(x, 0, x + p, 0); g.addColorStop(0, '#5a0a1c'); g.addColorStop(0.35, '#d1243f'); g.addColorStop(0.6, '#a5152f'); g.addColorStop(1, '#4a0716'); ctx.fillStyle = g; ctx.fillRect(x, y0, p + 0.6, h); }
+    const b = dir > 0 ? x1 - 14 : x0; ctx.fillStyle = metal(ctx, b, 0, b + 14, 0, ORO); ctx.fillRect(b, y0, 14, h); for (let y = Math.floor(y0 / 18) * 18; y < y0 + h; y += 18) { ctx.fillStyle = '#ffd86a'; ctx.beginPath(); ctx.arc(b + 7, y, 5, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(120,70,0,0.5)'; ctx.beginPath(); ctx.arc(b + 8, y + 2, 3, 0, 7); ctx.fill(); }
+  };
+  if (v.x0 < -60) pinta(-60 - 46 * Math.ceil((-60 - v.x0) / 46 + 1), -60, 1); if (v.x1 > fin) pinta(fin, v.x1 + 60, -1);
+}
+function letrero(ctx, txt, x, y, tam, fondo = '#c98a4b') { ctx.font = `bold ${tam}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const w = ctx.measureText(txt).width + tam * 1.4, h = tam * 1.7; ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.roundRect(x - w / 2 + 3, y - h / 2 + 4, w, h, 7); ctx.fill(); const g = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2); g.addColorStop(0, '#f0bd7c'); g.addColorStop(0.15, fondo); g.addColorStop(1, '#8a5426'); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 7); ctx.fill(); ctx.strokeStyle = LINEA; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#5a3416'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s * (w / 2 - 7), y, 2.6, 0, 7); ctx.fill(); } ctx.lineJoin = 'round'; ctx.lineWidth = tam * 0.22; ctx.strokeStyle = '#4a2a10'; ctx.strokeText(txt, x, y + 1); ctx.fillStyle = '#fff3d0'; ctx.fillText(txt, x, y + 1); ctx.textBaseline = 'alphabetic'; }
+
 function dibujarDecorFondo(ctx, C, yo, v) {
-  // nubes / farolillos
+  const t = performance.now() / 1000;
   for (const d of C.decor) {
-    if (d.tipo === 'salida') {
-      ctx.fillStyle = '#ffffff';
-      for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? '#1b1b2f' : '#ffffff'; ctx.fillRect(d.x - 4, C.sueloY - 16 * (k + 1), 8, 16); }
-      ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 22px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('SALIDA', d.x, C.sueloY - 150);
-    }
+    if (d.x > v.x1 + 200 || d.x + (d.w || 0) < v.x0 - 200) continue;
+    if (d.tipo === 'salida') { palo(ctx, d.x - 6, C.sueloY - 150, 12, 150); letrero(ctx, 'SALIDA', d.x, C.sueloY - 140, 21); }
     if (d.tipo === 'foso') {
-      ctx.fillStyle = '#1b1b2f'; ctx.fillRect(d.x, C.sueloY, d.w, 600);
-      ctx.fillStyle = '#ff4d6d';
-      for (let x = d.x + 10; x < d.x + d.w; x += 30) { ctx.beginPath(); ctx.moveTo(x, C.sueloY + 260); ctx.lineTo(x + 15, C.sueloY + 220); ctx.lineTo(x + 30, C.sueloY + 260); ctx.fill(); }
+      const g = ctx.createLinearGradient(0, C.sueloY, 0, C.sueloY + 300); g.addColorStop(0, '#2a1f3f'); g.addColorStop(0.5, '#120b20'); g.addColorStop(1, '#3a0a1c'); ctx.fillStyle = g; ctx.fillRect(d.x, C.sueloY, d.w, 600);
+      for (let x = d.x + 4; x < d.x + d.w - 8; x += 28) { ctx.fillStyle = metal(ctx, x, 0, x + 28, 0); ctx.beginPath(); ctx.moveTo(x, C.sueloY + 262); ctx.lineTo(x + 14, C.sueloY + 196); ctx.lineTo(x + 28, C.sueloY + 262); ctx.fill(); }
+      const s = ctx.createLinearGradient(d.x, 0, d.x + 34, 0); s.addColorStop(0, 'rgba(0,0,0,0.6)'); s.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = s; ctx.fillRect(d.x, C.sueloY, 34, 600);
     }
-    if (d.tipo === 'escalera') {
-      ctx.strokeStyle = '#8d5524'; ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.moveTo(d.x - 12, d.y1); ctx.lineTo(d.x - 12, d.y2); ctx.moveTo(d.x + 12, d.y1); ctx.lineTo(d.x + 12, d.y2); ctx.stroke();
-    }
-    if (d.tipo === 'poste') {
-      ctx.fillStyle = '#8d5524'; ctx.fillRect(d.x - 5, d.y, 10, C.sueloY - d.y);
-    }
-    if (d.tipo === 'horca') {
-      ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 12; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(d.x - 90, C.sueloY); ctx.lineTo(d.x - 90, d.y - 10); ctx.lineTo(d.x + 10, d.y - 10); ctx.stroke();
-      ctx.lineCap = 'butt';
-    }
+    if (d.tipo === 'escalera') for (const s of [-16, 9]) palo(ctx, d.x + s, Math.min(d.y1, d.y2), 8, Math.abs(d.y2 - d.y1));
+    if (d.tipo === 'poste') { palo(ctx, d.x - 6, d.y, 12, C.sueloY - d.y); ctx.fillStyle = '#8a5426'; ctx.beginPath(); ctx.roundRect(d.x - 20, C.sueloY - 10, 40, 10, 4); ctx.fill(); }
+    if (d.tipo === 'horca') { palo(ctx, d.x - 97, d.y - 16, 14, C.sueloY - d.y + 16); ctx.save(); ctx.translate(d.x - 97, d.y - 17); const g = ctx.createLinearGradient(0, 0, 0, 14); g.addColorStop(0, '#e0a866'); g.addColorStop(1, '#6d3f1a'); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(0, 0, 116, 14, 4); ctx.fill(); ctx.strokeStyle = '#8a5426'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(10, 52); ctx.lineTo(46, 12); ctx.stroke(); ctx.restore(); }
   }
-  // meta
-  if (C.meta) {
-    const x = C.meta.x;
-    ctx.fillStyle = '#ffffff';
-    for (let k = 0; k < 12; k++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (k + j) % 2 ? '#1b1b2f' : '#ffffff'; ctx.fillRect(x - 10 + j * 10, C.sueloY - 16 * (k + 1), 10, 16); }
-    ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 30px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('META', x, C.sueloY - 210);
+  // meta: arco con la pancarta de cuadros y banderines
+  if (C.meta && C.meta.x < v.x1 + 200) {
+    const x = C.meta.x, y = C.sueloY; for (const s of [-74, 62]) { ctx.fillStyle = metal(ctx, x + s, 0, x + s + 12, 0, ['#ffffff', '#ff7a8f', '#a31233']); ctx.fillRect(x + s, y - 218, 12, 218); ctx.fillStyle = 'rgba(255,255,255,0.85)'; for (let k = 0; k < 7; k++) ctx.fillRect(x + s, y - 206 + k * 30, 12, 12); }
+    ctx.save(); ctx.translate(x, y - 218); for (let j = 0; j < 3; j++) for (let k = 0; k < 14; k++) { const o = Math.sin(t * 3 + k * 0.6) * 2.4; ctx.fillStyle = (j + k) % 2 ? '#1b1b2f' : '#ffffff'; ctx.fillRect(-77 + k * 11, j * 11 + o, 11.4, 11.4); } ctx.restore(); letrero(ctx, 'META', x, y - 240, 30, '#e2b13a');
+    for (let k = 0; k < 9; k++) { ctx.fillStyle = ['#ff4d6d', '#ffd23f', '#4cc9f0', '#7ae582'][k % 4]; const bx = x - 66 + k * 16.5, o = Math.sin(t * 4 + k) * 2; ctx.beginPath(); ctx.moveTo(bx - 6, y - 182 + 0); ctx.lineTo(bx + 6, y - 182); ctx.lineTo(bx + o, y - 166); ctx.fill(); }
   }
   // ventanilla de entrega de la bandeja
   for (const m of C.mesas) {
     if (m.tipo === 'nido') {
       // el nido del huevo: una cesta de paja con un recuadro encima
-      ctx.fillStyle = '#c9a227'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(m.x + m.w / 2, m.y + 8, m.w / 2, 16, 0, 0, Math.PI); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#8d5524'; ctx.fillRect(m.x + m.w / 2 - 5, m.y + 20, 10, C.sueloY - m.y - 20);
+      palo(ctx, m.x + m.w / 2 - 6, m.y + 16, 12, C.sueloY - m.y - 16);
+      const nx = m.x + m.w / 2, ng = ctx.createLinearGradient(0, m.y, 0, m.y + 26); ng.addColorStop(0, '#e8c25a'); ng.addColorStop(1, '#8a6418'); ctx.fillStyle = ng; ctx.strokeStyle = LINEA; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(nx, m.y + 6, m.w / 2, 20, 0, 0, Math.PI); ctx.fill(); ctx.stroke(); for (let k = 0; k < 26; k++) { ctx.strokeStyle = k % 2 ? '#f6dc8a' : '#9a7220'; ctx.lineWidth = 1.6; const a = nx - m.w / 2 + 6 + (k * 37 % 100) / 100 * (m.w - 12), b = m.y + 3 + (k * 53 % 100) / 100 * 13; ctx.beginPath(); ctx.moveTo(a - 9, b + (k % 3) - 1); ctx.lineTo(a + 9, b - (k % 4) + 2); ctx.stroke(); }
       ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fillRect(m.x, m.y - 80, m.w, 90);
       ctx.setLineDash([8, 6]); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.strokeRect(m.x, m.y - 80, m.w, 90); ctx.setLineDash([]);
       ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('¡AQUÍ EL HUEVO!', m.x + m.w / 2, m.y - 92);
+      letrero(ctx, '¡AQUÍ EL HUEVO!', m.x + m.w / 2, m.y - 100, 15);
       continue;
     }
     if (m.tipo !== 'entregar') continue;
-    ctx.fillStyle = '#6d4c41'; ctx.fillRect(m.x - 10, m.y - 100, 10, 100 + (C.sueloY - m.y)); ctx.fillRect(m.x + m.w, m.y - 100, 10, 100 + (C.sueloY - m.y));
-    ctx.fillRect(m.x - 10, m.y - 108, m.w + 20, 14);
+    palo(ctx, m.x - 11, m.y - 100, 11, 100 + (C.sueloY - m.y)); palo(ctx, m.x + m.w, m.y - 100, 11, 100 + (C.sueloY - m.y));
+    for (let k = 0, n = Math.ceil((m.w + 36) / 15); k < n; k++) { ctx.fillStyle = k % 2 ? '#ffffff' : '#e2483d'; ctx.beginPath(); ctx.moveTo(m.x - 12 + k * (m.w + 24) / n, m.y - 122); ctx.lineTo(m.x - 12 + (k + 1) * (m.w + 24) / n, m.y - 122); ctx.lineTo(m.x - 18 + (k + 1) * (m.w + 36) / n, m.y - 96); ctx.arc(m.x - 18 + (k + 0.5) * (m.w + 36) / n, m.y - 96, (m.w + 36) / n / 2, 0, Math.PI); ctx.fill(); }
     ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fillRect(m.x, m.y - 80, m.w, 90);
     ctx.setLineDash([8, 6]); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.strokeRect(m.x, m.y - 80, m.w, 90); ctx.setLineDash([]);
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('¡AQUÍ EL VASO!', m.x + m.w / 2, m.y - 116);
+    letrero(ctx, '¡AQUÍ EL VASO!', m.x + m.w / 2, m.y - 142, 15);
   }
 }
 
 // ---------- suelo, piedras, maderas, repisas ----------
 function dibujarTerreno(ctx, C, v) {
+  const id = idFondo(C);
   for (const r of C.suelo) {
     if (r.x > v.x1 || r.x + r.w < v.x0) continue;
-    const h = Math.min(r.h, 700);
-    if (r.tipo === 'tierra') {
-      ctx.fillStyle = '#8d5524'; ctx.fillRect(r.x, r.y, r.w, h);
-      ctx.fillStyle = '#6d3f1a';
-      for (let x = r.x + 20; x < r.x + r.w - 10; x += 55) ctx.fillRect(x, r.y + 40 + ((x * 7) % 60), 10, 8);
-      ctx.fillStyle = '#7bc96f'; ctx.fillRect(r.x, r.y, r.w, 16);
-      ctx.fillStyle = '#5fa855'; for (let x = r.x; x < r.x + r.w; x += 14) { ctx.beginPath(); ctx.moveTo(x, r.y + 16); ctx.lineTo(x + 7, r.y + 24); ctx.lineTo(x + 14, r.y + 16); ctx.fill(); }
-    } else if (r.tipo === 'piedra') {
-      ctx.fillStyle = '#8a8fa3'; ctx.fillRect(r.x, r.y, r.w, h);
-      ctx.strokeStyle = '#6b7085'; ctx.lineWidth = 3;
-      for (let y = r.y, fila = 0; y < r.y + h; y += 30, fila++) {
-        ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke();
-        for (let x = r.x + (fila % 2) * 30; x < r.x + r.w; x += 60) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.min(y + 30, r.y + h)); ctx.stroke(); }
-      }
-      ctx.fillStyle = '#a5aabd'; ctx.fillRect(r.x, r.y, r.w, 8);
-    } else if (r.tipo === 'madera' || r.tipo === 'mesa') {
-      ctx.fillStyle = '#c68642'; ctx.fillRect(r.x, r.y, r.w, h);
-      ctx.strokeStyle = '#8d5524'; ctx.lineWidth = 3; ctx.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, h - 3);
-    } else if (r.tipo === 'repisa') {
-      ctx.fillStyle = '#c68642'; ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.strokeStyle = '#8d5524'; ctx.lineWidth = 2; ctx.strokeRect(r.x, r.y, r.w, r.h);
-    }
-    ctx.strokeStyle = LINEA; ctx.lineWidth = 4;
-    if (r.tipo !== 'tierra') ctx.strokeRect(r.x, r.y, r.w, h);
+    const h = Math.min(r.h, 1400);
+    if (r.tipo === 'tierra') { D3.suelo(ctx, id, r, Math.min(h, 700), v); continue; }
+    if (r.tipo === 'repisa') { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(r.x + 3, r.y + r.h, r.w - 2, 5); }
+    D3.bloque(ctx, r.tipo === 'piedra' ? 'piedra' : 'madera', r, r.tipo === 'repisa' ? r.h : h, v);
+    ctx.strokeStyle = LINEA; ctx.lineWidth = r.tipo === 'repisa' ? 2.5 : 4; ctx.strokeRect(r.x, r.y, r.w, r.tipo === 'repisa' ? r.h : h);
   }
   // peldaños
-  ctx.strokeStyle = '#c68642'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-  for (const p of C.peldanos) { ctx.beginPath(); ctx.moveTo(p.x - 14, p.y); ctx.lineTo(p.x + 14, p.y); ctx.stroke(); }
-  ctx.lineCap = 'butt';
+  for (const p of C.peldanos) { const g = ctx.createLinearGradient(0, p.y - 5, 0, p.y + 5); g.addColorStop(0, '#ffd99a'); g.addColorStop(0.4, '#d6964e'); g.addColorStop(1, '#7a4618'); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.roundRect(p.x - 19, p.y - 2, 38, 10, 5); ctx.fill(); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(p.x - 19, p.y - 5, 38, 10, 5); ctx.fill(); ctx.strokeStyle = LINEA; ctx.lineWidth = 1.8; ctx.stroke(); }
 }
 
 function dibujarPlataformas(ctx, C, tj) {
   for (const p of C.plataformas) {
-    const cx = p.cx + p.amp * Math.sin((2 * Math.PI * tj) / p.per + p.fase);
-    const x = cx - p.w / 2;
-    ctx.fillStyle = '#ffd23f'; ctx.fillRect(x, p.y, p.w, p.h);
-    ctx.fillStyle = LINEA;
-    for (let k = 0; k < p.w; k += 24) ctx.fillRect(x + k, p.y + p.h - 8, 12, 8);
-    ctx.strokeStyle = LINEA; ctx.lineWidth = 4; ctx.strokeRect(x, p.y, p.w, p.h);
+    const cx = p.cx + p.amp * Math.sin((2 * Math.PI * tj) / p.per + p.fase), x = cx - p.w / 2;
+    // cuelga de dos cadenas
+    for (const q of [x + 12, x + p.w - 12]) for (let y = p.y - 6, k = 0; y > p.y - 520; y -= 10, k++) { ctx.strokeStyle = k % 2 ? '#8b93a8' : '#c5ccda'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.ellipse(q, y, k % 2 ? 1.4 : 3.6, 6, 0, 0, 7); ctx.stroke(); }
+    const g = ctx.createLinearGradient(0, p.y, 0, p.y + p.h); g.addColorStop(0, '#fff0a8'); g.addColorStop(0.3, '#ffcb2e'); g.addColorStop(1, '#c98a10'); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 4, p.y + p.h, p.w - 4, 6); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, p.y, p.w, p.h, 5); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x, p.y + p.h - 10, p.w, 10, [0, 0, 5, 5]); ctx.clip(); ctx.fillStyle = '#23233a'; for (let k = -12; k < p.w + 12; k += 24) { ctx.beginPath(); ctx.moveTo(x + k, p.y + p.h); ctx.lineTo(x + k + 12, p.y + p.h); ctx.lineTo(x + k + 20, p.y + p.h - 10); ctx.lineTo(x + k + 8, p.y + p.h - 10); ctx.fill(); } ctx.restore();
+    ctx.strokeStyle = LINEA; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.roundRect(x, p.y, p.w, p.h, 5); ctx.stroke(); ctx.fillStyle = '#8a93a8'; for (const q of [x + 12, x + p.w - 12]) { ctx.beginPath(); ctx.arc(q, p.y, 5, 0, 7); ctx.fill(); ctx.lineWidth = 2; ctx.stroke(); }
   }
 }
 
@@ -403,17 +382,16 @@ function dibujarPuertas(ctx, C, yo) {
     ctx.save();
     ctx.beginPath(); ctx.rect(p.x - 4, C.sueloY - 400, p.w + 8, 400); ctx.clip();
     if (p.tipo === 'puerta') {
-      ctx.fillStyle = '#a0522d'; ctx.fillRect(p.x, y, p.w, p.h);
-      ctx.strokeStyle = '#6d3f1a'; ctx.lineWidth = 3;
-      for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(p.x, y + (p.h * k) / 4); ctx.lineTo(p.x + p.w, y + (p.h * k) / 4); ctx.stroke(); }
+      D3.bloque(ctx, 'madera', { x: p.x, y, w: p.w, h: p.h }, p.h, null); ctx.fillStyle = 'rgba(70,30,8,0.4)'; ctx.fillRect(p.x, y, p.w, p.h);
+      for (let k = 0; k < 3; k++) { const b = y + p.h * (0.1 + k * 0.36); ctx.fillStyle = metal(ctx, 0, b, 0, b + 13, ['#9aa3ba', '#6b7389', '#2e3345']); ctx.fillRect(p.x - 2, b, p.w + 4, 13); ctx.fillStyle = '#d5dbe8'; ctx.beginPath(); ctx.arc(p.x + p.w * 0.25, b + 6.5, 2.4, 0, 7); ctx.arc(p.x + p.w * 0.75, b + 6.5, 2.4, 0, 7); ctx.fill(); }
       // cerradura
       const cy = p.cerradura.y - p.h * prog;
-      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(p.x, cy, 14, 0, 7); ctx.fill();
+      { const g = ctx.createRadialGradient(p.x - 5, cy - 6, 1, p.x, cy, 15); g.addColorStop(0, ORO[0]); g.addColorStop(0.5, ORO[1]); g.addColorStop(1, ORO[2]); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, cy, 14, 0, 7); ctx.fill(); }
       ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(p.x, cy - 3, 4, 0, 7); ctx.fill(); ctx.fillRect(p.x - 2, cy, 4, 8);
     } else if (p.tipo === 'reja') {
-      ctx.strokeStyle = '#555a6e'; ctx.lineWidth = 6;
-      for (let k = 0; k <= p.w; k += 12) { ctx.beginPath(); ctx.moveTo(p.x + k, y); ctx.lineTo(p.x + k, y + p.h); ctx.stroke(); }
-      ctx.fillStyle = '#555a6e'; ctx.fillRect(p.x - 4, y + p.h - 14, p.w + 8, 14);
+      for (let k = 0; k <= p.w; k += 12) { ctx.fillStyle = metal(ctx, p.x + k - 3.5, 0, p.x + k + 3.5, 0, ['#aeb6cc', '#737b92', '#33384a']); ctx.fillRect(p.x + k - 3.5, y, 7, p.h); }
+      for (let q = 0.12; q < 1; q += 0.27) { ctx.fillStyle = metal(ctx, 0, y + p.h * q, 0, y + p.h * q + 8, ['#aeb6cc', '#737b92', '#33384a']); ctx.fillRect(p.x - 3, y + p.h * q, p.w + 6, 8); }
+      ctx.fillStyle = '#4a5066'; ctx.fillRect(p.x - 4, y + p.h - 14, p.w + 8, 14);
     } else {
       // puerta de la meta: cuadros
       for (let k = 0; k < p.h / 15; k++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (k + j) % 2 ? '#1b1b2f' : '#ffffff'; ctx.fillRect(p.x + j * 15, y + k * 15, 15, 15); }
@@ -429,16 +407,14 @@ function dibujarObjetos(ctx, C, yo, tj) {
   // palancas
   C.palancas.forEach((pc, i) => {
     const a = yo.pa[i] ?? -1.1;
-    ctx.fillStyle = '#555a6e'; ctx.fillRect(pc.x - 22, pc.y, 44, C.sueloY - pc.y);
-    ctx.strokeStyle = LINEA; ctx.lineWidth = 4; ctx.strokeRect(pc.x - 22, pc.y, 44, C.sueloY - pc.y);
+    ctx.fillStyle = metal(ctx, pc.x - 24, 0, pc.x + 24, 0, ['#b9c2d8', '#7d869e', '#3a4056']); ctx.beginPath(); ctx.roundRect(pc.x - 24, pc.y, 48, C.sueloY - pc.y, [9, 9, 0, 0]); ctx.fill(); ctx.strokeStyle = LINEA; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = '#23283a'; ctx.beginPath(); ctx.roundRect(pc.x - 17, pc.y + 14, 34, 22, 4); ctx.fill();
+    for (let k = 0; k < 4; k++) { ctx.fillStyle = k % 2 ? '#23233a' : '#ffcb2e'; ctx.fillRect(pc.x - 22 + k * 11, C.sueloY - 13, 11, 9); } const luzP = a >= 1 ? '#7ae582' : '#ff4d6d'; { const g = ctx.createRadialGradient(pc.x, pc.y + 48, 1, pc.x, pc.y + 48, 16); g.addColorStop(0, luzP); g.addColorStop(1, luzP + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pc.x, pc.y + 48, 16, 0, 7); ctx.fill(); ctx.fillStyle = luzP; ctx.beginPath(); ctx.arc(pc.x, pc.y + 48, 5, 0, 7); ctx.fill(); }
     const hx = pc.x + Math.sin(a) * pc.largo, hy = pc.y - Math.cos(a) * pc.largo;
-    ctx.strokeStyle = '#8a8fa3'; ctx.lineWidth = 9; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(pc.x, pc.y); ctx.lineTo(hx, hy); ctx.stroke(); ctx.lineCap = 'butt';
-    ctx.fillStyle = a >= 1 ? '#7ae582' : '#ff4d6d'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(hx, hy, 11, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.lineCap = 'round'; for (const [w, c, d] of [[12, LINEA, 0], [8, '#8a93a8', 0], [2.6, '#eef3fa', -1.8]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(pc.x + d, pc.y); ctx.lineTo(hx + d, hy); ctx.stroke(); } ctx.lineCap = 'butt';
+    { const g = ctx.createRadialGradient(hx - 4, hy - 5, 1, hx, hy, 14); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, a >= 1 ? '#7ae582' : '#ff5a78'); g.addColorStop(1, a >= 1 ? '#1f8f4a' : '#a01232'); ctx.fillStyle = g; ctx.strokeStyle = LINEA; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(hx, hy, 13, 0, 7); ctx.fill(); ctx.stroke(); }
     // indicador
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-    if (a < 1) ctx.fillText('2 MANOS →', pc.x, pc.y + 30);
+    if (a < 1) { ctx.font = 'bold 11px "Trebuchet MS", sans-serif'; ctx.fillText('2 ✋ →', pc.x, pc.y + 29); }
   });
   // campanas
   C.campanas.forEach((cb, i) => {
@@ -448,8 +424,8 @@ function dibujarObjetos(ctx, C, yo, tj) {
     ctx.beginPath(); ctx.moveTo(cb.x, cb.y); ctx.lineTo(c[0], c[1]); ctx.stroke();
     const ang = Math.atan2(c[0] - cb.x, c[1] - cb.y);
     ctx.save(); ctx.translate(c[0], c[1]); ctx.rotate(-ang);
-    ctx.fillStyle = c[2] ? '#7ae582' : '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(-10, -14); ctx.quadraticCurveTo(-12, 8, -22, 14); ctx.lineTo(22, 14); ctx.quadraticCurveTo(12, 8, 10, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = metal(ctx, -24, 0, 24, 0, c[2] ? ['#eaffd8', '#7ae582', '#1f8f4a'] : ORO); ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, -21, 6, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-9, -17); ctx.bezierCurveTo(-17, -10, -13, 6, -25, 15); ctx.quadraticCurveTo(0, 22, 25, 15); ctx.bezierCurveTo(13, 6, 17, -10, 9, -17); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.strokeStyle = 'rgba(110,60,0,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-17, 8); ctx.quadraticCurveTo(0, 13, 17, 8); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.ellipse(-6, -3, 2.6, 9, 0.12, 0, 7); ctx.fill();
     ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(0, 17, 5, 0, 7); ctx.fill();
     ctx.restore();
   });
@@ -502,13 +478,9 @@ function dibujarObjetos(ctx, C, yo, tj) {
 }
 
 function dibujarLlave(ctx, x, y) {
-  ctx.save(); ctx.translate(x, y);
-  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = LINEA; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(-8, 0, 8, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillRect(-1, -3, 18, 6); ctx.strokeRect(-1, -3, 18, 6);
-  ctx.fillRect(10, 2, 4, 6); ctx.fillRect(15, 2, 3, 5);
-  ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(-8, 0, 3, 0, 7); ctx.fill();
-  ctx.restore();
+  const t = performance.now() / 1000; ctx.save(); ctx.translate(x, y); const r = 30 + Math.sin(t * 4) * 5, h = ctx.createRadialGradient(0, 0, 2, 0, 0, r); h.addColorStop(0, 'rgba(255,230,120,0.75)'); h.addColorStop(1, 'rgba(255,210,63,0)'); ctx.fillStyle = h; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+  const g = ctx.createLinearGradient(0, -11, 0, 11); g.addColorStop(0, ORO[0]); g.addColorStop(0.45, ORO[1]); g.addColorStop(1, ORO[2]); ctx.fillStyle = g; ctx.strokeStyle = LINEA; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(-1, -3.4); ctx.lineTo(21, -3.4); ctx.lineTo(21, 9); ctx.lineTo(16.5, 9); ctx.lineTo(16.5, 5); ctx.lineTo(13, 5); ctx.lineTo(13, 8); ctx.lineTo(9, 8); ctx.lineTo(9, 3.4); ctx.lineTo(-1, 3.4); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.beginPath(); for (const [a, b] of [[-15, 0], [-8, -6.4], [-8, 6.4]]) { ctx.moveTo(a + 6.4, b); ctx.arc(a, b, 6.4, 0, 7); } ctx.stroke(); ctx.fill(); ctx.fillStyle = '#fff'; for (const [a, b] of [[-15, 0], [-8, -6.4], [-8, 6.4]]) { ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = LINEA; ctx.beginPath(); ctx.arc(a, b, 2.4, 0, 7); ctx.fill(); } ctx.restore();
 }
 
 // ============================================================

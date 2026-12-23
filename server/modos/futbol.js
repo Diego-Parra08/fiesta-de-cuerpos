@@ -12,6 +12,7 @@
 //  atrapa el balón con las manos (nadie se lo puede quitar).
 //
 //  Esquema de una partida:
+//    'intro' (presentación anime de los dos equipos) -> 'juego'
 //    'juego' -> (gol) -> 'gol' (cámara lenta + celebración) -> saque -> 'juego'
 //    'juego' -> (segada) -> 'segada' (cine) -> 'penalti' -> gol o parada -> ...
 //    se acaba el tiempo: si hay empate -> GOL DE ORO (el siguiente gol gana)
@@ -34,6 +35,7 @@ const RECARGA_SEGADA = 45;   // segundos entre segadas de cada jugador
 const RECARGA_PUNCH = 45;    // segundos entre punches
 const T_ATURDIDO = 5;        // segundos que se queda KO el que recibe un punch
 const PROFUNDIDAD_PORTERIA = 70;
+const INTRO = { equipo: 4.1, vs: 1.7 };   // presentación: segundos por equipo y del cara a cara final
 
 // ---------- personajes ----------
 const PERSONAJES = [
@@ -82,6 +84,7 @@ const info = {
       opciones: [{ v: 'azar', t: 'Al azar' }, ...Object.entries(MAPAS).map(([id, m]) => ({ v: id, t: m.nombre }))] },
     { clave: 'poderes', nombre: 'Superpoderes', tipo: 'interruptor', defecto: true },
     { clave: 'cajas', nombre: 'Cajas sorpresa', tipo: 'interruptor', defecto: true },
+    { clave: 'intro', nombre: 'Presentación de los equipos', tipo: 'interruptor', defecto: true },
   ],
   equipos() {
     return [
@@ -148,6 +151,13 @@ class Juego {
     jugadores.forEach((j) => this.anadirJugador(j));
     this.asignarPorteros();
     this.saque();
+    // antes de empezar: primeros planos de un equipo, del otro, y cara a cara
+    if (ajustes.intro) {
+      const orden = ['rojo', 'azul'].filter((e) => jugadores.some((j) => (j.equipo === 'azul' ? 'azul' : 'rojo') === e));
+      if (Math.random() < 0.5) orden.reverse();
+      this.intro = { t: 0, orden, s: 1 + Math.floor(Math.random() * 9000), dur: orden.length * INTRO.equipo + (orden.length > 1 ? INTRO.vs : 0) };
+      this.fase = 'intro'; this.eventos = [];
+    }
 
     Events.on(this.motor, 'collisionStart', (e) => this.alChocar(e));
   }
@@ -478,6 +488,7 @@ class Juego {
       }
     }
     if (this.fase === 'fin') return;
+    if (this.fase === 'intro') { this.intro.t += dt; if (this.intro.t >= this.intro.dur) { this.intro = null; this.fase = 'juego'; this.eventos.push({ t: 'saque' }); } return; }
     if (this.fase === 'segada') { this.actualizarSegada(dt); return; }
     // PUNCH: un momento a cámara lenta mientras el golpeado sale volando
     if (this.fase === 'punch') {
@@ -976,9 +987,10 @@ class Juego {
     return {
       t: Date.now(),
       tj: Math.round(this.tiempoMapa * 1000) / 1000,
-      tiempo: this.oro || this.ajustes.duracion === 0 ? null : Math.ceil(restante),
+      tiempo: this.oro || this.ajustes.duracion === 0 || this.fase === 'intro' ? null : Math.ceil(restante),
       meta: this.ajustes.goles ? `A ${this.ajustes.goles}${this.ajustes.diferencia ? ' (por 2)' : ''}` : null,
       f: this.fase,
+      in: this.intro ? { t: r2(this.intro.t), o: this.intro.orden, s: this.intro.s, te: INTRO.equipo, tv: INTRO.vs } : undefined,
       oro: this.oro,
       mc: this.marcador,
       pt: [r1(this.porterias.izq), r1(this.porterias.der)],
