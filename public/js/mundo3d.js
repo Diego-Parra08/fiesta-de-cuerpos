@@ -96,7 +96,7 @@ function personajes(vista, estado, f, dt, t) {
       if (propio) g = propio; else { g = M.crearPersonaje(i.color, i.nombre, soyYo ? '#ffd23f' : op.color ? op.color(d) : '#ffffff', i.quien); if (op.vestir) op.vestir(g, i, d); else M.vestirJugador(g, i, op.color ? op.color(d) : i.color); const s = new THREE.Mesh(geoSombra, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); g.userData.sombra = s; E.mundo.add(s); if (g.userData.nombreSp) { g.userData.nombreSp.scale.multiplyScalar(0.62); g.userData.nombreSp.position.y = 2.1; } }
       g.userData.clave = clave; g.userData.propio = !!propio; E.mundo.add(g); B.modelos.set(p.id, g);
     }
-    const u = g.userData, primera = soyYo && B.enPrimera, tapado = !soyYo && R3.tapado(vista, u, p, t), ver = !primera && !tapado && !(op.ver && !op.ver(d, soyYo));
+    const u = g.userData, primera = soyYo && (B.enPrimera || (!B.camLejos && B.camV)), cam = E.camera.position, tapado = !soyYo && !(op.siempre && op.siempre(d)) && (Math.hypot(m(p.x) - cam.x, m(p.y) - cam.z) < 1.5 && Math.abs(m(p.z || 0) + 1 - cam.y) < 1.8 || R3.tapado(vista, u, p, t)), ver = !primera && !tapado && !(op.ver && !op.ver(d, soyYo));
     g.visible = ver; if (u.sombra) u.sombra.visible = ver; if (u.nombreSp) u.nombreSp.visible = !soyYo && !(op.sinNombre && op.sinNombre(d));
     g.position.set(m(p.x), m(p.z || 0), m(p.y)); if (!ver) { B.giros.set(p.id, d.r); continue; }
     // hacia dónde mira: a donde apunta (si el juego lo dice) o a donde anda
@@ -127,6 +127,7 @@ export function camara(vista, yo, yoD, dt, t, estado) {
     let L = dist * 40; L = Math.min(L, Math.max(26, rayoMapa(mapa, q.x, q.y, hz, _d, L + 14) - 14)); if (_d.z < 0) L = Math.min(L, Math.max(26, (hz - 12) / -_d.z));
     B.dist = L < B.dist * 40 ? L / 40 : B.dist + (L / 40 - B.dist) * Math.min(1, dt * 5);
     _q.set(m(hx + _d.x * B.dist * 40), m(hz + _d.z * B.dist * 40), m(hy + _d.y * B.dist * 40)); if (op.dentro) { const g = 0.35; _q.x = Math.max(g, Math.min(m(mapa.ancho) - g, _q.x)); _q.z = Math.max(g, Math.min(m(mapa.alto) - g, _q.z)); }
+    B.camLejos = B.dist > (B.camLejos === false ? 1.15 : 0.95);
     if (!B.camV || B.camV.distanceTo(_q) > 6) B.camV = _q.clone(); else B.camV.lerp(_q, Math.min(1, dt * 26));
     E.camera.position.copy(B.camV); E.camera.rotation.set(incl, -giro - Math.PI / 2, 0);
   }
@@ -145,7 +146,7 @@ export function temblar(vista, k) { vista.ban.temblor = Math.max(vista.ban.tembl
 function avisos(ctx, vista, f, W, H, dt, t) {
   const B = vista.ban, u = Math.min(W, H);
   B.avisos = B.avisos.filter((a) => (a.t += dt) < a.dura); B.avisos.forEach((a, k) => M.rotulo(ctx, a.txt, W / 2, H * (B.op.yAvisos || 0.3) + k * u * 0.062, Math.min(u * 0.046, W / Math.max(12, a.txt.length) * 1.5), a.color, Math.min(1, (a.dura - a.t) * 2.5, a.t * 8)));
-  if (B.letrero) { const a = B.letrero; a.t += dt; if (a.t > a.dura) B.letrero = null; else { const s = 1 + Math.max(0, 0.18 - a.t) * 4; M.rotulo(ctx, a.txt, W / 2, H * 0.42, Math.min(u * 0.1, W / Math.max(8, a.txt.length) * 1.5) * s, a.color, Math.min(1, (a.dura - a.t) * 3)); } }
+  if (B.letrero) { const a = B.letrero; a.t += dt; if (a.t > a.dura) B.letrero = null; else { const s = 1 + Math.max(0, 0.18 - a.t) * 4; M.rotulo(ctx, a.txt, W / 2, H * Math.max(0.42, (B.op.yAvisos || 0) + 0.17), Math.min(u * 0.1, W / Math.max(8, a.txt.length) * 1.5) * s, a.color, Math.min(1, (a.dura - a.t) * 3)); } }
   // cuenta atrás de inicio
   if (f.f === 'cuenta' && f.cu !== undefined) { const n = Math.ceil(f.cu); if (n !== B.ultCuenta) { B.ultCuenta = n; if (n > 0) sonido.toc(1); B.tCuenta = 0; } B.tCuenta = (B.tCuenta || 0) + dt; if (n > 0) M.rotulo(ctx, String(n), W / 2, H * 0.44, u * (0.2 + Math.max(0, 0.2 - B.tCuenta) * 0.5), '#ffd23f', 1); } else B.ultCuenta = 0;
 }

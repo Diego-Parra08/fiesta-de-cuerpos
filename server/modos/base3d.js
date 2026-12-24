@@ -39,6 +39,8 @@ class Base3D {
     const ent = fps.girarEntrada({ x: e.x, y: e.y, b: !!e.b }, j.giro); ent.dash = dash ? !!e[dash] : false;
     return mini.pasoMini(j, ent, this.mapa, dt, op);
   }
+  // el rayo de la mirilla: pasa por un punto al lado de la cabeza (lado y alto en metros, los mismos que usa la cámara del móvil)
+  mirilla(j, lado, alto) { const d = comp.direccion(j.giro, j.incl); return { ox: j.x - Math.sin(j.giro) * lado * 40, oy: j.y + Math.cos(j.giro) * lado * 40, oz: j.z + alto * 40, d }; }
   // que no se atraviesen
   separar(lista = [...this.jugadores.values()], R = 27) {
     for (let i = 0; i < lista.length; i++) for (let k = i + 1; k < lista.length; k++) { const a = lista[i], b = lista[k], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); if (d > 0 && d < R * 2 && Math.abs(a.z - b.z) < BAN.ALTO * 0.8) { const e = (R * 2 - d) / 2; a.x -= dx / d * e; a.y -= dy / d * e; b.x += dx / d * e; b.y += dy / d * e; } }

@@ -217,7 +217,7 @@ export function suelo(E, mapa, { tipo = 'hierba', color = 0x6aa84f, tam = 3, pin
   if (pinta) pinta(c, mapa);
   // sombra de contacto alrededor de lo que toca el suelo
   c.save(); c.shadowColor = 'rgba(0,0,0,0.75)'; c.shadowBlur = 26 * K; c.fillStyle = 'rgba(0,0,0,0.4)';
-  for (const r of mapa.cajas) if (!(r.z0 > 4) && r.t !== 'puente') { c.beginPath(); if (r.t === 'arbol') c.arc(r.x, r.y, r.w * 0.6, 0, 7); else c.rect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h); c.fill(); }
+  for (const r of mapa.cajas) if (!(r.z0 > 4) && r.t !== 'puente' && !r.ob) { c.beginPath(); if (r.t === 'arbol') c.arc(r.x, r.y, r.w * 0.6, 0, 7); else c.rect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h); c.fill(); }
   c.restore();
   const tc = new THREE.CanvasTexture(cv); tc.colorSpace = THREE.SRGBColorSpace; tc.anisotropy = 8;
   const capa = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: tc, transparent: true, depthWrite: false, polygonOffset: !hundido, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));

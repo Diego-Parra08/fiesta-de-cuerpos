@@ -147,6 +147,33 @@ export const INFO_MODOS = {
       'Obras: vuestras fotos colgadas en las paredes y en caballetes, estatuas que giran y joyas con alarma. Cada ronda hay una OBRA ESTRELLA (vale el triple, en rojo en el mapa) y un T-rex vigilando. El museo crece con los jugadores.',
     ],
   },
+  prisionero: {
+    resumen: 'Dos equipos lanzándose balones. Si te dan, a la cárcel que hay detrás del campo rival. Gana quien encierre a todo el otro equipo.',
+    puntos: [
+      'Mantén LANZAR para tirar más fuerte y suelta. Apuntas arrastrando por la pantalla (o desde el mismo botón).',
+      'Sin balón, el botón es ATRAPAR: si coges en el aire un balón rival, cae quien lo ha tirado y sale de la cárcel uno de los tuyos.',
+      'Desde la cárcel también se tira: si das a alguien, quedas libre.',
+      'ESQUIVAR es un acelerón corto; SALTAR también sirve para que pasen por debajo.',
+      'La estela del balón es del color de quien lo ha tirado: solo te elimina la del rival.',
+      'Balones especiales en el centro: 🔥 fuego (no se puede atrapar), 💣 bomba, 🎯 teledirigido y 🪀 rebotón.',
+      'Ayudas: ⚡ rapidez, 🛡️ escudo y 🔑 llave (saca a un compañero).',
+      'Dos pistas: una playa con hinchables y una fábrica, con obstáculos que se mueven, cintas y camas elásticas.',
+      'No puedes quedarte un balón más de 9 segundos.',
+    ],
+  },
+  escondite: {
+    resumen: 'Unos os convertís en objetos del mapa y los otros tienen que encontraros. ¡Quieto como un mueble!',
+    puntos: [
+      'Tienes 30 segundos para colocarte: los buscadores no ven nada mientras tanto.',
+      'COPIAR te convierte en el objeto que tengas más cerca. Al colocarte, las veces que quieras; cuando empiezan a buscar, solo 2.',
+      'ANCLAR te deja clavado y recto, como un objeto de verdad. Púlsalo otra vez para moverte.',
+      'Cada 30 segundos haces un ruidito sin querer. SILBAR es a propósito: te da 1 punto… y una pista a los buscadores.',
+      'Buscador: dispara a lo que te parezca raro, pero si le das a un objeto normal pierdes vida. Sin vida, 20 segundos fuera.',
+      'ESCÁNER: te dice cuántos escondidos hay cerca, pero no dónde.',
+      'Al que pillan pasa a buscar. Si al acabar el tiempo queda alguno, ganan los escondidos.',
+      'Dos mapas: una mansión de noche y un jardín con setos. Los objetos cambian de sitio en cada ronda.',
+    ],
+  },
   patata: {
     resumen: 'Uno lleva una patata bomba en la cabeza. Pásala tocando a otro: ¡al que le explote, fuera! Gana el último en pie.',
     puntos: [

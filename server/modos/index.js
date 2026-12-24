@@ -20,6 +20,8 @@ const lava = require('./lava');
 const choques = require('./choques');
 const royale = require('./royale');
 const patata = require('./patata');
+const prisionero = require('./prisionero');
+const escondite = require('./escondite');
 
 const MODOS = {
   pruebas,
@@ -35,6 +37,8 @@ const MODOS = {
   lava,
   choques,
   patata,
+  prisionero,
+  escondite,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -65,6 +69,10 @@ const CATALOGO = [
     desc: 'Todos contra todos: dale con el morro. ¡Gana el último coche que no explote!' },
   { id: 'patata', nombre: 'La patata bomba (3D)', disponible: true,
     desc: 'Llevas una bomba en la cabeza: ¡pásala tocando a otro antes de que explote!' },
+  { id: 'prisionero', nombre: 'Balón prisionero (3D)', disponible: true,
+    desc: 'Dos equipos y balones volando: si te dan, a la cárcel. ¡Atrápalo y cae él!' },
+  { id: 'escondite', nombre: 'Escondite de objetos (3D)', disponible: true,
+    desc: 'Conviértete en silla, planta o cubo y que no te pillen. ¡O busca al mueble impostor!' },
 ];
 
 module.exports = { MODOS, CATALOGO };

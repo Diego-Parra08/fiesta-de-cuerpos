@@ -39,6 +39,7 @@ export function pasoMini(p, e, mapa, dt, op = {}) {
   // un empujón fuerte (explosión, golpe) sin control hasta que se pasa
   if (p.empujon > 0 && p.lanzado) { p.lanzado = Math.max(0, p.lanzado - dt); }
   ev.push(...pasoBandera(p, q, mapa, dt));
+  if (p.zona) { if (p.x < p.zona[0]) { p.x = p.zona[0]; if (p.vx < 0) p.vx = 0; } else if (p.x > p.zona[1]) { p.x = p.zona[1]; if (p.vx > 0) p.vx = 0; } }      // no puede salir de su campo
   if (p.suelo !== null && p.cdMuelle === 0) for (const t of mapa.muelles || []) if (Math.hypot(p.x - t.x, p.y - t.y) < t.r && Math.abs(p.z - (t.z || 0)) < 16) { p.vz = t.v || 860; p.suelo = null; p.cdMuelle = 0.35; if (t.dx || t.dy) { p.vx = t.dx; p.vy = t.dy; p.empujon = 0.3; } ev.push('muelle'); break; }
   return ev;
 }
