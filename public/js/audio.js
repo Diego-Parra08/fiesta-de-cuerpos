@@ -43,7 +43,7 @@ function tono({ tipo = 'sine', f0, f1 = f0, dur = 0.15, vol = 0.5, retraso = 0, 
   if (curva === 'exp') osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
   else osc.frequency.linearRampToValueAtTime(f1, t0 + dur);
   g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   osc.connect(g).connect(maestro);
   osc.start(t0);
@@ -51,8 +51,8 @@ function tono({ tipo = 'sine', f0, f1 = f0, dur = 0.15, vol = 0.5, retraso = 0, 
   return osc;
 }
 
-function ruido({ dur = 0.15, vol = 0.5, f0 = 1200, f1 = 200 }) {
-  const t0 = ctx.currentTime;
+function ruido({ dur = 0.15, vol = 0.5, f0 = 1200, f1 = 200, retraso = 0 }) {
+  const t0 = ctx.currentTime + retraso; vol = Math.max(0.0002, vol);
   const src = ctx.createBufferSource();
   src.buffer = ruidoBuffer;
   const filtro = ctx.createBiquadFilter();
@@ -309,7 +309,7 @@ function notaMusica(f, t0, dur, onda, vol) {
   const g = ctx.createGain();
   o.type = onda; o.frequency.setValueAtTime(f, t0);
   g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g).connect(busMusica);
   o.start(t0); o.stop(t0 + dur + 0.02);

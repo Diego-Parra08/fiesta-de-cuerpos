@@ -474,6 +474,14 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.1 — Bots, Modo fiesta, la patata bomba y luchadores de sumo
+- **Bots:** el admin los añade desde el vestíbulo con **+ Bot** y los quita arrastrándolos a la papelera. Juegan a fútbol, bandera, sumo, infectado, carrera, lava, coches de choque, battle royale y patata bomba con las mismas reglas que todos (`server/bots/`: cada modo tiene su «cabeza», que solo le mueve los mandos). `server/nav.js` es cómo encuentran el camino.
+- **Modo fiesta:** un botón encadena varios modos al azar en versión corta, reparte puntos y saca al campeón (`server/fiesta.js`, `public/js/fiesta.js`). Cada modo dice en su `info.fiesta` con qué ajustes se juega en corto.
+- **La patata bomba (3D):** `server/modos/patata.js` + `patata-mapas.js`, `public/js/modos/patata.js`. Dos mapas: granja y feria.
+- **Sumo con 5 luchadores:** Tonelada, Avispa, Roca, Tifón y Zarpas. Todos pesan, corren y empujan igual; cambia la habilidad (botón D). La tabla está en `public/js/compartido/sumo.mjs` (`LUCHADORES`); el equilibrio se ha medido con cientos de partidas entre bots.
+- **Personajes más ligeros:** las piezas de cada muñeco se juntan en una sola malla por articulación (`pintarJuntas` en `avatar3d.js`): se ven igual y se dibuja un 40 % menos.
+- **Base de los minijuegos 3D nuevos:** `server/modos/base3d.js` (jugadores, choques, premios), `public/js/compartido/mini.mjs` (física: impulso, camas elásticas, cintas, platos que giran y cajas móviles), `public/js/mundo3d.js` (personajes, cámara, avisos) y `public/js/mapas-mini3d.js` (escenarios).
+
 ## Versión 5.0 — Battle royale, Popeye y el Griddy de verdad
 **Battle royale (3D, primera persona).** Mapa abierto de 110 × 110 metros; gana quien mata mejor.
 - **Dos formas de ganar:** *Survival* (una vida, gana el último en pie; la zona se cierra y hace daño) o *A kills* (el primero que llega; al morir sueltas todo y vuelves con la espada).
