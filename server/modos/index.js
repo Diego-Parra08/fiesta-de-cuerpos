@@ -23,6 +23,7 @@ const patata = require('./patata');
 const prisionero = require('./prisionero');
 const escondite = require('./escondite');
 const topo = require('./topo');
+const asedio = require('./asedio');
 
 const MODOS = {
   pruebas,
@@ -41,6 +42,7 @@ const MODOS = {
   prisionero,
   escondite,
   topo,
+  asedio,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -77,6 +79,8 @@ const CATALOGO = [
     desc: 'Conviértete en silla, planta o cubo y que no te pillen. ¡O busca al mueble impostor!' },
   { id: 'topo', nombre: 'El topo (3D)', disponible: true,
     desc: 'Sacad los platos entre todos… pero uno es el topo y sabotea la cocina. ¿Quién?' },
+  { id: 'asedio', nombre: 'Asedio al castillo (3D)', disponible: true,
+    desc: 'Levanta tu castillo en 90 segundos, esconde al rey y arrasa el del rival con catapultas.' },
 ];
 
 module.exports = { MODOS, CATALOGO };

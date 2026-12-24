@@ -121,7 +121,7 @@ export function camara(vista, yo, yoD, dt, t, estado) {
   B.enPrimera = !sigo && !!(op.primera && op.primera(yoD));
   B.zCam = B.zCam === null || Math.abs(B.zCam - (q.z || 0)) > 260 ? q.z || 0 : B.zCam + ((q.z || 0) - B.zCam) * Math.min(1, dt * 11);
   if (B.enPrimera) { M.ponerCamara(E, q.x, q.y, giro, incl, 1.55, q.z || 0); B.camV = null; } else {
-    const dist = (op.distAhora ? op.distAhora(vista, yoD) : op.dist) || 5, alto = op.alto ?? 1.75, lado = op.lado || 0, ci = Math.cos(incl), si = Math.sin(incl);
+    const dist = (op.distAhora ? op.distAhora(vista, yoD) : op.dist) || 5, alto = (op.altoAhora ? op.altoAhora(vista, yoD) : op.alto) ?? 1.75, lado = op.lado || 0, ci = Math.cos(incl), si = Math.sin(incl);
     // el punto al que mira (la cabeza, un poco al hombro) y de ahí hacia atrás
     const hx = q.x + -Math.sin(giro) * lado * 40, hy = q.y + Math.cos(giro) * lado * 40, hz = B.zCam + alto * 40; _d.x = -Math.cos(giro) * ci; _d.y = -Math.sin(giro) * ci; _d.z = -si;
     let L = dist * 40; L = Math.min(L, Math.max(26, rayoMapa(mapa, q.x, q.y, hz, _d, L + 14) - 14)); if (_d.z < 0) L = Math.min(L, Math.max(26, (hz - 12) / -_d.z));

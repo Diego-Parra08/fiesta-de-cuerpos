@@ -474,6 +474,13 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.5 — Asedio al castillo
+- **Asedio (3D, dos equipos):** los dos equipos construyen a la vez 90 s sobre un castillo ya empezado y luego se asaltan por turnos. Gana quien tarde menos en quitarle la corona al rey. `server/modos/asedio.js` + `asedio-mapas.js` (campo, patio y castillos de ejemplo), `public/js/modos/asedio.js`, `public/js/mapas-asedio3d.js` y `public/js/compartido/asedio.mjs` (piezas, objetos, armas, cuadrícula y tiros).
+- **La cuadrícula:** cada parcela es un texto de 324 letras (9 × 9 casillas × 4 pisos). Viaja en la foto de la partida y las dos partes montan con él las mismas cajas (`montar`). Un bloque sin apoyo a 2 casillas se cae (`firmes`).
+- **Antes de cada asalto:** un objeto raro gratis, un arma y cosas con monedas (`OBJETOS`, `ARMAS`). También se compra mientras se espera a volver y salen cosas por el campo. Al morir se queda todo en el suelo.
+- **Reaparecer:** los que atacan, al fondo de su campamento; los que defienden, en el patio de detrás del rey, con dos escaleras fijas para volver a subir.
+- **Bots:** construyen con planos (`PLANOS`), buscan el camino más barato hasta el rey contando lo que cuesta romper cada bloque, usan máquinas y objetos. Equilibrio medido con cientos de asaltos.
+
 ## Versión 5.4 — El topo
 - **El topo (3D, 4-10):** todos cocinan y sacan platos; uno (dos si son 8 o más) sabotea. `server/modos/topo.js` + `topo-mapas.js` (las cocinas y sus «estaciones»), `public/js/modos/topo.js`, `public/js/mapas-topo3d.js` (muebles y comida en 3D) y `public/js/compartido/topo.mjs` (ingredientes, platos, tiempos y frases).
 - **Quién es el topo no va nunca en el estado de la partida:** el servidor se lo manda solo a su móvil con el mensaje `secreto` (función `secretos()` del modo, `enviarEstado` en `rooms.js`).

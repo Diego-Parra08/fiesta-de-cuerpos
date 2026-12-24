@@ -190,6 +190,21 @@ export const INFO_MODOS = {
       'Dos cocinas: el restaurante y el chiringuito de la playa.',
     ],
   },
+  asedio: {
+    resumen: 'Dos equipos: cada uno termina su castillo y esconde dentro a su rey. Luego os asaltáis por turnos. Gana quien tarde menos en quitarle la corona al rey del otro.',
+    puntos: [
+      'CONSTRUIR (90 s): ya tienes dos torres y un trozo de muralla. Elige pieza abajo, apunta a tu parcela y PONER (mantén pulsado para seguir). QUITAR te devuelve las monedas.',
+      'Madera 🪵 barata, piedra 🧱 dura. Trampas: pinchos 🔺, brea 🕳️ y muelle 🌀. La corona 👑 mueve al rey a donde quieras. ¿No sabes qué hacer? 🏗️ Albañil construye solo.',
+      'Antes de cada asalto eliges: un objeto RARO gratis, tu ARMA y COSAS con tus monedas. Luego se usan tocándolas abajo.',
+      'Raros para atacar: pértiga, gancho o polvorín. Para defender: caldero de lava, frascos de hielo o muro instantáneo.',
+      'ATACAR: en tu campamento hay 🎯 catapultas (mantén LANZAR: cuanto más, más lejos), 🪵 ariete y 🪜 escaleras. Quédate junto al rey unos segundos y es vuestro.',
+      'DEFENDER: dispara desde lo alto, REPARAR tapa agujeros y EMPUJAR tira a los que suben y a las escaleras.',
+      'Si caes, vuelves a los pocos segundos: los que atacan, al fondo del campamento; los que defienden, en el patio de detrás del rey, lleno de escondites. Mientras esperas puedes comprar.',
+      'Al caer, tus cosas se quedan en el suelo y las coge cualquiera. También van apareciendo más por el campo.',
+      'Los muros se rompen de verdad: si rompes los de abajo, los de arriba se caen. Ganas monedas rompiendo muros y tumbando rivales.',
+      'Dos mapas: el valle verde y el paso nevado.',
+    ],
+  },
   patata: {
     resumen: 'Uno lleva una patata bomba en la cabeza. Pásala tocando a otro: ¡al que le explote, fuera! Gana el último en pie.',
     puntos: [

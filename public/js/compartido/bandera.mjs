@@ -61,7 +61,7 @@ export function cercanas(mapa, x, y) {
   if (!G) {
     const nx = Math.ceil(mapa.ancho / CELDA), ny = Math.ceil(mapa.alto / CELDA), l = Array.from({ length: nx * ny }, () => []), M = 90;
     for (const r of mapa.cajas) for (let i = Math.max(0, Math.floor((r.x - r.w / 2 - M) / CELDA)); i <= Math.min(nx - 1, Math.floor((r.x + r.w / 2 + M) / CELDA)); i++) for (let k = Math.max(0, Math.floor((r.y - r.h / 2 - M) / CELDA)); k <= Math.min(ny - 1, Math.floor((r.y + r.h / 2 + M) / CELDA)); k++) l[k * nx + i].push(r);
-    G = { nx, ny, l }; Object.defineProperty(mapa, '_rejilla', { value: G, enumerable: false });
+    G = { nx, ny, l }; Object.defineProperty(mapa, '_rejilla', { value: G, enumerable: false, writable: true, configurable: true });
   }
   return G.l[Math.max(0, Math.min(G.ny - 1, Math.floor(y / CELDA))) * G.nx + Math.max(0, Math.min(G.nx - 1, Math.floor(x / CELDA)))];
 }
