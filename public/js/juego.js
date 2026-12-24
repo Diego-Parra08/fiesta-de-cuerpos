@@ -86,6 +86,7 @@ export class VistaJuego {
     // la capa 3D solo la enseñan los modos en primera persona
     document.getElementById('lienzo3d')?.classList.add('oculto');
     window.soltarMirar3d?.(); this.trasSala = null; for (const id of ['inventario', 'mirar-otro']) document.getElementById(id)?.remove();
+    this.secreto = null;
     this.modo.iniciar?.(this);
     // "generación": si se empieza otra partida, el bucle viejo se para solo
     this.generacion = (this.generacion || 0) + 1;

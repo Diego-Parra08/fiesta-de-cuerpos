@@ -22,6 +22,7 @@ const royale = require('./royale');
 const patata = require('./patata');
 const prisionero = require('./prisionero');
 const escondite = require('./escondite');
+const topo = require('./topo');
 
 const MODOS = {
   pruebas,

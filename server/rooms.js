@@ -438,6 +438,8 @@ class Sala {
   // La "foto" de la partida, comprimida (ver empaquetar.js). Las completas no se pueden perder;
   // las demás son "volatile": si un móvil va atascado se las salta en vez de acumularlas.
   enviarEstado() {
+    // lo que solo puede saber uno (quién es el topo): va a su móvil y a ninguno más
+    if (this.juego.secretos) { const n = Date.now(); if (n - (this.tSecreto || 0) > 900 || this.juego.secretoNuevo) { this.tSecreto = n; this.juego.secretoNuevo = false; const S = this.juego.secretos(); for (const j of this.jugadores) if (j.socketId && S[j.id]) this.io.to(j.socketId).emit('secreto', S[j.id]); } }
     const foto = this.juego.estado();
     const salas = this.io.sockets.adapter.rooms, todos = salas.get(this.codigo), nuevos = salas.get(this.codigo + '*');
     if (nuevos) {

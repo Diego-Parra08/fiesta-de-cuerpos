@@ -8,7 +8,7 @@ module.exports = class {
   pensar(j, c, dt) {
     const J = this.J, M = J.mapa; if (j.punteria === undefined) j.punteria = 0.25 + c.habil * 0.45; if (J.fase !== 'juego' || j.ko) return mandos(0, 0, j.giro);
     const riv = J.libres(j.equipo === 'azul' ? 'rojo' : 'azul').filter((q) => !q.ko); let o = null, m = 1e9; for (const q of riv) { const d = Math.hypot(q.x - j.x, q.y - j.y) + (c.obj === q.id ? -120 : 0) + (q.inv > 0 ? 300 : 0); if (d < m) { m = d; o = q; } } if (o) c.obj = o.id;
-    const mira = (q, e = 0) => { const dx = q.x - j.x, dy = q.y - j.y, l = Math.hypot(dx, dy) || 1; return [Math.atan2(dy, dx) + e, Math.atan2(q.z + 42 - j.z - 58, l)]; };
+    const mira = (q, e = 0) => { const dx = q.x - j.x, dy = q.y - j.y, l = Math.hypot(dx, dy) || 1; return [Math.atan2(dy, dx) - Math.asin(Math.min(0.9, 24 / l)) + e, Math.atan2(q.z + 42 - j.z - 78, l)]; };
     // ---------- peligro: un balón rival viene hacia mí ----------
     let pel = null; for (const b of J.balones) { if (b.est !== 'vuelo' || b.eq === j.equipo || j.preso) continue; const v = Math.hypot(b.vx, b.vy) || 1, dx = j.x - b.x, dy = j.y - b.y, t = (dx * b.vx + dy * b.vy) / (v * v); if (t < 0 || t > 0.75) continue; const lado = (dx * b.vy - dy * b.vx) / v; if (Math.abs(lado) < 62) { pel = { b, t, lado, v }; break; } }
     if (pel) {
@@ -18,7 +18,7 @@ module.exports = class {
     }
     // ---------- con balón: buscar tiro ----------
     if (j.balon) {
-      if (!o) return mandos(0, 0, j.giro); if (!c.quiero) { c.quiero = 0.25 + Math.random() * 0.5; c.err = (Math.random() - 0.5) * (0.34 - c.habil * 0.26); c.lado = Math.random() < 0.5 ? 1 : -1; } const [g, p] = mira(o, c.err), veo = this.ve(j, o), d = Math.hypot(o.x - j.x, o.y - j.y);
+      if (!o) return mandos(0, 0, j.giro); if (!c.quiero) { c.quiero = 0.35 + Math.random() * 0.6; c.err = (Math.random() - 0.5) * (0.3 - c.habil * 0.2); c.lado = Math.random() < 0.5 ? 1 : -1; } const [g, p] = mira(o, c.err), veo = j.canon === 'mortero' || this.ve(j, o), d = Math.hypot(o.x - j.x, o.y - j.y);
       const listo = j.carga >= c.quiero && veo && d < 1500, a = !listo || j.sinSoltar; if (listo) c.quiero = 0; const lat = Math.sin(J.tiempo * 1.7 + c.habil * 9) * 0.7;
       if (veo || j.preso) return mandos(-Math.sin(g) * lat + Math.cos(g) * (d > 700 ? 0.6 : d < 300 ? -0.5 : 0), Math.cos(g) * lat + Math.sin(g) * (d > 700 ? 0.6 : d < 300 ? -0.5 : 0), g, { p, a: j.sinSoltar ? false : a });
       const e = this.anda(j, c, j.x + (o.x - j.x) * 0.4, o.y + c.lado * 120, dt, g, { p, a: j.tMano > 3 && !j.sinSoltar }); return e;

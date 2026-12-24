@@ -148,11 +148,13 @@ export const INFO_MODOS = {
     ],
   },
   prisionero: {
-    resumen: 'Dos equipos lanzándose balones. Si te dan, a la cárcel que hay detrás del campo rival. Gana quien encierre a todo el otro equipo.',
+    resumen: 'Dos equipos con cañones de mano que disparan bolas. Si te dan, a la cárcel que hay detrás del campo rival. Gana quien encierre a todo el otro equipo.',
     puntos: [
-      'Mantén LANZAR para tirar más fuerte y suelta. Apuntas arrastrando por la pantalla (o desde el mismo botón).',
-      'Sin balón, el botón es ATRAPAR: si coges en el aire un balón rival, cae quien lo ha tirado y sale de la cárcel uno de los tuyos.',
-      'Desde la cárcel también se tira: si das a alguien, quedas libre.',
+      'Elige entre 5 cañones: Cañonazo (equilibrado), Tirador (rapidísimo), Trabuco (tres bolas), Mortero (por encima de los obstáculos) y Rebotador (rebota en las paredes).',
+      'Mantén DISPARAR para tirar más fuerte y suelta. La bola va justo donde marca la mirilla; los puntitos enseñan el camino. ZOOM para apuntar de lejos.',
+      'Pasa por encima de una bola del suelo y tu personaje se agacha, la coge y la mete en el cañón.',
+      'Sin bola, el botón es ATRAPAR: el cañón la aspira. Si coges en el aire una bola rival, cae quien la ha tirado y sale de la cárcel uno de los tuyos. Te avisa cuando alguien te apunta.',
+      'Desde la cárcel también se dispara (y se puede cambiar de cañón): si das a alguien, quedas libre.',
       'ESQUIVAR es un acelerón corto; SALTAR también sirve para que pasen por debajo.',
       'La estela del balón es del color de quien lo ha tirado: solo te elimina la del rival.',
       'Balones especiales en el centro: 🔥 fuego (no se puede atrapar), 💣 bomba, 🎯 teledirigido y 🪀 rebotón.',

@@ -866,3 +866,5 @@ body.con-fiesta #r-volver, body.con-fiesta #r-espera { display: none; }
 #elegir-luch .el-lista button.sel { border-color: #ffd23f; background: linear-gradient(#5a86bf, #3b3a72 60%); }
 #elegir-luch canvas { width: 100%; height: clamp(84px, 30vh, 190px); }
 #elegir-luch .el-lista b { font-size: 15px; } #elegir-luch .el-lista i { font-style: normal; color: #ffd23f; font-size: 12px; font-weight: bold; } #elegir-luch .el-lista small { font-size: 11px; line-height: 1.2; color: #dfe3f3; }
+#elegir-luch .el-foto { width: 100%; height: clamp(54px, 19vh, 120px); object-fit: contain; pointer-events: none; }
+#elegir-luch .el-barras { display: flex; flex-direction: column; gap: 2px; width: 100%; } #elegir-luch .el-barras > span { display: flex; align-items: center; gap: 2px; } #elegir-luch .el-barras em { font-style: normal; font-size: 10px; color: #cfd3e6; width: 58px; text-align: left; } #elegir-luch .el-barras u, #elegir-luch .el-barras s { flex: 1; height: 5px; border-radius: 3px; background: #7ae582; } #elegir-luch .el-barras s { background: rgba(255,255,255,0.18); }

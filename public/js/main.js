@@ -558,6 +558,7 @@ socket.on('e', (paquete) => { const foto = desempaquetar(paquete); if (foto) vis
 socket.on('peticion', (d) => { toast(`${d.nombre} quiere jugar a ${d.modo}`); sonido.clic(); });
 socket.on('aviso', (texto) => toast(texto, 3500));
 socket.on('fx', (paquete) => vista.alEfectos(paquete));
+socket.on('secreto', (d) => { vista.secreto = d; });      // solo te llega a ti (por ejemplo, si eres el topo)
 
 // ============================================================
 //  EMOTES: rueda con tus 4 favoritos + "Más"
