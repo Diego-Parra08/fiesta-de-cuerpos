@@ -70,29 +70,37 @@ export function ocultarMandos(vista) { const f = vista.inf.foto; return !f || f.
 // ============================================================
 //  El laberinto: un hospital abandonado
 // ============================================================
-let T3 = null;
-function texturas() {
-  if (T3) return T3;
+const T3s = {};
+function texturas(lugar = 'hospital') {
+  let T3 = T3s[lugar]; if (T3) return T3;
   const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.eterna = true; return t; };
   const remolino = cv(128, 128, (c) => { c.translate(64, 64); const g = c.createRadialGradient(0, 0, 2, 0, 0, 62); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#c9a6ff'); g.addColorStop(0.8, 'rgba(110,60,220,0.75)'); g.addColorStop(1, 'rgba(90,40,200,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 62, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 4; for (let k = 0; k < 3; k++) { c.beginPath(); for (let q = 0; q < 40; q++) { const a = k * 2.094 + q * 0.13, r = q * 1.5; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.stroke(); } });
   const huella = cv(128, 128, (c) => { c.fillStyle = 'rgba(150,220,70,0.85)'; c.beginPath(); c.ellipse(64, 82, 24, 26, 0, 0, 7); c.fill(); for (const [x, y, a, l] of [[34, 60, -0.7, 15], [50, 38, -0.2, 20], [66, 32, 0, 21], [83, 40, 0.25, 19], [98, 66, 0.9, 14]]) { c.beginPath(); c.ellipse(x, y, 7, l, a, 0, 7); c.fill(); } for (const x of [50, 62, 78]) { c.fillRect(x, 95, 4, 16 + x % 17); } });
   const cartel = (txt, fondo, col) => cv(256, 128, (c, w, h) => { c.fillStyle = fondo; c.fillRect(0, 0, w, h); c.strokeStyle = col; c.lineWidth = 8; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = col; c.font = `bold ${txt.length > 9 ? 34 : 48}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, w / 2, h / 2 + 4); });
-  T3 = { remolino, huella, carteles: [cartel('SALIDA →', '#0b5d3a', '#e8fff2'), cartel('SILENCIO', '#23314f', '#e6eeff'), cartel('¡CUIDADO!', '#f2c200', '#1b1b1b'), cartel('URGENCIAS', '#8f1420', '#ffe9ea'), cartel('NO CORRER', '#ffffff', '#c1121f')] };
+  T3 = T3s[lugar] = { remolino, huella, carteles: TONOS[lugar].textos.map((q) => cartel(...q)) };
   return T3;
 }
-const TONO = { zocalo: 0x4f8f88, yeso: 0xcfd2c4, suelo: 0x9aa7a8 };
+// cuatro sitios abandonados: mismo laberinto, distinto miedo
+const TONOS = {
+  hospital: { zocalo: 0x4f8f88, yeso: 0xcfd2c4, suelo: 0x9aa7a8, mold: 0x2f5a56, mz: 'hormigon', my: 'revoco', niebla: 0x05070c, hemi: 0x8fa6d8, luz: [0.75, 0.95, 0.85], textos: [['SALIDA →', '#0b5d3a', '#e8fff2'], ['SILENCIO', '#23314f', '#e6eeff'], ['¡CUIDADO!', '#f2c200', '#1b1b1b'], ['URGENCIAS', '#8f1420', '#ffe9ea'], ['NO CORRER', '#ffffff', '#c1121f']] },
+  colegio: { zocalo: 0x3f7a52, yeso: 0xe6d9a8, suelo: 0xc2b08a, mold: 0xd9b45a, mz: 'tabla', my: 'revoco', niebla: 0x0a0906, hemi: 0xb0a078, luz: [1, 0.9, 0.6], textos: [['2.º B', '#1f4d3c', '#ffffff'], ['COMEDOR →', '#8a4b1f', '#fff0d0'], ['CASTIGADO', '#8f1420', '#ffe9ea'], ['¡NO CORRER!', '#ffffff', '#c1121f'], ['EXAMEN HOY', '#23314f', '#ffe27a']] },
+  mansion: { zocalo: 0x9a643c, yeso: 0xc86a7c, suelo: 0xc89468, mold: 0xb98a3a, mz: 'tabla', my: 'papel', niebla: 0x0a0508, hemi: 0xc8a8c0, luz: [1, 0.62, 0.3], textos: [['VETE', '#2a0a10', '#ff5a5a'], ['CRIPTA ↓', '#2a2030', '#d8c8ff'], ['BIBLIOTECA', '#3a2414', '#ffe0a0'], ['1784', '#3a2414', '#e0c080'], ['NO MIRES', '#12080c', '#ffb0b0']] },
+  barco: { zocalo: 0x8a3a2a, yeso: 0x5a7a8a, suelo: 0x7a8a90, mold: 0xd8dde4, mz: 'metal', my: 'metal', niebla: 0x03080c, hemi: 0x6fa0b8, luz: [0.6, 0.9, 1], textos: [['CUBIERTA 3', '#12354a', '#dff4ff'], ['SALVAVIDAS', '#c1121f', '#ffffff'], ['MÁQUINAS →', '#f2c200', '#1b1b1b'], ['S.O.S.', '#8f1420', '#ffe9ea'], ['CAPITÁN', '#12354a', '#ffe27a']] },
+};
+let TONO = TONOS.hospital;
 
 export function construir(E, N, I) {
-  M.limpiar(E);
-  const mp = N.mapa, W = m(mp.ancho), H = m(mp.alto), az = azarDe(Math.round(mp.cajas.reduce((s, r) => s + r.x * 3 + r.y, 7)) % 99991 + 3), X = texturas(), O = new Obra();
-  E.scene.background = new THREE.Color(0x05070c); E.scene.fog = new THREE.Fog(0x05070c, 2.5, 11); E.camera.fov = 66; E.camera.far = 60; E.camera.updateProjectionMatrix();
-  E.hemi.color.set(0x8fa6d8); E.hemi.groundColor.set(0x2a2f3a); E.hemi.intensity = 0.42; E.sol.intensity = 0;
+  M.limpiar(E); const lugar = TONOS[N.lugar] ? N.lugar : 'hospital'; TONO = TONOS[lugar];
+  const mp = N.mapa, W = m(mp.ancho), H = m(mp.alto), az = azarDe(Math.round(mp.cajas.reduce((s, r) => s + r.x * 3 + r.y, 7)) % 99991 + 3), X = texturas(lugar), O = new Obra();
+  E.scene.background = new THREE.Color(TONO.niebla); E.scene.fog = new THREE.Fog(TONO.niebla, 2.5, 11); E.camera.fov = 66; E.camera.far = 60; E.camera.updateProjectionMatrix();
+  E.hemi.color.set(TONO.hemi); E.hemi.groundColor.set(0x2a2f3a); E.hemi.intensity = 0.42; E.sol.intensity = 0;
   // suelo de baldosas, con manchas y charcos de baba
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'); for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { const l = 0.86 + az() * 0.14; c.fillStyle = (a + b) % 2 ? `rgb(${176 * l | 0},${190 * l | 0},${188 * l | 0})` : `rgb(${120 * l | 0},${140 * l | 0},${142 * l | 0})`; c.fillRect(a * 64 + 1, b * 64 + 1, 62, 62); } for (let k = 0; k < 50; k++) { c.fillStyle = `rgba(40,34,24,${0.05 + az() * 0.1})`; c.beginPath(); c.arc(az() * 256, az() * 256, 4 + az() * 24, 0, 7); c.fill(); }
+  if (lugar === 'mansion' || lugar === 'colegio') { for (let f = 0; f < 8; f++) { const l = 0.8 + az() * 0.2; c.fillStyle = lugar === 'mansion' ? `rgb(${128 * l | 0},${84 * l | 0},${56 * l | 0})` : `rgb(${196 * l | 0},${168 * l | 0},${120 * l | 0})`; c.fillRect(0, f * 32, 256, 31); c.fillStyle = 'rgba(20,10,4,0.6)'; c.fillRect(0, f * 32 + 30, 256, 2); c.fillRect((f * 91) % 256, f * 32, 2, 31); } } if (lugar === 'barco') { c.fillStyle = '#8a969c'; c.fillRect(0, 0, 256, 256); c.fillStyle = 'rgba(30,40,48,0.35)'; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { c.save(); c.translate(a * 32 + 16, b * 32 + 16); c.rotate((a + b) % 2 ? 0.8 : -0.8); c.fillRect(-9, -2, 18, 4); c.restore(); } c.fillStyle = 'rgba(120,60,20,0.35)'; for (let k = 0; k < 16; k++) { c.beginPath(); c.arc(az() * 256, az() * 256, 5 + az() * 20, 0, 7); c.fill(); } }
   const ts = new THREE.CanvasTexture(cv); ts.wrapS = ts.wrapT = THREE.RepeatWrapping; ts.repeat.set(W / 3.75, H / 3.75); ts.colorSpace = THREE.SRGBColorSpace; ts.anisotropy = 4;
   const suelo = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-PI / 2), new THREE.MeshLambertMaterial({ map: ts, color: TONO.suelo })); suelo.position.set(W / 2, 0, H / 2); E.mundo.add(suelo);
   // paredes: zócalo de azulejo, yeso desconchado y rodapié; y el borde de fuera
-  const muro = (x, z, w, d) => { O.caja('hormigon', x, 0, z, w, 1.15, d, { color: TONO.zocalo, tam: 1.6 }); O.caja('revoco', x, 1.15, z, w - 0.03, ALTO - 1.15, d - 0.03, { color: TONO.yeso, tam: 3.2, ao: 0 }); O.caja('liso', x, 1.12, z, w + 0.04, 0.07, d + 0.04, { color: 0x2f5a56, ao: 0 }); O.caja('liso', x, 0, z, w + 0.05, 0.12, d + 0.05, { color: 0x20262b, ao: 0 }); };
+  const muro = (x, z, w, d) => { O.caja(TONO.mz, x, 0, z, w, 1.15, d, { color: TONO.zocalo, tam: 1.6 }); O.caja(TONO.my, x, 1.15, z, w - 0.03, ALTO - 1.15, d - 0.03, { color: TONO.yeso, tam: 3.2, ao: 0 }); O.caja('liso', x, 1.12, z, w + 0.04, 0.07, d + 0.04, { color: TONO.mold, ao: 0 }); O.caja('liso', x, 0, z, w + 0.05, 0.12, d + 0.05, { color: 0x20262b, ao: 0 }); };
   for (const r of mp.cajas) muro(m(r.x), m(r.y), m(r.w), m(r.h));
   for (const [x, z, w, d] of [[W / 2, -0.3, W + 1.2, 0.6], [W / 2, H + 0.3, W + 1.2, 0.6], [-0.3, H / 2, 0.6, H], [W + 0.3, H / 2, 0.6, H]]) muro(x, z, w, d);
   // cosas pegadas a las paredes (no chocan): carteles, huellas de baba, tuberías, camillas plegadas y luces rotas
@@ -104,12 +112,15 @@ export function construir(E, N, I) {
     if (q >= 0.24 && N.puertas.some((d) => Math.hypot(d.x - p.x * 40, d.y - p.z * 40) < 135)) continue;      // nada que sobresalga donde se abre una puerta
     if (q < 0.1) plano(X.carteles[az() * X.carteles.length | 0], 1.1, 0.55, p, 2.05, 0.22);
     else if (q < 0.24) for (let j = 0; j < 2 + az() * 2; j++) { const o = plano(X.huella, 0.36, 0.36, { ...p, x: p.x + (p.nz ? (az() - 0.5) * 1.1 : 0), z: p.z + (p.nx ? (az() - 0.5) * 1.1 : 0) }, 1.0 + az() * 0.8, 0.45); o.rotation.z = (az() - 0.5) * 1.4; }
+    else if (q < 0.34 && lugar === 'colegio') { for (let j = -1; j <= 1; j++) O.caja('chapa', p.x + p.nx * 0.16 + (p.nz ? j * 0.42 : 0), 0, p.z + p.nz * 0.16 + (p.nx ? j * 0.42 : 0), p.nx ? 0.32 : 0.4, 1.9, p.nx ? 0.4 : 0.32, { color: [0x3a6ea5, 0xc1443a, 0x4a8a5a][j + 1], ao: 0 }); }
+    else if (q < 0.34 && lugar === 'mansion') { O.caja('tabla', p.x + p.nx * 0.05, 1.35, p.z + p.nz * 0.05, p.nx ? 0.08 : 0.95, 1.15, p.nx ? 0.95 : 0.08, { color: 0xb98a3a, ao: 0 }); O.caja('liso', p.x + p.nx * 0.095, 1.44, p.z + p.nz * 0.095, p.nx ? 0.02 : 0.76, 0.96, p.nx ? 0.76 : 0.02, { color: 0x1c1418, ao: 0 }); O.malla('liso', new THREE.SphereGeometry(1, 12, 10), p.x + p.nx * 0.11, 2.0, p.z + p.nz * 0.11, { sx: p.nx ? 0.02 : 0.16, sy: 0.21, sz: p.nx ? 0.16 : 0.02, color: 0xd8c0a0 }); for (const s of [-0.06, 0.06]) O.malla('liso:luz', new THREE.SphereGeometry(0.022, 6, 5), p.x + p.nx * 0.13 + (p.nz ? s : 0), 2.03, p.z + p.nz * 0.13 + (p.nx ? s : 0), { color: 0xff3030 }); }
+    else if (q < 0.34 && lugar === 'barco') { O.malla('liso', new THREE.TorusGeometry(0.34, 0.09, 8, 22), p.x + p.nx * 0.08, 1.7, p.z + p.nz * 0.08, { ry: p.nx ? PI / 2 : 0, color: 0xff5a2a }); }
     else if (q < 0.34) { O.caja('metal', p.x + p.nx * 0.1, 0, p.z + p.nz * 0.1, p.nx ? 0.2 : 0.75, 0.75, p.nx ? 0.75 : 0.2, { color: 0x9db0b5 }); O.caja('liso', p.x + p.nx * 0.21, 0.3, p.z + p.nz * 0.21, p.nx ? 0.02 : 0.16, 0.16, p.nx ? 0.16 : 0.02, { color: 0xc1121f, ao: 0 }); }
     else if (q < 0.42) { for (const s of [-0.12, 0.12]) O.cil('metal', p.x + p.nx * 0.07 + (p.nz ? s : 0), 0, p.z + p.nz * 0.07 + (p.nx ? s : 0), 0.05, 0.05, ALTO, { seg: 7, color: s < 0 ? 0xb0573a : 0x8f9aa0, ao: 0 }); }
     else if (q < 0.53) { const o = new THREE.Mesh(new THREE.BoxGeometry(p.nx ? 0.08 : 0.9, 0.12, p.nx ? 0.9 : 0.08), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true })); o.position.set(p.x + p.nx * 0.05, 2.62, p.z + p.nz * 0.05); E.mundo.add(o); luces.push({ o, f: az() * 20, tipo: az() }); }
   }
   O.terminar(E, { sombra: false, trozos: [W, H, 8, 5] });
-  E.vivos.push((t) => { for (const l of luces) { const q = Math.sin(t * 9 + l.f * 7) * Math.sin(t * 23 + l.f) + Math.sin(t * 2.1 + l.f); const on = l.tipo < 0.35 ? 0.9 : q > 0.25 ? 1 : 0.12; l.o.material.color.setRGB(0.75 * on, 0.95 * on, 0.85 * on); } });
+  E.vivos.push((t) => { for (const l of luces) { const q = Math.sin(t * 9 + l.f * 7) * Math.sin(t * 23 + l.f) + Math.sin(t * 2.1 + l.f); const on = l.tipo < 0.35 ? 0.9 : q > 0.25 ? 1 : 0.12; l.o.material.color.setRGB(TONO.luz[0] * on, TONO.luz[1] * on, TONO.luz[2] * on); } });
   // trampillas y teletransportes
   for (const q of mp.trampillas || []) { const r = m(q.r), g = new Obra(), G = new THREE.Group(); G.position.set(m(q.x), 0, m(q.y)); g.caja('liso', 0, 0.006, 0, r * 2.2, 0.02, r * 2.2, { color: 0x15110c, ao: 0 }); for (let k = 0; k < 4; k++) g.caja('madera', (k - 1.5) * r * 0.5, 0.026, 0, r * 0.46, 0.03, r * 1.96, { color: 0xb98a56, tam: 1, ao: 0 }); for (const s of [-1, 1]) g.caja('metal', 0, 0.05, s * r * 0.62, r * 1.96, 0.025, 0.12, { color: 0x4a4f57, ao: 0 }); g.malla('liso', new THREE.TorusGeometry(0.12, 0.022, 6, 14).rotateX(PI / 2), 0, 0.075, 0, { color: 0xffd23f, ao: 0 }); g.terminar({ mundo: G }, { sombra: false }); E.mundo.add(G); }
   const giran = []; for (const p of mp.portales || []) for (const q of [p.a, p.b]) { const r = m(p.r), G = new THREE.Group(); G.position.set(m(q.x), 0.05, m(q.y)); const d = new THREE.Mesh(new THREE.PlaneGeometry(r * 2.3, r * 2.3).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ map: X.remolino, transparent: true, depthWrite: false })); const c2 = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.8, 2.3, 24, 1, true).translate(0, 1.15, 0), new THREE.MeshBasicMaterial({ color: 0xa070ff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); G.add(d, c2); E.mundo.add(G); giran.push([d, c2]); }
@@ -118,8 +129,8 @@ export function construir(E, N, I) {
   // ---- puertas (hoja, marco y tirador), muros que suben del suelo, linterna y luz del que lleva la cámara ----
   I.puertas = N.puertas.map((p) => {
     const g = new THREE.Group(), v = p.eje === 'e', Lp = m(v ? p.h : p.w) + 0.2, L = Lp - 0.75, G = new Obra(), marco = new THREE.Group(); g.position.set(m(p.x), 0, m(p.y)); g.rotation.y = v ? PI / 2 : 0;
-    for (const s of [-1, 1]) G.caja('madera', s * (L / 2 + 0.02), 0, 0, 0.14, 2.62, 0.62, { color: 0x7a5230, ao: 0 }); for (const s of [-1, 1]) G.caja('revoco', s * (L / 2 + 0.09 + (Lp - L) / 4 + 0.13), 0, 0, (Lp - L) / 2 + 0.26, ALTO, 0.6, { color: TONO.yeso, tam: 3.2, ao: 0 });
-    G.caja('madera', 0, 2.5, 0, L + 0.2, 0.16, 0.62, { color: 0x7a5230, ao: 0 }); G.caja('revoco', 0, 2.66, 0, L + 0.3, ALTO - 2.66, 0.6, { color: TONO.yeso, tam: 3.2, ao: 0 }); G.terminar({ mundo: marco }, { sombra: false }); g.add(marco);
+    for (const s of [-1, 1]) G.caja('madera', s * (L / 2 + 0.02), 0, 0, 0.14, 2.62, 0.62, { color: 0x7a5230, ao: 0 }); for (const s of [-1, 1]) G.caja(TONO.my, s * (L / 2 + 0.09 + (Lp - L) / 4 + 0.13), 0, 0, (Lp - L) / 2 + 0.26, ALTO, 0.6, { color: TONO.yeso, tam: 3.2, ao: 0 });
+    G.caja('madera', 0, 2.5, 0, L + 0.2, 0.16, 0.62, { color: 0x7a5230, ao: 0 }); G.caja(TONO.my, 0, 2.66, 0, L + 0.3, ALTO - 2.66, 0.6, { color: TONO.yeso, tam: 3.2, ao: 0 }); G.terminar({ mundo: marco }, { sombra: false }); g.add(marco);
     const hojas = [-1, 1].map((s) => { const e = new THREE.Group(), H2 = new Obra(); e.position.x = s * L / 2; const w = L / 2 - 0.02; H2.caja('madera', -s * w / 2, 0.02, 0, w, 2.46, 0.09, { color: 0xc08a54, tam: 1.4, ao: 0 }); for (const y of [0.25, 1.35]) H2.caja('madera', -s * w / 2, y, 0, w * 0.72, 0.85, 0.12, { color: 0x9c6b3c, tam: 1.4, ao: 0 }); for (const z of [-0.09, 0.09]) H2.malla('metal', new THREE.SphereGeometry(0.06, 8, 6), -s * (w - 0.12), 1.12, z, { color: 0xffd23f }); H2.terminar({ mundo: e }, { sombra: false }); g.add(e); return e; });
     // tablas rotas en el suelo
     const rota = new THREE.Group(), R = new Obra(); for (let k = 0; k < 9; k++) R.caja('madera', (az() - 0.5) * L * 0.85, 0.02 + k * 0.004, (az() - 0.5) * 1.5, 0.5 + az() * 0.7, 0.05, 0.16, { ry: az() * 6, color: 0xb07a43, tam: 1, ao: 0 }); R.terminar({ mundo: rota }, { sombra: false }); rota.visible = false; g.add(rota);

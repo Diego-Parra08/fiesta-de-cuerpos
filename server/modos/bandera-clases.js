@@ -21,7 +21,7 @@ const CLASES = {
   ingeniero: { nombre: 'Ingeniero', ic: '🔧', hab: 'TORRETA', icHab: '🔧', cd: 24, desc: 'Pone una torreta que dispara sola' },
   espia: { nombre: 'Espía', ic: '🕵️', hab: 'DISFRAZ', icHab: '🎭', cd: 21, desc: 'Se disfraza del otro equipo' },
 };
-const TORRETA = { vida: 90, dura: 35, alcance: 520, dano: 6, cada: 0.38, max: 1 }, VEH = { vida: 130, mult: 2.05, conBandera: 1.45, vuelve: 18 }, TIPO_VEH = { bosque: 'quad', castillo: 'caballo', laberinto: 'caballo', ruinas: 'moto' };
+const TORRETA = { vida: 90, dura: 35, alcance: 520, dano: 6, cada: 0.38, max: 1 }, VEH = { vida: 130, mult: 2.05, conBandera: 1.45, vuelve: 18 }, TIPO_VEH = { bosque: 'quad', castillo: 'caballo', laberinto: 'caballo', ruinas: 'moto', polar: 'quad', puerto: 'moto' };
 
 const clasesBandera = {
   iniciarClases() {

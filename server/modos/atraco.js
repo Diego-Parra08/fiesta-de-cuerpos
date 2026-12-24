@@ -72,7 +72,7 @@ const mezclar = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--
 
 const info = {
   id: 'atraco',
-  nombre: 'Atraco al museo',
+  nombre: 'El gran atraco', bots: true,
   fiesta: { min: 4, ajustes: { duracion: 180, rondas: 1 } },
   minJugadores: 2,
   botones: [{ id: 'a', texto: 'ACCIÓN' }, { id: 'b', texto: 'B' }, { id: 'c', texto: 'C' }],

@@ -474,6 +474,12 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.8 — Más sitios y bots para el atraco
+
+- **Bandera**: dos mapas más, la base polar y el puerto (`public/js/mapas-bandera3d.js`).
+- **Sumo**: cuatro lugares (mar de Japón, volcán, entre las nubes y mar helado). **Infectado**: cuatro sitios (hospital, colegio, mansión encantada y barco fantasma).
+- **El gran atraco** ya se puede jugar con bots, de ladrones y de policías (`server/bots/atraco.js`).
+
 ## Versión 5.7 — El gato gigante
 
 - **Modo nuevo: El gato gigante** (`server/modos/gato.js`, `gato-mapas.js`, `public/js/modos/gato.js`, `mapas-gato3d.js`, `server/bots/gato.js`). Uno es un gato de cuatro metros y los demás, ratones que roban queso. Dos mapas: la cocina y el salón en Navidad.

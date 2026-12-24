@@ -398,7 +398,7 @@ class Juego extends Combate {
     const m = this.mapa;
     return {
       modo: 'bandera',
-      mapa: { id: m.id, nombre: m.nombre, ancho: m.ancho, alto: m.alto, cajas: m.cajas, tema: m.tema, bases: m.bases, escaleras: m.escaleras, agua: m.agua, escala: m.escala, salas: this.ajustes.bombas ? m.salas : null },
+      mapa: { id: m.id, nombre: m.nombre, ancho: m.ancho, alto: m.alto, cajas: m.cajas, semilla: m.semilla, tema: m.tema, bases: m.bases, escaleras: m.escaleras, agua: m.agua, escala: m.escala, salas: this.ajustes.bombas ? m.salas : null },
       bomba: { radio: this.radioBomba, aviso: BOMBA.AVISO, espera: this.ajustes.bombas },
       municion: m.municion, puntosPot: m.potenciadores,
       botones: info.botones, raton: true, teclas: { Space: 'b', KeyR: 'e', KeyF: 'd', KeyQ: 'c', KeyE: 'a', ArrowLeft: 'giraIzq', ArrowRight: 'giraDer' },

@@ -187,6 +187,38 @@ function ruinas() {
   return { cajas: [...espejo(izq), ...centro], extras: [{ x: W / 2, y: H / 2, z: 104 }] };
 }
 
+// ============================================================
+//  BASE POLAR: un barco rompehielos atrapado en una grieta con agua
+//  helada, iglús, bloques de hielo para trepar y módulos de la base
+// ============================================================
+function polar() {
+  const izq = [
+    // iglús (se sube por los bloques) y muros de nieve
+    B(640, 420, 190, 190, 'iglu', 92), B(520, 400, 70, 80, 'cuboH', 46), B(640, 1380, 190, 190, 'iglu', 92), B(520, 1400, 70, 80, 'cuboH', 46), B(1120, 900, 200, 200, 'iglu', 92), B(1120, 1030, 80, 70, 'cuboH', 46), B(1120, 770, 80, 70, 'cuboH', 46),
+    B(620, 720, 40, 230, 'muroN', 52), B(620, 1080, 40, 230, 'muroN', 52), B(900, 640, 240, 40, 'muroN', 52), B(900, 1160, 240, 40, 'muroN', 52), B(1330, 640, 40, 200, 'muroN', 116), B(1330, 1160, 40, 200, 'muroN', 116),
+    // módulos de la base con pasarela: se sube por la rampa
+    B(900, 260, 330, 130, 'modulo', 124, 0, { v: 0 }), B(1155, 260, 180, 100, 'rampaN', 124, 0, { f: 'x-' }), B(900, 1540, 330, 130, 'modulo', 124, 0, { v: 1 }), B(1155, 1540, 180, 100, 'rampaN', 124, 0, { f: 'x-' }), B(860, 900, 130, 90, 'modulo', 118, 0, { v: 2 }),
+    B(1370, 900, 90, 90, 'cuboH', 46), B(1430, 850, 80, 80, 'cuboH', 92), B(760, 860, 70, 70, 'bidonP', 46), B(760, 950, 70, 70, 'bidonP', 46), B(1240, 440, 150, 76, 'trineo', 56), B(1240, 1360, 150, 76, 'trineo', 56),
+    B(1000, 480, 60, 60, 'muneco', 90, 0, { v: 0 }), B(1000, 1320, 60, 60, 'muneco', 90, 0, { v: 2 }), B(440, 200, 44, 44, 'abetoN', 240), B(440, 1600, 44, 44, 'abetoN', 240), B(1400, 180, 44, 44, 'abetoN', 240), B(1400, 1620, 44, 44, 'abetoN', 240), B(760, 160, 44, 44, 'abetoN', 240), B(760, 1640, 44, 44, 'abetoN', 240), B(330, 1330, 44, 44, 'abetoN', 240), B(1440, 420, 90, 80, 'cuboH', 46), B(1440, 1380, 90, 80, 'cuboH', 46) ];
+  const c = W / 2, centro = [B(c, H / 2, 170, 460, 'barcoH', 132), B(c, 780, 120, 110, 'puenteB', 230, 132), B(c - 115, 1040, 60, 100, 'cuboH', 46), B(c - 115, 960, 60, 70, 'cuboH', 92), B(c + 115, 760, 60, 100, 'cuboH', 46), B(c + 115, 840, 60, 70, 'cuboH', 92), B(c, 330, 240, 140, 'puenteH', 14), B(c, 1470, 240, 140, 'puenteH', 14)];
+  return { cajas: [...espejo(izq), ...centro], agua: [{ x: c, y: H / 2, w: 190, h: H }], extras: [{ x: c, y: 1010, z: 132 }] };
+}
+
+// ============================================================
+//  EL PUERTO: un laberinto de contenedores apilados, grúas y un canal
+//  con dos puentes. Se puede ir por arriba saltando de uno a otro
+// ============================================================
+function puerto() {
+  const izq = [
+    B(620, 330, 340, 124, 'contenedorG', 118, 0, { v: 0 }), B(860, 420, 124, 300, 'contenedorG', 118, 0, { v: 1 }), B(700, 460, 80, 70, 'caja', 46), B(700, 400, 80, 60, 'caja', 88),
+    B(620, 1470, 340, 124, 'contenedorG', 118, 0, { v: 2 }), B(860, 1380, 124, 300, 'contenedorG', 118, 0, { v: 0 }), B(700, 1340, 80, 70, 'caja', 46), B(700, 1400, 80, 60, 'caja', 88),
+    B(640, 760, 124, 260, 'contenedorG', 118, 0, { v: 1 }), B(640, 1090, 124, 200, 'contenedorG', 118, 0, { v: 2 }), B(900, 900, 280, 124, 'contenedorG', 118, 0, { v: 0 }), B(900, 900, 200, 124, 'contenedorG', 236, 118, { v: 1 }), B(790, 990, 80, 70, 'caja', 46), B(860, 995, 70, 70, 'caja', 88),
+    B(1170, 620, 124, 320, 'contenedorG', 118, 0, { v: 2 }), B(1170, 1180, 124, 320, 'contenedorG', 118, 0, { v: 1 }), B(1160, 250, 300, 124, 'contenedorG', 118, 0, { v: 0 }), B(1160, 1550, 300, 124, 'contenedorG', 118, 0, { v: 2 }), B(1060, 740, 80, 80, 'barril', 46), B(1060, 1060, 80, 80, 'barril', 46),
+    B(1340, 900, 90, 200, 'cajonP', 60), B(1380, 520, 100, 90, 'cajonP', 60), B(1380, 1280, 100, 90, 'cajonP', 60), B(1290, 420, 80, 70, 'caja', 46), B(1290, 1380, 80, 70, 'caja', 46), B(400, 300, 130, 64, 'carretilla', 60), B(400, 1500, 130, 64, 'carretilla', 60), B(1010, 190, 60, 60, 'grua', 620), B(470, 1240, 70, 70, 'barril', 46), B(1420, 760, 44, 44, 'noray', 30), B(1420, 1040, 44, 44, 'noray', 30) ];
+  const c = W / 2, centro = [B(c, H / 2, 160, 420, 'barcaza', 40), B(c, 850, 124, 240, 'contenedorG', 158, 40, { v: 1 }), B(c, 1050, 80, 80, 'caja', 96, 40), B(c, 420, 240, 150, 'puente', 14), B(c, 1380, 240, 150, 'puente', 14)];
+  return { cajas: [...espejo(izq), ...centro], agua: [{ x: c, y: H / 2, w: 190, h: H }], extras: [{ x: c, y: 850, z: 158 }] };
+}
+
 // Puntos de munición y de potenciadores (también simétricos)
 const MUNICION = espejo([{ x: 560, y: 260 }, { x: 560, y: 1540 }, { x: 1270, y: 900 + 260 }, { x: 1270, y: 900 - 260 }]).concat([{ x: W / 2, y: 700 }]);
 const POTENCIADORES = espejo([{ x: 960, y: 560 }, { x: 960, y: 1240 }, { x: 1300, y: 900 }]).concat([{ x: W / 2, y: 1130 }, { x: W / 2, y: 460 }]);
@@ -195,6 +227,8 @@ const MAPAS = {
   bosque: { nombre: 'Bosque', crear: bosque, tema: { cielo: '#cfe6f2', cieloArriba: '#3f86c9', horizonte: '#dff0f5', montes: 0x5f8a66, suelo: '#5a9e4b', borde: 'bosque', nieblaCerca: 40, nieblaLejos: 230, sol: [0.6, 0.75, 0.35], luz: 0xfff3d6 } },
   laberinto: { nombre: 'Laberinto', crear: laberinto, tema: { cielo: '#e8dcff', cieloArriba: '#6a4fc9', horizonte: '#ffe3ee', montes: 0x8a7aae, suelo: '#c4b49c', borde: 'seto', nieblaCerca: 45, nieblaLejos: 240, sol: [0.45, 0.6, -0.5], luz: 0xffe7d0 } },
   castillo: { nombre: 'Castillo', crear: castillo, tema: { cielo: '#bcd9ef', cieloArriba: '#3f7cc4', horizonte: '#ffe6c0', montes: 0x7d7562, suelo: '#8db36a', borde: 'colina', nieblaCerca: 60, nieblaLejos: 280, sol: [0.75, 0.5, 0.3], luz: 0xffe0b0 } },
+  polar: { nombre: 'Base polar', crear: polar, tema: { cielo: '#bcd2ee', cieloArriba: '#3a5fa8', horizonte: '#ffd9c4', montes: 0xb8c6dc, suelo: '#eaf2fc', nieblaCerca: 55, nieblaLejos: 240, sol: [0.6, 0.42, 0.35], luz: 0xffe2c8 } },
+  puerto: { nombre: 'El puerto', crear: puerto, tema: { cielo: '#ffd0a8', cieloArriba: '#4a6ab8', horizonte: '#ffe2b8', montes: 0x7a7f94, suelo: '#8a8f98', nieblaCerca: 60, nieblaLejos: 260, sol: [-0.6, 0.5, 0.35], luz: 0xffdcb0 } },
   ruinas: { nombre: 'Ciudad en ruinas', crear: ruinas, tema: { cielo: '#c9b79f', cieloArriba: '#6f6a6a', horizonte: '#d8b48a', montes: 0x6a625c, suelo: '#7d7a76', borde: 'ciudad', nieblaCerca: 25, nieblaLejos: 150, sol: [0.7, 0.42, -0.35], luz: 0xffd6a0 } },
 };
 
@@ -221,7 +255,7 @@ function construirMapa(id, nJug = 8) {
   const esc = (p) => ({ ...p, x: Math.round(p.x * e), y: Math.round(p.y * e) });
   const cajas = [...d.cajas, ...espejo(salaBombas())].map(rect), sala = rect(SALA);
   return {
-    id, nombre: def.nombre, ancho: Math.round(W * e), alto: Math.round(H * e), cajas, tema: def.tema, escala: e,
+    id, semilla: id.length, suelos: [], nombre: def.nombre, ancho: Math.round(W * e), alto: Math.round(H * e), cajas, tema: def.tema, escala: e,
     escaleras: (d.escaleras || []).map(esc), agua: (d.agua || []).map(rect),
     bases: { rojo: esc(BASE.rojo), azul: esc(BASE.azul) },
     salas: { rojo: sala, azul: { ...sala, x: Math.round(W * e) - sala.x } },

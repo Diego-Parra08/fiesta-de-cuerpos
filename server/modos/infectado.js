@@ -48,6 +48,7 @@ const info = {
   minJugadores: 2,
   botones: [{ id: 'a', texto: 'PUERTA' }],
   ajustes: [
+    { clave: 'mapa', nombre: 'Sitio', tipo: 'opciones', defecto: 'azar', opciones: [{ v: 'azar', t: 'Uno distinto cada ronda' }, { v: 'hospital', t: 'Hospital abandonado' }, { v: 'colegio', t: 'Colegio' }, { v: 'mansion', t: 'Mansión encantada' }, { v: 'barco', t: 'Barco fantasma' }] },
     { clave: 'duracion', nombre: 'Duración', tipo: 'opciones', defecto: 180,
       opciones: [{ v: 120, t: '2 min' }, { v: 180, t: '3 min' }, { v: 240, t: '4 min' }] },
     { clave: 'rondas', nombre: 'Rondas', tipo: 'opciones', defecto: 2,
@@ -171,6 +172,7 @@ class Juego {
   //  Rondas
   // ============================================================
   nuevaRonda() {
+    if (!this.sitios) this.sitios = ['hospital', 'colegio', 'mansion', 'barco'].sort(() => Math.random() - 0.5); this.lugar = !this.ajustes.mapa || this.ajustes.mapa === 'azar' ? this.sitios[(this.ronda || 0) % 4] : this.ajustes.mapa;
     if (this.motor) this.destruir();
     this.ronda++;
     this.mapa = construirMapa(...tamLaberinto(this.datosJug.length));
@@ -469,7 +471,7 @@ class Juego {
     const m = this.mapa;
     return {
       modo: 'infectado',
-      mapa: { nombre: m.nombre, ancho: m.ancho, alto: m.alto, cajas: m.cajas.map(({ x, y, w, h }) => ({ x, y, w, h })),
+      lugar: this.lugar, mapa: { nombre: m.nombre, ancho: m.ancho, alto: m.alto, cajas: m.cajas.map(({ x, y, w, h }) => ({ x, y, w, h })),
         trampillas: m.trampillas, portales: m.portales, celda: S, cols: m.cols, filas: m.filas },
       puertas: this.mapa.puertas.map(({ x, y, w, h, eje }) => ({ x, y, w, h, eje })),
       muros: this.mapa.muros.map(({ x, y, w, h }) => ({ x, y, w, h })),

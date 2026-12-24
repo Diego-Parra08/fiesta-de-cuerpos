@@ -68,6 +68,7 @@ const info = {
   ajustes: [
     { clave: 'rondas', nombre: 'Partida', tipo: 'opciones', defecto: 3,
       opciones: [{ v: 2, t: 'Al mejor de 3' }, { v: 3, t: 'Al mejor de 5' }, { v: 4, t: 'Al mejor de 7' }] },
+    { clave: 'mapa', nombre: 'Lugar', tipo: 'opciones', defecto: 'azar', opciones: [{ v: 'azar', t: 'Al azar' }, { v: 'japon', t: 'Mar de Japón' }, { v: 'volcan', t: 'Volcán' }, { v: 'cielo', t: 'Entre las nubes' }, { v: 'polar', t: 'Mar helado' }] },
     { clave: 'objetos', nombre: 'Cajas con objetos', tipo: 'interruptor', defecto: true },
     { clave: 'eventos', nombre: 'Cosas raras (viento, hielo…)', tipo: 'interruptor', defecto: true },
     { clave: 'nubes', nombre: 'Los eliminados tiran plátanos', tipo: 'interruptor', defecto: true },
@@ -651,7 +652,7 @@ class Juego {
   // ============================================================
   datosIniciales() {
     return {
-      modo: 'sumo', luchadores: LUCHADORES,
+      modo: 'sumo', lugar: (this.lugar = this.lugar || (['japon', 'volcan', 'cielo', 'polar'].includes(this.ajustes.mapa) ? this.ajustes.mapa : ['japon', 'volcan', 'cielo', 'polar'][Math.floor(Math.random() * 4)])), luchadores: LUCHADORES,
       mapa: this.mapa,
       botones: info.botones,
       reglas: REGLAS,

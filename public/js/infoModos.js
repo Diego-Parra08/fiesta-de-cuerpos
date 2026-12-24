@@ -67,7 +67,7 @@ export const INFO_MODOS = {
     ],
   },
   sumo: {
-    resumen: 'En 3D (te ves por detrás): sois luchadores de sumo en una plataforma sobre el mar. Empuja a los demás fuera: ¡el último en pie gana la ronda!',
+    resumen: 'En 3D (te ves por detrás): sois luchadores de sumo en una plataforma sobre el mar, un volcán, las nubes o el hielo. Empuja a los demás fuera: ¡el último en pie gana la ronda!',
     puntos: [
       'Elige entre 5 luchadores: Tonelada (culetazo con onda expansiva), Avispa (ráfaga de puñetazos que aturde), Roca (nadie la mueve y rebota las embestidas), Tifón (gira como una peonza) y Zarpas (te atrapa y te lanza).',
       'Todos corren y empujan igual: cada uno tiene su cuerpo y su habilidad, que tarda entre 8 y 13 segundos en recargarse.',
@@ -83,8 +83,9 @@ export const INFO_MODOS = {
     ],
   },
   infectado: {
-    resumen: 'En 3D (te ves por detrás): un hospital abandonado y a oscuras. Uno empieza siendo ZOMBI: si te toca, te contagia y pasas a su bando.',
+    resumen: 'En 3D (te ves por detrás): un sitio abandonado y a oscuras. Uno empieza siendo ZOMBI: si te toca, te contagia y pasas a su bando.',
     puntos: [
+      'Cuatro sitios abandonados: hospital, colegio, mansión encantada y barco fantasma (uno distinto en cada ronda).',
       'Quién empieza de zombi lo elige el admin en el vestíbulo, arrastrando jugadores entre «Zombis» y «Civiles». En las rondas siguientes va rotando.',
       'Joystick para moverte; arrastra el dedo por la derecha para girar la cámara. Los civiles llevan LINTERNA.',
       'El radar redondo enseña a quien tienes cerca: con su cara si está sano, o con un icono de zombi si está infectado.',
@@ -125,7 +126,7 @@ export const INFO_MODOS = {
       'Puedes subirte a cajas, coches, rocas y murallas. En el castillo, la torre del centro tiene escaleras de mano: mientras subes, te pueden disparar.',
       'Si te eliminan con la bandera, cae al suelo: si la coge un rival la sigue llevando; si la toca uno de su equipo, vuelve a su base (y a los 5 s vuelve sola).',
       'Potenciadores: marcar, velocidad x2, disparo x2, radar, escudo, curación, invisible, munición infinita, minas, pegamento y huellas.',
-      '4 mapas: bosque, laberinto, castillo y ciudad en ruinas. Gana quien llegue a 3 capturas (o más a los 5 min).',
+      '6 mapas: bosque, laberinto, castillo, ciudad en ruinas, base polar y el puerto. Gana quien llegue a 3 capturas (o más a los 5 min).',
     ],
   },
   royale: {
@@ -152,7 +153,7 @@ export const INFO_MODOS = {
       'Cuadros (poco dinero), estatuas (mucho, pero pesan) y joyas (muchísimo, pero salta la alarma al cogerlas).',
       'Ladrones: HUMO (tapa la vista y para el taser) y DISFRAZ (los policías te ven como policía 8 s).',
       'Policías: TASER (el ladrón suelta todo y vuelve a la furgoneta), ALARMA (ves a todos 4 s) y CÁMARAS (tablet).',
-      'Los policías tienen llave: atraviesan las puertas cerradas.',
+      'Los policías tienen llave: atraviesan las puertas cerradas. Si sois pocos, el admin puede añadir bots de los dos bandos.',
       'En el banco hay lingotes, cajas de seguridad y diamantes; en el casino, fichas, tragaperras y una ruleta de oro; en el tren, sacas, maletas y cajas fuertes por los vagones.',
       'En el museo: vuestras fotos colgadas en las paredes y en caballetes, estatuas que giran y joyas con alarma. Cada ronda hay una OBRA ESTRELLA (vale el triple, en rojo en el mapa) y un T-rex vigilando. El museo crece con los jugadores.',
     ],

@@ -309,7 +309,7 @@ export function autobus(c, x, z, L, A, H, ry, az, mat = 'metal', color = null) {
 // ============================================================
 //  Bases de los equipos: zona pintada, carpa, sacos y banderines
 // ============================================================
-function bases(c) {
+export function bases(c) {
   for (const eq of ['rojo', 'azul']) {
     const b = c.mapa.bases[eq], x = m(b.x), z = m(b.y), s = eq === 'rojo' ? -1 : 1, col = COL[eq], o = c.O;
     // plataforma de la bandera

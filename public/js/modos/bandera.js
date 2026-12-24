@@ -18,6 +18,7 @@ import * as Bombas from '../bombas3d.js';
 import * as Cuerpos from '../cuerpos3d.js';
 import { sonido, vibrar } from '../audio.js';
 
+import { construirBanderaNueva, esNuevo } from '../mapas-bandera3d.js';
 import * as Clases from '../bandera-clases.js';
 const { aviso, leerSens } = C3;
 export const { alCaer } = C3;
@@ -38,7 +39,7 @@ const R = 30;
 export function iniciar(vista) {
   const E = M.escena3d();
   const I = vista.init;
-  construirBandera(E, I.mapa);
+  (esNuevo(I.mapa.id) ? construirBanderaNueva : construirBandera)(E, I.mapa);
   const B = vista.ban = {
     E, foto: null, mira: { giro: 0, incl: 0 }, modelos: new Map(), giros: new Map(), mapaGrande: false,
     avisos: [], muertes: [], flash: 0, marca: 0, armaMano: null, huellas: new Map(), tHuella: 0, minas: new Map(),
@@ -303,7 +304,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
     yoD.pw.forEach((p, i) => M.rotulo(ctx, `${ICONO_POT[p]} ${I.potenciadores[p].nombre}`, W / 2, H * 0.72 - i * 18, 13, '#ffffff', 0.9));
     if (yoD.pt) M.rotulo(ctx, '🛡️ Protegido (dispara y se quita)', W / 2, H * 0.78, 13, '#78dcff');
     // la primera vez: cómo se apunta y se dispara
-    if (f.tj < 14 && !B.haDisparado) { const pc = window.matchMedia('(hover: hover) and (pointer: fine)').matches; M.rotulo(ctx, pc ? '🖱️ Haz clic y mueve el ratón para apuntar · clic = disparar · clic derecho = mirilla' : '👉 Arrastra por la derecha para APUNTAR · toca DISPARAR para disparar', W / 2, H * 0.86, Math.min(16, W / 46), '#ffd23f', 0.7 + Math.sin(t * 5) * 0.3); }
+    if (f.tj < 14 && !B.haDisparado) { const pc = window.matchMedia('(hover: hover) and (pointer: fine)').matches; M.rotulo(ctx, pc ? '🖱️ Haz clic y mueve el ratón para apuntar · clic = disparar · clic derecho = mirilla' : '👉 Arrastra por la derecha para APUNTAR · toca DISPARAR para disparar', W / 2, H * 0.65, Math.min(16, W / 46), '#ffd23f', 0.7 + Math.sin(t * 5) * 0.3); }
     // ¿llevo la bandera?
     for (const eq of ['rojo', 'azul']) if (f.ban[eq][0] === 1 && f.ban[eq][3] === vista.miId) M.rotulo(ctx, '🚩 ¡LLEVAS LA BANDERA! Vuelve a tu base', W / 2, H * 0.2, base * 0.045, '#ffd23f', 0.75 + Math.sin(t * 6) * 0.25);
   }
