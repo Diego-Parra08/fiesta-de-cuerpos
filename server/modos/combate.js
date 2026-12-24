@@ -133,6 +133,7 @@ class Combate {
       const ang = Math.random() * 6.28, rad = Math.sqrt(Math.random()) * disp;
       const d = direccion(j.giro + Math.cos(ang) * rad, j.incl + Math.sin(ang) * rad);
       const pared = this.rayo(ox, oy, oz, d, A.alcance, j);
+      if (this.balaCosas) this.balaCosas(j, ox, oy, oz, d, pared, A.dano);
       // enemigos que corta el rayo, del más cercano al más lejano
       const tocados = [];
       for (const o of this.jugadores.values()) {

@@ -70,6 +70,19 @@ const MODELO = {
     pon(g, B(58, 13, 6), M(0x12041f), 0, 26, 62, 1, 1, 1, -0.35); for (let k = 0; k < 7; k++) pon(g, new THREE.ConeGeometry(4.6, 12, 4), M(0xffffff), -24 + k * 8, k % 2 ? 23 : 30, 66, 1, 1, 0.5, k % 2 ? -0.35 : PI - 0.35, 0, 0);
     pon(g, C(2, 2, 26, 8), metal, 0, 88, 0); pon(g, E(12), luzM(0xff3b50), 0, 104, 0, 7, 7, 7);
   },
+  // --- jefes nuevos ---
+  ojo(g) {
+    const car = M(0xb83a5e, { shininess: 70 }), osc = M(0x5a1230), ten = M(0x8a2248, { shininess: 60 }); for (let k = 0; k < 12; k++) { const a = k / 12 * PI * 2, r = 84; for (let j = 0; j < 5; j++) pon(g, E(12), j % 2 ? ten : osc, Math.cos(a) * (r + j * 14), -10 - j * 3, Math.sin(a) * (r + j * 14), 15 - j * 2.3, 13 - j * 2, 15 - j * 2.3); }
+    pon(g, E(40), car, 0, 0, 0, 96, 70, 96); for (let k = 0; k < 22; k++) { const a = k * 2.4, r = 30 + (k % 5) * 12; pon(g, E(10), osc, Math.cos(a) * r, 58 - r * 0.3, Math.sin(a) * r, 9, 5, 9); }
+  },
+  fortaleza(g) {
+    const ac = M(0x5c6b86, { map: chapa('#ffffff', 'rgba(10,20,40,0.6)', 5) }), osc = M(0x232c40), oro = M(0xe0a93a, { shininess: 110 }); pon(g, C(78, 92, 34, 8), ac, 0, 0, 0, 1, 1, 1, 0, PI / 8); pon(g, C(52, 74, 26, 8), ac, 0, 30, 0, 1, 1, 1, 0, PI / 8); pon(g, new THREE.TorusGeometry(70, 4, 8, 48), oro, 0, 18, 0, 1, 1, 1, PI / 2); pon(g, C(34, 40, 14, 24), osc, 0, 48, 0); pon(g, E(28), luzM(0xff4a3a), 0, 56, 0, 24, 15, 24);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * PI * 2; pon(g, C(7, 8, 34, 12), osc, Math.cos(a) * 88, 4, Math.sin(a) * 88, 1, 1, 1, 0, -a, -PI / 2); pon(g, E(10), luzM(k % 2 ? 0xffd23f : 0xff6a3a), Math.cos(a) * 60, 34, Math.sin(a) * 60, 6, 5, 6); } for (const s of [-1, 1]) pon(g, B(30, 9, 9), osc, s * 17, 70, 26, 1, 1, 1, 0.4, 0, s * 0.4);
+  },
+  gusanoC(g) {
+    const v = M(0x4fae4a, { shininess: 80, specular: 0xaaffaa }), osc = M(0x1f5a2c), hue = M(0xf4ead2); pon(g, E(34), v, 0, 0, 0, 74, 52, 64); pon(g, E(26), osc, 48, -6, 0, 34, 24, 40); for (let k = 0; k < 11; k++) { const a = (k / 10 - 0.5) * 2.5; pon(g, new THREE.ConeGeometry(6.5, 26, 6), hue, 62 + Math.cos(a) * 16, 4, Math.sin(a) * 42, 1, 1, 1, 0, 0, -PI / 2 - 0.2); } ojosMalos(g, 26, 36, 30, 17); for (const s of [-1, 1]) pon(g, new THREE.ConeGeometry(9, 44, 8), hue, -20, 40, s * 34, 1, 1, 1, s * 0.5, 0, 0.6);
+  },
+  gusanoS(g) { const v = M(0x4fae4a, { shininess: 80, specular: 0xaaffaa }), osc = M(0x2a7a3a), hue = M(0xf4ead2); pon(g, E(28), v, 0, 0, 0, 52, 42, 54); pon(g, new THREE.TorusGeometry(48, 7, 10, 30), osc, 0, 0, 0, 1, 1, 0.9, 0, PI / 2); for (const s of [-1, 1]) pon(g, new THREE.ConeGeometry(8, 34, 7), hue, 0, 6, s * 54, 1, 1, 1, s * PI / 2); pon(g, E(12), luzM(0xb6ff5a), 0, 40, 0, 10, 6, 10); },
   capCasco(g) { capsula(g, 0x46d07a, (h) => { const b = M(0xffffff); pon(h, B(17, 4, 5.5), b); pon(h, B(5.5, 4, 17), b); }); },
   capEnergia(g) { capsula(g, 0x35b4f5, (h) => { const s = new THREE.Shape(); [[2, 11], [-7, -2], [-1, -2], [-3, -11], [7, 3], [1, 3]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); const q = new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: false }); q.rotateX(-PI / 2); pon(h, q, M(0xffe14d, { emissive: 0x7a5a00 })); }); },
 };
@@ -97,7 +110,7 @@ function atlas(clave, construir, { n = 1, medio, px, inc = INC, sube = 0 }) {
 /** Pinta la foto centrada en (0,0) del contexto, mirando hacia ang. false si no hay WebGL */
 function sello(ctx, f, ang = 0, e = 1, k = null) { if (!f) return false; const i = k ?? (((Math.round(ang / (PI * 2) * f.n) % f.n) + f.n) % f.n), m = f.medio * e; ctx.drawImage(f.cv, (i % f.cols) * f.c, Math.floor(i / f.cols) * f.c, f.c, f.c, -m, -m, m * 2, m * 2); return true; }
 
-const FICHA = { nave: { n: 48, medio: 100, px: 200 }, caza: { n: 32, medio: 46, px: 104 }, kamikaze: { n: 16, medio: 42, px: 100 }, mina: { n: 1, medio: 42, px: 150 }, torreta: { n: 1, medio: 48, px: 170 }, canon: { n: 32, medio: 52, px: 110 }, jefe: { n: 1, medio: 165, px: 520, inc: 50 * PI / 180, sube: 22 }, capCasco: { n: 1, medio: 34, px: 130 }, capEnergia: { n: 1, medio: 34, px: 130 } };
+const FICHA = { nave: { n: 48, medio: 100, px: 200 }, caza: { n: 32, medio: 46, px: 104 }, kamikaze: { n: 16, medio: 42, px: 100 }, mina: { n: 1, medio: 42, px: 150 }, torreta: { n: 1, medio: 48, px: 170 }, canon: { n: 32, medio: 52, px: 110 }, jefe: { n: 1, medio: 165, px: 520, inc: 50 * PI / 180, sube: 22 }, ojo: { n: 1, medio: 165, px: 460 }, fortaleza: { n: 1, medio: 130, px: 440 }, gusanoC: { n: 32, medio: 104, px: 170 }, gusanoS: { n: 16, medio: 80, px: 130 }, capCasco: { n: 1, medio: 34, px: 130 }, capEnergia: { n: 1, medio: 34, px: 130 } };
 // va fotografiando los modelos de uno en uno durante la cuenta atrás, para que no haya tirones al salir cada enemigo
 let porHacer = null, turno = 0;
 export function calentar() { porHacer = porHacer || [...Object.keys(FICHA).map((id) => () => atlas(id, MODELO[id], FICHA[id])), ...[0, 1, 2, 3].map((v) => () => fotoRoca(v))]; if (porHacer.length && ++turno % 4 === 0) porHacer.shift()(); }

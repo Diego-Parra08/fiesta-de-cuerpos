@@ -17,7 +17,7 @@
 const Matter = require('matter-js');
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 const { pistas } = require('../compartido');
-const { PISTAS, ANCHO_PISTA, VALLA, muestras, alCentro, peligros } = pistas;
+const { PISTAS, ANCHO_PISTA, VALLA, muestras, alCentro, peligros, atajo, enAtajo, peligroAtajo, looping } = pistas;
 
 const VUELTAS = 3;
 const DINERO = 100;
@@ -80,6 +80,7 @@ const info = {
       opciones: [{ v: 3, t: '3' }, { v: 5, t: '5' }, { v: 7, t: '7' }] },
     { clave: 'circuito', nombre: 'Circuitos', tipo: 'opciones', defecto: 'todos',
       opciones: [{ v: 'todos', t: 'Todos (en orden)' }, ...Object.entries(PISTAS).map(([id, p]) => ({ v: id, t: p.nombre }))] },
+    { clave: 'locuras', nombre: 'Atajos y looping', tipo: 'interruptor', defecto: true },
   ],
   tipo: 'individual',
   equipos() { return []; },
@@ -191,6 +192,7 @@ class Juego {
     Composite.clear(this.motor.world, false);
     this.L = muestras(this.pista);
     this.pel = peligros(this.pista);
+    this.at = this.ajustes.locuras === false ? null : atajo(this.pista); this.lo = this.ajustes.locuras === false ? null : looping(this.pista);
     // conos de la ciudad: obstáculos fijos
     for (const c of this.pel.conos) {
       Composite.add(this.motor.world, Bodies.circle(c.x, c.y, c.r, { isStatic: true, label: 'cono', restitution: 0.6, collisionFilter: { category: CAT.MURO } }));
@@ -204,6 +206,7 @@ class Juego {
       const x = q.x + q.nx * off, y = q.y + q.ny * off;
       this.monedas.push({ x, y, x0: x, y0: y, viva: true, t: 1 });     // (x0, y0): donde vuelve a salir
     }
+    if (this.at) for (const f of [0.28, 0.42, 0.68, 0.8]) { const q = this.at.P[Math.floor(this.at.P.length * f)]; this.monedas.push({ x: q.x, y: q.y, x0: q.x, y0: q.y, viva: true, t: 1 }); }
     this.aceites = []; this.muros = []; this.misiles = []; this.idCosa = 0;
     // parrilla de salida (detrás de la línea, de 2 en 2)
     const lista = [...this.jugadores.values()].sort(() => Math.random() - 0.5);
@@ -222,7 +225,7 @@ class Juego {
       Object.assign(j, {
         ang: q.ang, idx: i, vuelta: -1, cp: 0, efectivo: i - n, acabado: null, puesto: 0, monedas: 0,
         turbo: 0, escudo: 0, iman: 0, invertido: 0, trompo: 0, lento: 0, fantasma: 0, tinta: 0, caido: 0, elefante: 0, patina: 0, clavado: 0, oro: 0, antes: {},
-        ultimoSeguro: i,
+        ultimoSeguro: i, en: false, loop: 0, cdLoop: 0, golpeAt: 0,
       });
       if (V.turboGratis) j.inv.push('turbo');
     });
@@ -356,8 +359,20 @@ class Juego {
     for (const k of ['turbo', 'escudo', 'iman', 'invertido', 'trompo', 'lento', 'fantasma', 'tinta', 'caido', 'elefante', 'patina', 'clavado', 'oro']) j[k] = Math.max(0, (j[k] || 0) - dt);
     const { x, y } = c.position;
     // ¿dónde estoy en la pista?
-    const { i } = alCentro(this.L, x, y, j.idx);
-    const n = this.L.length;
+    const n = this.L.length; if (j.loop > 0) return this.pasoLooping(j, dt);
+    let { i, d: dPista } = alCentro(this.L, x, y, j.idx);
+    // el atajo: mientras vas por él, tu sitio en la vuelta avanza a la vez que tú
+    const at = this.at; j.golpeAt = Math.max(0, j.golpeAt - dt); j.cdLoop = Math.max(0, j.cdLoop - dt);
+    if (at) {
+      const s = j.en || Math.abs(j.idx - at.A) < 18 || Math.abs(j.idx - at.B) < 18 ? enAtajo(at, x, y) : null;
+      if (j.en) { const k = s.f < 0.5 ? at.A : at.B, c2 = alCentro(this.L, x, y, k, 16); if (c2.d < this.anchoPista / 2 - 4 || s.d > at.r + 90) { j.en = false; i = c2.i; if (s.f > 0.5) { j.stats.atajos = (j.stats.atajos || 0) + 1; this.eventos.push({ t: 'atajo', id: j.id }); } } else i = Math.round(at.A + (at.B - at.A) * s.f); }
+      else if (s && s.d < at.r && dPista > this.anchoPista / 2 - 2 && s.f > 0.03 && s.f < 0.97) { j.en = true; i = Math.round(at.A + (at.B - at.A) * s.f); }
+      if (j.en && j.golpeAt === 0 && !this.inmune(j)) { const w = peligroAtajo(at, this.reloj); if (Math.hypot(w.x - x, w.y - y) < w.r + V.radio * 0.8) { j.golpeAt = 5; this.hacerTrompo(j, null, 'atajo'); Body.setVelocity(c, { x: c.velocity.x * 0.45, y: c.velocity.y * 0.45 }); } }
+    }
+    // EL LOOPING: si entras por el centro y con velocidad, das la vuelta y sales disparado; si vas lento, te caes
+    const lo = this.lo; if (lo && j.cdLoop === 0 && this.fase === 'carrera' && j.acabado === null && !j.en && j.trompo === 0 && j.caido === 0) {
+      const dx = x - lo.x, dy = y - lo.y, ade = dx * Math.cos(lo.ang) + dy * Math.sin(lo.ang), lat = -dx * Math.sin(lo.ang) + dy * Math.cos(lo.ang), vel = c.velocity.x * Math.cos(lo.ang) + c.velocity.y * Math.sin(lo.ang);
+      if (ade > -10 && ade < 22 && Math.abs(lat) < lo.medio - 8 && vel > 1) { if (vel > V.vmax * 0.66) { j.loop = 0.001; j.loLat = lat; j.loV = Math.max(vel, V.vmax * 0.9); j.stats.loops = (j.stats.loops || 0) + 1; this.eventos.push({ t: 'loop', id: j.id, x: r1(x), y: r1(y) }); return; } j.cdLoop = 2; this.eventos.push({ t: 'loopNo', id: j.id }); } }
     // Vueltas con PUNTOS DE CONTROL (para que no se pueda hacer trampa):
     // la pista se divide en 4 cuartos y hay que pasar por los tres
     // puntos de control (25 %, 50 %, 75 %) en orden antes de cruzar
@@ -383,7 +398,7 @@ class Juego {
       if (j.cp === 1 && i > n * 0.75) ef = i - n;   // marcha atrás por detrás de la meta
       j.efectivo = Math.max(lo, Math.min(hi, ef));
     }
-    if (j.caido === 0) j.ultimoSeguro = i;
+    if (j.caido === 0 && !j.en) j.ultimoSeguro = i;
 
     // lava: te caes y vuelves a la pista
     if (j.caido === 0 && !this.inmune(j) && this.pel.lava.some((q) => Math.hypot(q.x - x, q.y - y) < q.r - 10)) {
@@ -453,12 +468,27 @@ class Juego {
     }
   }
 
+  // dando la vuelta: el coche va por un raíl; el móvil lo dibuja en lo alto del aro
+  pasoLooping(j, dt) {
+    const c = j.cuerpo, lo = this.lo, V = VEHICULOS[j.veh]; j.loop += dt / 1.05; const f = Math.min(1, j.loop), co = Math.cos(lo.ang), se = Math.sin(lo.ang), a = lo.largo * f; j.ang = lo.ang; c.collisionFilter.mask = 0;
+    Body.setPosition(c, { x: lo.x + co * a - se * j.loLat, y: lo.y + se * a + co * j.loLat }); Body.setVelocity(c, { x: 0, y: 0 });
+    if (j.loop >= 1) { j.loop = 0; j.cdLoop = 1.5; c.collisionFilter.mask = CAT.COCHE | CAT.MURO; const v = Math.min(V.vmax * 1.45, j.loV * 1.3); Body.setVelocity(c, { x: co * v, y: se * v }); j.turbo = Math.max(j.turbo, 1.0); j.turboX = Math.max(j.turboX || 1.35, 1.35); this.eventos.push({ t: 'loopFin', id: j.id }); }
+    j.idx = alCentro(this.L, c.position.x, c.position.y, j.idx).i;
+  }
+
   // QUITAMIEDOS: nadie sale de la pista. Si lo tocas, te devuelve: rebotas un poco y rozas (saltan chispas)
   quitamiedos(j, dt) {
     const c = j.cuerpo, V = VEHICULOS[j.veh], lim = this.anchoPista / 2 + VALLA - V.radio;
     j.tValla = Math.max(0, (j.tValla || 0) - dt);
-    const q = alCentro(this.L, c.position.x, c.position.y, j.idx);
+    if (j.loop > 0) return; let q = alCentro(this.L, c.position.x, c.position.y, j.en ? (Math.abs(j.idx - this.at.A) < Math.abs(j.idx - this.at.B) ? this.at.A : this.at.B) : j.idx, j.en ? 16 : 9);
     if (q.d <= lim) return;
+    let enA = false; if (this.at && (j.en || Math.abs(j.idx - this.at.A) < 18 || Math.abs(j.idx - this.at.B) < 18)) {
+      const s = enAtajo(this.at, c.position.x, c.position.y), l2 = this.at.r - V.radio * 0.55; if (s.d <= l2) return;
+      if (j.en || s.d - l2 < q.d - lim) { // contra el borde del atajo (en el volcán no hay borde: hay lava)
+        if (this.at.lava && s.f > 0.14 && s.f < 0.86 && s.d > this.at.r - 4 && !this.inmune(j) && j.caido === 0) { j.caido = 1.4; j.stats.fuera++; const z = this.L[(this.at.A - 4 + this.L.length) % this.L.length]; this.eventos.push({ t: 'lava', id: j.id, x: r1(c.position.x), y: r1(c.position.y) }); this.pendientes.push(() => { Body.setPosition(c, { x: z.x, y: z.y }); Body.setVelocity(c, { x: 0, y: 0 }); j.ang = z.ang; j.en = false; j.idx = (this.at.A - 4 + this.L.length) % this.L.length; }); return; }
+        q = s; enA = true; }
+    }
+    if (enA) { const l2 = this.at.r - V.radio * 0.55, nx = (c.position.x - q.x) / q.d, ny = (c.position.y - q.y) / q.d; Body.setPosition(c, { x: q.x + nx * l2, y: q.y + ny * l2 }); let { x: vx, y: vy } = c.velocity; const vn = vx * nx + vy * ny; if (vn > 0) { vx = (vx - nx * vn) * 0.97 - nx * vn * 0.35; vy = (vy - ny * vn) * 0.97 - ny * vn * 0.35; Body.setVelocity(c, { x: vx, y: vy }); if (j.tValla === 0 && vn > 1) { j.tValla = 0.12; this.eventos.push({ t: 'valla', id: j.id, x: r1(c.position.x), y: r1(c.position.y), f: r1(vn) }); } } return; }
     const nx = (c.position.x - q.x) / q.d, ny = (c.position.y - q.y) / q.d;
     Body.setPosition(c, { x: q.x + nx * lim, y: q.y + ny * lim });
     let { x: vx, y: vy } = c.velocity;
@@ -568,7 +598,7 @@ class Juego {
       reglas: { saltar: null, empujar: null },
       vehiculos: VEHICULOS, objetos: OBJETOS, especiales: ESPECIALES,
       vueltas: VUELTAS, dinero: DINERO, monedasPunto: MONEDAS_PUNTO, tTienda: T_TIENDA, carreras: this.ajustes.carreras,
-      puntosPos: PUNTOS_POS,
+      puntosPos: PUNTOS_POS, locuras: this.ajustes.locuras !== false,
     };
   }
 
@@ -586,7 +616,7 @@ class Juego {
       };
       // efectos activos (solo si hay alguno, para que el mensaje sea corto)
       const ef = {};
-      for (const k of ['turbo', 'escudo', 'iman', 'invertido', 'trompo', 'lento', 'fantasma', 'tinta', 'caido', 'elefante', 'patina', 'clavado', 'oro']) if (j[k] > 0) ef[k] = r1(j[k]);
+      for (const k of ['turbo', 'escudo', 'iman', 'invertido', 'trompo', 'lento', 'fantasma', 'tinta', 'caido', 'elefante', 'patina', 'clavado', 'oro']) if (j[k] > 0) ef[k] = r1(j[k]); if (j.loop > 0) ef.loop = r2(Math.min(1, j.loop));
       if (Object.keys(ef).length) base.ef = ef;
       if (j.ultima && this.fase === 'podio') base.ul = j.ultima;
       jug.push(base);
@@ -603,7 +633,7 @@ class Juego {
       st.ac = this.aceites ? this.aceites.map((a) => [r1(a.x), r1(a.y)]) : [];
       st.mu = this.muros ? this.muros.map((m) => (m.w ? [r1(m.x), r1(m.y), r2(m.ang), r1(m.w)] : [r1(m.x), r1(m.y), r2(m.ang)])) : [];
       st.mi = this.misiles ? this.misiles.map((m) => [r1(m.x), r1(m.y), r2(Math.atan2(m.vy, m.vx))]) : [];
-      st.tc = r1(this.tCarrera || 0);
+      st.tc = r1(this.tCarrera || 0); if (this.at) { const w = peligroAtajo(this.at, this.reloj); st.pe = [r1(w.x), r1(w.y)]; }
     }
     return st;
   }

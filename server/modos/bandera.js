@@ -30,6 +30,7 @@ const { BAN, pasoBandera } = comp;
 const { girarEntrada } = fps;
 const { Combate, ARMAS, CUCHILLO, VIDA, r1, r2, azar } = require('./combate');
 const { MAPAS, construirMapa } = require('./bandera-mapas');
+const { CLASES, clasesBandera } = require('./bandera-clases');
 
 const R = BAN.R;
 const T_REAPARECER = 5;
@@ -69,6 +70,8 @@ const info = {
     { clave: 'bombas', nombre: 'Sala de bombas', tipo: 'opciones', defecto: 45,
       opciones: [{ v: 0, t: 'Sin bombas' }, { v: 30, t: 'Una cada 30 s' }, { v: 45, t: 'Una cada 45 s' }, { v: 60, t: 'Una cada minuto' }] },
     { clave: 'potenciadores', nombre: 'Potenciadores', tipo: 'interruptor', defecto: true },
+    { clave: 'clases', nombre: 'Clases (médico, ingeniero…)', tipo: 'interruptor', defecto: true },
+    { clave: 'vehiculos', nombre: 'Vehículos', tipo: 'interruptor', defecto: true },
   ],
   equipos() {
     return [
@@ -105,6 +108,7 @@ class Juego extends Combate {
     this.esperaBomba = { rojo: BOMBA.PRIMERA, azul: BOMBA.PRIMERA };
     this.radioBomba = Math.round(BOMBA.RADIO * this.mapa.escala);
     jugadores.forEach((j) => this.anadirJugador(j));
+    this.iniciarClases();
   }
 
   // ============================================================
@@ -121,7 +125,7 @@ class Juego extends Combate {
       vida: VIDA, escudo: 0, muerto: 0, proteccion: 0, cdDisparo: 0, recargando: 0, giroMinigun: 0, cdCuchillo: 0,
       antC: false, antBc: false, pot: {}, marcado: 0, lento: 0, cdMina: 0, ultimoDano: null,
       stats: { bajas: 0, muertes: 0, cabezas: 0, flechazos: 0, capturas: 0, robos: 0, devueltas: 0, cuchilladas: 0, disparos: 0, aciertos: 0, potenciadores: 0, sniper: 0, mejorRacha: 0, bombazos: 0 },
-      racha: 0,
+      racha: 0, clase: d.bot ? azar(Object.keys(CLASES)) : 'soldado', cdHab: 4, disfraz: 0, como: null, veh: null,
     };
     this.jugadores.set(d.id, j);
     this.prepararArmas(j);
@@ -146,6 +150,9 @@ class Juego extends Combate {
       if (j.muerto > 0 || enBase) { j.principal = d.arma; j.proxima = null; this.prepararArmas(j); }
       else j.proxima = d.arma;           // lejos de la base: la tendrás al reaparecer
     }
+    if (d.t === 'clase' && CLASES[d.clase] && d.clase !== j.clase) { const enBase = Math.hypot(j.x - this.mapa.bases[j.equipo].x, j.y - this.mapa.bases[j.equipo].y) < 260; if (j.muerto > 0 || enBase || this.tiempo < 12) { j.clase = d.clase; j.claseProx = null; j.cdHab = Math.max(j.cdHab, 3); this.torretas = this.torretas.filter((q) => q.de !== id); } else j.claseProx = d.clase; }
+    if (d.t === 'hab') this.habilidad(j);
+    if (d.t === 'usar') this.usarVehiculo(j);
     if (d.t === 'bomba') this.programarBomba(j, Number(d.x), Number(d.y));
   }
 
@@ -196,7 +203,8 @@ class Juego extends Combate {
   }
 
   arma(j) { return { id: j.principal, A: ARMAS[j.principal], m: j.mun[j.principal] }; }
-  alMorir(vic) { this.soltarBandera(vic); }
+  alMorir(vic) { this.soltarBandera(vic); if (vic.veh) this.bajar(vic.veh); vic.disfraz = 0; }
+  danar(vic, ata, dano, como, cabeza = false, ang = null) { if (vic.veh && como !== 'atropello' && como !== 'vehiculo' && vic.proteccion <= 0 && (!ata || ata === vic || this.rivales(ata, vic))) dano = this.danoVehiculo(vic, dano, ata); return super.danar(vic, ata, dano, como, cabeza, ang); }
   conCuchillo(j) { return j.armas[j.actual] === 'cuchillo'; }
 
   reaparecer(j) {
@@ -209,6 +217,7 @@ class Juego extends Combate {
     j.vx = j.vy = 0; j.z = 0; j.vz = 0; j.suelo = 0; j.esc = false; j.previo = [];
     j.giro = j.equipo === 'rojo' ? 0 : Math.PI;
     j.vida = VIDA; j.escudo = 0; j.muerto = 0; j.proteccion = 2; j.pot = {}; j.marcado = 0; j.lento = 0;
+    j.disfraz = 0; if (j.claseProx) { j.clase = j.claseProx; j.claseProx = null; }
     if (j.proxima) { j.principal = j.proxima; j.proxima = null; }
     this.prepararArmas(j);
   }
@@ -360,6 +369,7 @@ class Juego extends Combate {
     }
     this.moverFlechas(dt);
     this.separar();
+    this.pasoClases(dt);
     this.revisarBombas(dt);
     this.revisarBanderas(dt);
     this.revisarRecogidas(dt);
@@ -378,7 +388,7 @@ class Juego extends Combate {
     if (j.lento > 0) k *= 0.55;
     if (j.apunta) k *= 0.6;
     if (j.tension > 0) k *= 0.75;
-    return k;
+    return k * this.multClase(j);
   }
 
   // ============================================================
@@ -394,7 +404,7 @@ class Juego extends Combate {
       botones: info.botones, raton: true, teclas: { Space: 'b', KeyR: 'e', KeyF: 'd', KeyQ: 'c', KeyE: 'a', ArrowLeft: 'giraIzq', ArrowRight: 'giraDer' },
       reglas: REGLAS,
       armas: ARMAS, potenciadores: POTENCIADORES,
-      capturas: this.ajustes.capturas, tReaparecer: T_REAPARECER,
+      capturas: this.ajustes.capturas, tReaparecer: T_REAPARECER, clases: this.ajustes.clases === false ? null : CLASES,
     };
   }
 
@@ -412,7 +422,7 @@ class Juego extends Combate {
         pt: j.proteccion > 0 ? 1 : 0, mul: r2(j.mult), cc: j.cdCuchillo > 0 ? r2(j.cdCuchillo / CUCHILLO.recarga) : 0,
         ap: j.apunta ? 1 : 0, tn: j.tension > 0 ? r2(j.tension) : 0,
         gm: nombreArma !== 'cuchillo' && ARMAS[nombreArma].arranque && j.entrada.a && j.giroMinigun < 1 ? r2(j.giroMinigun) : 0,
-        k: j.stats.bajas, d: j.stats.muertes,
+        k: j.stats.bajas, d: j.stats.muertes, cl: j.clase, ch: r2(j.cdHab / CLASES[j.clase].cd), dz: j.disfraz > 0 ? 1 : 0, co: j.disfraz > 0 ? j.como : null, vh: j.veh ? j.veh.tipo : 0,
       });
     }
     const b = (eq) => { const q = this.banderas[eq]; return [q.estado === 'base' ? 0 : q.estado === 'llevada' ? 1 : 2, r1(q.x), r1(q.y), q.por, r1(q.t), r1(q.z || 0)]; };
@@ -428,7 +438,7 @@ class Juego extends Combate {
       bo: this.bombas.map((q) => [q.id, r1(q.x), r1(q.y), r2(q.t), q.eq]),
       eb: [Math.ceil(this.esperaBomba.rojo), Math.ceil(this.esperaBomba.azul)],
       mi: this.minas.map((q) => [q.id, r1(q.x), r1(q.y), q.eq, r1(q.z)]),
-      gana: this.fase === 'fin' ? this.ganador : undefined,
+      gana: this.fase === 'fin' ? this.ganador : undefined, ...this.estadoClases(),
     };
   }
 
@@ -466,4 +476,5 @@ class Juego extends Combate {
   destruir() {}
 }
 
+Object.assign(Juego.prototype, clasesBandera);
 module.exports = { info, Juego, ARMAS };

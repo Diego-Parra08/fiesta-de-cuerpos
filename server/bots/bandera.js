@@ -7,7 +7,7 @@ const rival = (e) => (e === 'rojo' ? 'azul' : 'rojo');
 
 module.exports = class {
   constructor(J) { this.J = J; this.guia = new Guia(J.mapa); }
-  ve(j, o) { const J = this.J, dx = o.x - j.x, dy = o.y - j.y, dz = o.z + 46 - j.z - BAN.OJO, d = Math.hypot(dx, dy, dz) || 1; if (d > 1400 || (o.pot.invisible > 0 && d > 160)) return false; if (d > 460 && Math.abs(env(Math.atan2(dy, dx) - j.giro)) > 1.4) return false; return J.rayo(j.x, j.y, j.z + BAN.OJO, { x: dx / d, y: dy / d, z: dz / d }, d) >= d - 30; }
+  ve(j, o) { const J = this.J, dx = o.x - j.x, dy = o.y - j.y, dz = o.z + 46 - j.z - BAN.OJO, d = Math.hypot(dx, dy, dz) || 1; if (d > 1400 || (o.pot.invisible > 0 && d > 160) || (o.disfraz > 0 && d > 210)) return false; if (d > 460 && Math.abs(env(Math.atan2(dy, dx) - j.giro)) > 1.4) return false; return J.rayo(j.x, j.y, j.z + BAN.OJO, { x: dx / d, y: dy / d, z: dz / d }, d) >= d - 30; }
   pensar(j, c, dt) {
     const J = this.J, G = this.guia; if (c.giro === undefined) { c.giro = j.giro; c.incl = 0; c.lado = 1; J.accion(j.id, { t: 'arma', arma: ARMAS_BOT[Math.floor(Math.random() * ARMAS_BOT.length)] }); c.ataca = null; }
     if (j.muerto > 0) { c.camino = null; c.giro = j.equipo === 'rojo' ? 0 : Math.PI; c.pelea = null; return mandos(0, 0, c.giro); }
@@ -32,6 +32,11 @@ module.exports = class {
     } else { if (esp && ar.m.c + ar.m.r > 0) camb = Math.random() < 0.03; r = ar.m.c < ar.A.cargador * 0.5 && !esp && Math.floor(J.tiempo * 3) % 2 === 0; }
     if (j.esc) { giro = c.giro; }
     const dg = env(giro - c.giro), v = (o ? 5.5 : 7.5) * dt; c.giro = env(c.giro + Math.max(-v, Math.min(v, dg))); c.incl += (incl - c.incl) * Math.min(1, dt * 9);
+    // la habilidad de su clase
+    if (j.cdHab <= 0 && J.ajustes.clases !== false && Math.random() < 0.03 + c.habil * 0.04) {
+      const d = o && o.muerto <= 0 ? Math.hypot(o.x - j.x, o.y - j.y) : 1e9, am = [...J.jugadores.values()].filter((q) => q.equipo === j.equipo && q.muerto <= 0 && q.vida < 65 && Math.hypot(q.x - j.x, q.y - j.y) < 250), eb = J.mapa.bases[rival(j.equipo)];
+      if (j.clase === 'soldado' ? d > 190 && d < 520 : j.clase === 'medico' ? am.length : j.clase === 'ingeniero' ? d < 620 || (!c.ataca && Math.random() < 0.1) : c.ataca && !llevo && Math.hypot(eb.x - j.x, eb.y - j.y) < 1100) J.habilidad(j);
+    }
     return { ...mandos(dx, dy, c.giro, { a, b, c: camb, e: r }), p: c.incl, tv: Date.now() };
   }
 };

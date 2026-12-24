@@ -63,7 +63,13 @@ export function iniciar(vista) {
 // ============================================================
 //  Interpolación propia
 // ============================================================
-export function alEstado(vista) { vista.tiempoRestante = null; }   // el tiempo ya sale en la barra de la oleada
+export function alEstado(vista, foto) { vista.tiempoRestante = null; pintarMejoras(vista, foto); }
+// las mejoras entre oleadas: tres cartas para votar (el villano, las suyas)
+function pintarMejoras(vista, f) {
+  let d = document.getElementById('nave-mejoras'); const J = f && f.mj; if (!J) { if (d) d.remove(); return; } const I = vista.init, vil = f.vi && f.vi.id === vista.miId, lista = vil ? J.vi : J.op, C = vil ? I.mejorasV : I.mejoras, mio = vil ? J.vv : J.vo[vista.miId]; if (!C || !lista) return;
+  if (!d) { d = document.createElement('div'); d.id = 'nave-mejoras'; document.getElementById('pantalla-juego').appendChild(d); d.addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-i]'); e.stopPropagation(); if (!b) return; e.preventDefault(); vista.enviarAccion({ t: 'mejora', i: Number(b.dataset.i) }); sonido.clic(); vibrar(15); }); }
+  const firma = JSON.stringify([lista, J.vo, J.vv, mio]); if (d.dataset.f !== firma) { d.dataset.f = firma; const caras = (i) => (vil ? '' : Object.entries(J.vo).filter(([, v]) => v === i).map(([id]) => `<i style="background:${(vista.jugadoresSala.get(id) || {}).color || '#ccc'}"></i>`).join('')); d.innerHTML = `<h3>${vil ? '😈 Tu mejora de villano' : '🔧 Votad una mejora para la nave'} <b></b></h3><div class="nm-l">${lista.map((k, i) => `<button data-i="${i}" class="${mio === i ? 'sel' : ''}"><span>${C[k].ic}</span><b>${C[k].nombre}</b><small>${C[k].desc}</small><em>${caras(i)}</em></button>`).join('')}</div>`; } d.querySelector('h3 b').textContent = J.t;
+}   // el tiempo ya sale en la barra de la oleada
 
 function interpolar(vista) {
   const f = vista.fotos;
@@ -87,7 +93,7 @@ function interpolar(vista) {
     return { ...n, tor: n.tor.map((ang, k) => a.tor[k] + normAng(ang - a.tor[k]) * al) };
   });
   let jefe = B.jefe;
-  if (jefe && A.jefe) jefe = { ...jefe, x: A.jefe.x + (jefe.x - A.jefe.x) * al, y: A.jefe.y + (jefe.y - A.jefe.y) * al };
+  if (jefe && A.jefe) jefe = { ...jefe, x: A.jefe.x + (jefe.x - A.jefe.x) * al, y: A.jefe.y + (jefe.y - A.jefe.y) * al, a: (A.jefe.a || 0) + normAng((jefe.a || 0) - (A.jefe.a || 0)) * al, giro: A.jefe.giro + (jefe.giro - A.jefe.giro) * al, co: jefe.co && A.jefe.co ? jefe.co.map((s, i) => [A.jefe.co[i][0] + (s[0] - A.jefe.co[i][0]) * al, A.jefe.co[i][1] + (s[1] - A.jefe.co[i][1]) * al]) : jefe.co };
   return { naves, as: lista(A.as, B.as, ['rot']), en: lista(A.en, B.en, ['ang']), ba: lista(A.ba, B.ba),
     ca: B.ca || [], zo: B.zo || [], jefe, foto: B };
 }
@@ -392,7 +398,22 @@ function caraMala(ctx, x, y, s, loca = false) {
   ctx.restore();
 }
 
+// los jefes nuevos: el ojo (con su rayo), la fortaleza (con escudos) y el gusano
+function jefeNuevo(ctx, j, t) {
+  const brilla = (id, ang = 0) => { N3.cosa(ctx, id, ang); if (j.gh) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7; N3.cosa(ctx, id, ang); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; } };
+  if (j.tp === 'gusano') { for (let k = (j.co || []).length - 1; k >= 0; k--) { const s = j.co[k], p = k ? j.co[k - 1] : [j.x, j.y]; ctx.save(); ctx.translate(s[0], s[1]); const e = 1 - k * 0.055; ctx.scale(e, e); N3.cosa(ctx, 'gusanoS', Math.atan2(p[1] - s[1], p[0] - s[0])); ctx.restore(); } ctx.save(); ctx.translate(j.x, j.y); if (j.em) N3.halo(ctx, 0, 0, 170, '#ff5a3a', 0.6 + Math.sin(t * 20) * 0.2); brilla('gusanoC', j.a); N3.tubo(ctx, -90, -120, 180, 12, j.v / j.vm, '#ff3b5c'); ctx.restore(); return; }
+  if (j.tp === 'ojo' && j.fa) { // el rayo: primero avisa con una línea, luego quema
+    ctx.save(); ctx.translate(j.x, j.y); ctx.rotate(j.a); if (j.fa === 1) { ctx.strokeStyle = `rgba(255,70,110,${0.35 + Math.sin(t * 26) * 0.3})`; ctx.lineWidth = 6 + j.k * 6; ctx.setLineDash([34, 22]); ctx.lineDashOffset = -t * 260; ctx.beginPath(); ctx.moveTo(90, 0); ctx.lineTo(3000, 0); ctx.stroke(); } else { ctx.globalCompositeOperation = 'lighter'; const a = 60 + Math.sin(t * 50) * 8; for (const [w, c] of [[a * 2, 'rgba(255,40,90,0.35)'], [a * 1.2, 'rgba(255,90,140,0.7)'], [a * 0.5, '#fff2f6']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(70, 0); ctx.lineTo(3000, 0); ctx.stroke(); } } ctx.restore();
+  }
+  ctx.save(); ctx.translate(j.x, j.y); N3.halo(ctx, 0, 0, 200, j.tp === 'ojo' ? '#ff4a7a' : '#ffb03a', 0.45); brilla(j.tp);
+  if (j.tp === 'ojo') { // el globo del ojo mira hacia la nave; medio cerrado cuando no le duele
+    const ab = j.fa ? 1 : 0.42, x = Math.cos(j.a) * 26, y = Math.sin(j.a) * 26; ctx.save(); ctx.beginPath(); ctx.ellipse(0, -6, 66, 62 * ab, 0, 0, 7); ctx.fillStyle = '#2a0614'; ctx.fill(); ctx.clip(); ctx.fillStyle = '#fff6f0'; ctx.beginPath(); ctx.arc(0, -6, 60, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(220,40,70,0.5)'; ctx.lineWidth = 2.5; for (let k = 0; k < 9; k++) { const q = k * 0.7; ctx.beginPath(); ctx.moveTo(Math.cos(q) * 58, -6 + Math.sin(q) * 58); ctx.quadraticCurveTo(Math.cos(q + 0.2) * 46, -6 + Math.sin(q + 0.2) * 46, Math.cos(q - 0.1) * 34, -6 + Math.sin(q - 0.1) * 34); ctx.stroke(); } ctx.fillStyle = j.fa ? '#ff3050' : '#ffb52e'; ctx.beginPath(); ctx.arc(x, y - 6, 30, 0, 7); ctx.fill(); ctx.fillStyle = '#12020a'; ctx.beginPath(); ctx.ellipse(x + Math.cos(j.a) * 5, y - 6 + Math.sin(j.a) * 5, 11, 19, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - 9, y - 16, 6, 0, 7); ctx.fill(); ctx.restore();
+    if (j.fa) { ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffe27a'; ctx.strokeStyle = LINEA; ctx.lineWidth = 6; ctx.strokeText('¡AHORA!', 0, 128); ctx.fillText('¡AHORA!', 0, 128); }
+  } else for (let k = 0; k < 3; k++) { const a = j.giro + k * Math.PI * 2 / 3; N3.escudo(ctx, 128, a - 0.62, a + 0.62, t + k); }
+  N3.tubo(ctx, -100, -150, 200, 13, j.v / j.vm, '#ff3b5c'); ctx.restore();
+}
 function dibujarJefe(ctx, j, t) {
+  if (j.tp && j.tp !== 'nodriza') return jefeNuevo(ctx, j, t);
   ctx.save(); ctx.translate(j.x, j.y + Math.sin(t * 2) * 5); N3.halo(ctx, 0, 40, 190, '#a04dff', 0.55); const bien = N3.cosa(ctx, 'jefe'); if (bien && j.gh) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; N3.cosa(ctx, 'jefe'); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   if (bien) { for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + j.giro; N3.halo(ctx, Math.cos(a) * 118, 22 + Math.sin(a) * 88, 13, k % 2 ? '#ffd23f' : '#ff4d6d', Math.sin(a) > -0.45 ? 1 : 0.35); } N3.tubo(ctx, -110, -140, 220, 13, j.v / j.vm, '#ff3b5c'); }
   ctx.restore(); if (!bien) jefeSimple(ctx, j, t);
@@ -862,7 +883,11 @@ export function efecto(vista, e) {
       break;
     case 'noPuedes': if (soyVillano) { sonido.toc(1); vibrar(40); } break;
     case 'oleada': sonido.pitido(); if (soyVillano && e.cartas && e.cartas.length) anuncio(`Nueva carta: ${e.cartas.join(', ')}`, '#ffd23f'); break;
-    case 'jefe': sonido.alarma(); anuncio('¡SE ACERCA EL JEFE!', '#ff4d6d'); break;
+    case 'jefe': sonido.alarma(); anuncio(`☠ ¡${e.n || 'EL JEFE'}!`, '#ff4d6d'); break;
+    case 'jefeCarga': sonido.tension?.(1.4); break;
+    case 'jefeRayo': sonido.laser(1); sonido.boom(0.5); vista.nv.temblor = Math.max(vista.nv.temblor || 0, 8); break;
+    case 'rebote': sonido.toc(0.3); break;
+    case 'mejora': { const q = vista.init.mejoras && vista.init.mejoras[e.id]; if (q) anuncio(`${q.ic} ¡${q.nombre}!`, '#7ae582'); sonido.poder?.(); break; }
     case 'jefeFuera': anuncio('¡JEFE DERROTADO!', '#7ae582'); sonido.gol(); break;
     case 'despejado': sonido.caja(1); break;
     case 'victoria': sonido.gol(); break;

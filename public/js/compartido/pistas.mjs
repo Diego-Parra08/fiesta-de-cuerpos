@@ -28,7 +28,27 @@ export const PISTAS = {
     nombre: 'Nieve', ancho: 2900, alto: 2000, fondo: '#eef6ff',
     puntos: [[500, 460], [1450, 330], [2420, 440], [2480, 900], [1800, 860], [1120, 960], [1120, 1250], [1500, 1370], [2300, 1300], [2560, 1530], [2280, 1790], [1300, 1790], [400, 1420]],
   },
+  selva: {
+    nombre: 'Selva', ancho: 2900, alto: 2000, fondo: '#4f8a45',
+    puntos: [[420, 1000], [520, 420], [1150, 340], [1330, 800], [1800, 900], [2040, 380], [2560, 500], [2540, 1250], [2100, 1660], [1500, 1400], [1000, 1700], [470, 1580]],
+  },
+  desierto: {
+    nombre: 'Desierto', ancho: 2900, alto: 2000, fondo: '#e8c078',
+    puntos: [[400, 1500], [380, 900], [800, 440], [1480, 370], [1760, 760], [1330, 1040], [1540, 1340], [2130, 1260], [2310, 480], [2690, 800], [2600, 1580], [1900, 1800], [1000, 1770]],
+  },
 };
+
+// ATAJOS: un camino estrecho entre dos puntos de la pista, con algo en medio que
+// va de lado a lado (y en el volcán, lava a los dos lados). Se gana tiempo… o no.
+export const ATAJOS = {
+  ciudad: { de: [1975, 1130], por: [[1800, 1330], [1740, 1520]], a: [1760, 1702], tipo: 'demolicion' },
+  playa: { de: [1190, 1262], por: [[880, 1175], [700, 1190]], a: [530, 1240], tipo: 'cangrejo' },
+  volcan: { de: [1000, 400], por: [[1220, 520], [1450, 520]], a: [1665, 420], tipo: 'roca', lava: true },
+  nieve: { de: [2200, 395], por: [[2150, 560], [2070, 710]], a: [1960, 872], tipo: 'nieve' },
+  selva: { de: [1215, 420], por: [[1440, 560], [1760, 570]], a: [1965, 500], tipo: 'tronco' },
+  desierto: { de: [2165, 1150], por: [[2320, 1060], [2470, 1010]], a: [2690, 960], tipo: 'escarabajo' },
+};
+export const R_ATAJO = 66;
 
 // Curva cerrada suave por los puntos de control
 function catmull(p0, p1, p2, p3, t) {
@@ -77,6 +97,26 @@ export function alCentro(lista, x, y, i, ventana = 9) {
   return { d: Math.sqrt(dm), x: px, y: py, i: k0 };
 }
 
+// el atajo de un circuito: { A, B (muestras donde sale y entra), P (puntos cada ~24 px) }
+const cacheA = new Map();
+export function atajo(id) {
+  if (cacheA.has(id)) return cacheA.get(id); const D = ATAJOS[id]; if (!D) return null; const L = muestras(id), cerca = ([x, y]) => { let m = 0, dm = Infinity; L.forEach((q, i) => { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < dm) { dm = d; m = i; } }); return m; };
+  const A = cerca(D.de), B = cerca(D.a), C = [L[A], ...D.por.map(([x, y]) => ({ x, y })), L[B]].map((q) => [q.x, q.y]), finos = [], P = [];
+  for (let i = 0; i < C.length - 1; i++) for (let k = 0; k < 40; k++) finos.push(catmull(C[Math.max(0, i - 1)], C[i], C[i + 1], C[Math.min(C.length - 1, i + 2)], k / 40)); finos.push(C[C.length - 1]);
+  let ult = null; for (const [x, y] of finos) if (!ult || Math.hypot(x - ult.x, y - ult.y) >= 24) { ult = { x, y }; P.push(ult); } for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], ang = Math.atan2(b.y - a.y, b.x - a.x); Object.assign(P[i], { ang, nx: Math.sin(ang), ny: -Math.cos(ang) }); }
+  const r = { A, B, P, tipo: D.tipo, lava: !!D.lava, r: D.lava ? 84 : R_ATAJO }; cacheA.set(id, r); return r;
+}
+export function enAtajo(at, x, y) { let dm = Infinity, k = 0, px = 0, py = 0; for (let i = 0; i < at.P.length - 1; i++) { const a = at.P[i], b = at.P[i + 1], dx = b.x - a.x, dy = b.y - a.y, f = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy))), qx = a.x + dx * f, qy = a.y + dy * f, d = (qx - x) ** 2 + (qy - y) ** 2; if (d < dm) { dm = d; k = i + f; px = qx; py = qy; } } return { d: Math.sqrt(dm), f: k / (at.P.length - 1), k, x: px, y: py }; }
+// lo que se mueve en medio del atajo
+export function peligroAtajo(at, t) { const q = at.P[Math.floor(at.P.length * 0.52)], s = Math.sin(t * 1.9) * (at.r + 26); return { x: q.x + q.nx * s, y: q.y + q.ny * s, r: 42 }; }
+// EL LOOPING: en el sitio más recto de la pista, lejos de la salida, del atajo y de las trampas
+const cacheL = new Map();
+export function looping(id) {
+  if (cacheL.has(id)) return cacheL.get(id); const L = muestras(id), n = L.length, at = atajo(id); let m = null, mv = Infinity;
+  for (let i = 26; i < n - 34; i++) { if (at && i > at.A - 20 && i < at.B + 16) continue; let v = 0; for (let k = -7; k <= 9; k++) { let g = L[(i + k + 1 + n) % n].ang - L[(i + k + n) % n].ang; while (g > Math.PI) g -= 6.2832; while (g < -Math.PI) g += 6.2832; v += Math.abs(g); } v += Math.abs(i / n - 0.5) * 0.05; if (v < mv) { mv = v; m = i; } }
+  const q = L[m], r = { i: m, x: q.x, y: q.y, ang: q.ang, medio: 62, largo: 120 }; cacheL.set(id, r); return r;
+}
+
 // Generador de números "al azar" repetible (para decorar igual en todos los móviles)
 export function azarSemilla(semilla) {
   let s = semilla >>> 0;
@@ -88,6 +128,7 @@ export function peligros(id) {
   const L = muestras(id), n = L.length, az = azarSemilla(id.length * 977 + n);
   const out = { lava: [], hielo: [], agua: [], conos: [] };
   for (let k = 1; k <= 7; k++) {
+    if (id === 'selva' || id === 'desierto') { const q = L[Math.floor((k / 8) * n + 9) % n], l = k % 2 ? 1 : -1; if (k % 2 || id === 'desierto') (id === 'selva' ? out.agua : out.hielo).push({ x: q.x + q.nx * l * 45, y: q.y + q.ny * l * 45, r: id === 'selva' ? 74 : 86 }); continue; }
     const i = Math.floor((k / 8) * n + az() * 20) % n, q = L[i];
     const lado = az() < 0.5 ? 1 : -1;
     if (id === 'volcan') out.lava.push({ x: q.x + q.nx * lado * (ANCHO_PISTA / 2 - 34), y: q.y + q.ny * lado * (ANCHO_PISTA / 2 - 34), r: 58 });
@@ -99,5 +140,6 @@ export function peligros(id) {
     const q = L[Math.floor(n * 0.55)];
     out.lava.push({ x: q.x + q.nx * 55, y: q.y + q.ny * 55, r: 55 });
   }
+  const lo = looping(id); for (const k of Object.keys(out)) out[k] = out[k].filter((q) => Math.hypot(q.x - lo.x, q.y - lo.y) > 300);      // nada delante del looping
   return out;
 }

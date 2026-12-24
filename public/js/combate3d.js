@@ -14,6 +14,7 @@
 //    · B.alVer(g, d, p, t, dt) -> (opcional) retoques de cada muñeco
 // ============================================================
 
+import { comoSeVe } from './bandera-clases.js';
 import * as M from './motor3d.js';
 import { BAN, sueloBan, direccion, rayoMapa, rayoJugador, posFlecha, FLECHA, escaleraEn } from './compartido/bandera.mjs';
 import * as Cuerpos from './cuerpos3d.js';
@@ -83,11 +84,11 @@ export function otros(vista, estado, datos, yoD, yo, dt, t) {
     // su cuerpo está cayendo: lo mueve cuerpos3d.js. Si reaparece antes de que acabe, se acaba de golpe
     if (g && g.userData.cayendo) { if (d.m) continue; Cuerpos.terminar(vista, g.userData.cayendo); }
     if (!g) {
-      const info = vista.jugadoresSala.get(p.id) || { color: '#ccc', nombre: '?' };
-      g = M.crearPersonaje(info.color, info.nombre, B.color(d.eq), info.quien);
+      const dz = B.cl && comoSeVe(vista, d), info = (dz && dz.info) || vista.jugadoresSala.get(p.id) || { color: '#ccc', nombre: '?' };
+      g = M.crearPersonaje(info.color, info.nombre, B.color(dz ? dz.eq : d.eq), info.quien); g.userData.dz = dz ? dz.dz : '';
       // cada uno con un traje distinto (según su puesto en la sala), con detalles del color de su equipo
       const puesto = Math.max(0, [...vista.jugadoresSala.keys()].indexOf(p.id));
-      M.vestirJugador(g, info, B.color(d.eq));
+      M.vestirJugador(g, info, B.color(dz ? dz.eq : d.eq));
       E.mundo.add(g); B.modelos.set(p.id, g);
     }
     // la noticia de que ha muerto llega un pelín antes que la caída: mientras tanto se le deja de pie

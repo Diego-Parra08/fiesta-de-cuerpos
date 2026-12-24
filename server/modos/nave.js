@@ -37,6 +37,7 @@
 //  Sin villano (o jugando solo) se juega como antes: oleadas automáticas.
 // ============================================================
 
+const { MEJORAS, MEJORAS_V, extraNave } = require('./nave-extra');
 const ANCHO = 2400;
 const ALTO = 1600;
 const RADIO_NAVE = 46;
@@ -103,6 +104,8 @@ const info = {
     { clave: 'dificultad', nombre: 'Dificultad', tipo: 'opciones', defecto: 'normal',
       opciones: [{ v: 'facil', t: 'Fácil' }, { v: 'normal', t: 'Normal' }, { v: 'dificil', t: 'Difícil' },
                  { v: 'muyDificil', t: 'Muy difícil' }, { v: 'hardcore', t: '💀 Hardcore' }] },
+    { clave: 'mejoras', nombre: 'Mejoras entre oleadas', tipo: 'interruptor', defecto: true },
+    { clave: 'jefeFinal', nombre: 'Jefe final en la última oleada', tipo: 'interruptor', defecto: true },
   ],
   tipo: 'juntos',
   pistaGrupos: 'Una sola tripulación: ganáis o perdéis todos juntos',
@@ -181,7 +184,7 @@ class Juego {
     for (let k = 0; k < numNaves; k++) this.naves.push(this.crearNave(k, tripulacion.filter((_, i) => i % numNaves === k), numNaves));
     for (const nv of this.naves) this.asignarPuestos(nv);
     this.asteroides = []; this.enemigos = []; this.balas = []; this.capsulas = []; this.zonas = []; this.jefe = null;
-    this.oleada = 0;
+    this.oleada = 0; this.mejoras = {}; this.mejorasV = {}; this.jefePuesto = false; this.dif = DIFICULTAD[this.ajustes.dificultad] || this.dif;
     this.ganador = null;
     this.eventos.push({ t: 'ronda', r: this.ronda + 1, total: this.totalRondas, villano: villano });
     this.siguienteOleada();
@@ -347,7 +350,7 @@ class Juego {
   crearJefe(x, y) {
     const vida = Math.round(60 * Math.max(1, this.oleada / 5) * this.dif.vida);
     this.jefe = { x, y, x0: x, y0: y, vida, vidaMax: vida, t: 0, giro: 0, recarga: 0, recargaHijos: 4, golpeHace: 9 };
-    this.eventos.push({ t: 'jefe' });
+    this.prepararJefe(this.jefe); this.eventos.push({ t: 'jefe', n: this.jefe.nombre, tp: this.jefe.tipo });
   }
 
   disparar(x, y, ang, vel, de, dano, radio = 7) {
@@ -396,7 +399,7 @@ class Juego {
   // Reglas para que la tripulación tenga tiempo de reaccionar y de arreglar cosas
   porQueNoPuede(c) {
     const V = this.villano;
-    if (V.energia < c.coste) return `Te falta energía (${c.coste})`;
+    const coste = Math.max(1, c.coste - (this.mejorasV?.barato ? 1 : 0)); if (V.energia < coste) return `Te falta energía (${coste})`;
     if (V.recargas[c.id] > 0) return `${c.nombre}: recargando ${Math.ceil(V.recargas[c.id])} s`;
     const nave = this.naveMasCercana(V);
     if (!nave) return 'No hay nave';
@@ -423,13 +426,13 @@ class Juego {
     const V = this.villano;
     const motivo = this.porQueNoPuede(c);
     if (motivo) { this.avisarVillano(motivo); return; }
-    V.energia -= c.coste;
+    V.energia -= Math.max(1, c.coste - (this.mejorasV?.barato ? 1 : 0));
     V.recargas[c.id] = c.recarga * this.dif.espera;
     const j = this.jugadores.get(V.id);
     if (j) j.stats.cartas++;
     const nave = this.naveMasCercana(V);
     switch (c.id) {
-      case 'meteorito': this.crearAsteroide(V.x, V.y, 2, true); break;
+      case 'meteorito': this.crearAsteroide(V.x, V.y, 2, true); if (this.mejorasV?.bis) this.crearAsteroide(Math.max(40, Math.min(ANCHO - 40, V.x + azar(-90, 90))), Math.max(40, Math.min(ALTO - 40, V.y + azar(-90, 90))), 2, true); break;
       case 'lluvia': for (let k = 0; k < 6; k++) this.crearAsteroide(V.x + azar(-80, 80), V.y + azar(-80, 80), 1, true); break;
       case 'caza': case 'kamikaze': case 'torreta': case 'mina': this.crearEnemigo(c.id, V.x, V.y); break;
       case 'emp': this.romper(nave, elegir(SISTEMAS.filter((s) => !this.averiado(nave, s)))); V.empHace = 0; break;
@@ -479,7 +482,7 @@ class Juego {
       this.eventos.push({ t: perfecta ? 'parada' : 'bloqueo', nave: nave.id, lado, x: r1(x), y: r1(y) });
       return true;
     }
-    const d = dano * this.dif.dano;
+    const d = dano * this.dif.dano * (this.mejoras.blindaje ? 0.7 : 1);
     nave.casco = Math.max(0, nave.casco - d);
     nave.golpeHace = 0;
     if (this.villano) { const vj = this.jugadores.get(this.villano.id); if (vj) vj.stats.dano += d; this.sumar(this.villano.id, 'villano', d * 0.6); }
@@ -530,7 +533,10 @@ class Juego {
       this.maxQuedan = 0;
       if (!this.villano) this.generarOleadaAutomatica();
     }
-    if (this.fase === 'despejado' && this.tFase >= 4) this.siguienteOleada();
+    if (this.fase === 'despejado' && this.tFase >= 2.6) { if (this.ajustes.mejoras === false || !this.abrirMejoras()) this.siguienteOleada(); }
+    if (this.fase === 'mejoras') { this.pasoMejoras(); this.moverTodo(dt); return; }
+    // la última oleada termina siempre con un jefe final
+    if (this.fase === 'combate' && this.villano && this.ajustes.jefeFinal !== false && this.oleada >= this.ajustes.oleadas && !this.jefe && !this.jefePuesto && this.tFase > this.duracionOleada() * 0.3) { this.jefePuesto = true; const n = this.naves.find((q) => q.viva), x = n && n.x > ANCHO / 2 ? 400 : ANCHO - 400; this.crearJefe(x, ALTO * 0.35); this.jefe.vida = this.jefe.vidaMax = Math.round(this.jefe.vidaMax * 0.6); }
 
     this.controlarVillano(dt);
     for (const nave of this.naves) this.controlarNave(nave, dt);
@@ -614,7 +620,7 @@ class Juego {
         if (p === 'piloto' && this.fase === 'combate') this.sumar(id, 'piloto', dt);   // 1 punto por segundo vivo
         if (p === 'ingeniero' && this.fase === 'combate' && nave.presion < 80) this.sumar(id, 'ingeniero', dt * 0.5);
         if (p === 'piloto' || p === 'todo') {
-          let max = 330 * factor(nave.energia.motor);
+          let max = 330 * factor(nave.energia.motor) * (this.mejoras.motor ? 1.25 : 1);
           if (this.averiado(nave, 'motor')) max *= 0.4;
           if (ventilando) max *= 0.6;
           const inv = nave.hackeo > 0 ? -1 : 1;   // hackeo del villano: ¡controles al revés!
@@ -679,7 +685,7 @@ class Juego {
 
     // ---- escudo ----
     if (escudoPedido !== nave.escudo) nave.escudoHace = 0; else nave.escudoHace += dt;
-    const gasto = escudoPedido === 'todo' ? 35 : 16;
+    const gasto = (escudoPedido === 'todo' ? 35 : 16) * (this.mejoras.bateria ? 0.5 : 1);
     if (escudoPedido && nave.energiaEscudo > 3 && !this.averiado(nave, 'escudos')) {
       if (nave.escudo !== escudoPedido) nave.escudoHace = 0;
       nave.escudo = escudoPedido;
@@ -729,6 +735,7 @@ class Juego {
       }
     }
 
+    this.pasoMejorasNave(nave, dt, ANCHO);
     nave.vx *= Math.pow(0.6, dt); nave.vy *= Math.pow(0.6, dt);
     nave.golpeHace += dt; nave.bloqueoHace += dt;
     const peligro = this.peligroMasCercano(nave);
@@ -741,6 +748,7 @@ class Juego {
     if (t.recarga > 0 || this.averiado(nave, 'armas')) return;
     t.recarga = 0.3 / factor(nave.energia.armas);
     const x = nave.x + Math.cos(t.ang) * (RADIO_NAVE + 10), y = nave.y + Math.sin(t.ang) * (RADIO_NAVE + 10);
+    if (this.mejoras.canones) { const b2 = this.disparar(x - Math.sin(t.ang) * 18, y + Math.cos(t.ang) * 18, t.ang + 0.05, 950, 'nave', (0.7 + 0.15 * nave.energia.armas) * 0.8, 6); b2.autor = j.id; b2.puesto = 'artillero'; }
     const b = this.disparar(x, y, t.ang, 950, 'nave', 0.7 + 0.15 * nave.energia.armas, 6);
     b.autor = j.id;
     b.puesto = 'artillero';
@@ -762,7 +770,7 @@ class Juego {
       if (!pulsa(s)) continue;
       if (s === t.secuencia[t.progreso]) {
         t.progreso++;
-        if (t.progreso >= t.secuencia.length) { t.secuencia = null; t.municion = 12; this.eventos.push({ t: 'recargado', nave: nave.id, id: j.id }); }
+        if (t.progreso >= t.secuencia.length) { t.secuencia = null; t.municion = this.mejoras.cargador ? 20 : 12; this.eventos.push({ t: 'recargado', nave: nave.id, id: j.id }); }
       } else {
         t.progreso = 0;
         this.eventos.push({ t: 'flechaMal', nave: nave.id, id: j.id });
@@ -793,14 +801,14 @@ class Juego {
     R.deriva += dt * (0.4 + this.oleada * 0.05);
     R.banda = Math.sin(R.deriva) * 0.65 + Math.sin(R.deriva * 2.3) * 0.2;
     const fuera = Math.abs(R.aguja - R.banda);
-    R.calidad = Math.max(0, Math.min(1, R.calidad + (fuera < 0.18 ? 1.5 : -0.9) * dt));
+    R.calidad = Math.max(0, Math.min(1, R.calidad + (fuera < (this.mejoras.antena ? 0.27 : 0.18) ? 1.5 : -0.9) * dt));
     if (R.calidad > 0.8 && this.fase === 'combate') this.sumarPuesto(nave, 'radar', 2 * dt);
     // preguntas
     if (R.pregunta) {
       R.pregunta.quedan -= dt;
       if (R.pregunta.quedan <= 0) { R.pregunta = null; R.apagado = this.dif.apagado; R.tPregunta = azar(10, 14); this.sumarPuesto(nave, 'radar', -10); this.eventos.push({ t: 'radarMal', nave: nave.id }); }
     } else if (this.fase === 'combate') {
-      R.tPregunta -= dt;
+      R.tPregunta -= dt * (this.mejoras.antena ? 0.55 : 1);
       if (R.tPregunta <= 0) R.pregunta = this.crearPregunta(nave);
     }
   }
@@ -957,7 +965,7 @@ class Juego {
       e.x += e.vx * dt; e.y += e.vy * dt;
       e.x = Math.max(20, Math.min(ANCHO - 20, e.x)); e.y = Math.max(20, Math.min(ALTO - 20, e.y));
     }
-    if (this.jefe) {
+    if (this.jefe && !this.moverJefe(this.jefe, dt, v, ANCHO, ALTO)) {
       const J = this.jefe;
       J.t += dt; J.golpeHace += dt;
       J.x = Math.max(150, Math.min(ANCHO - 150, J.x0 + Math.sin(J.t * 0.35) * 600));
@@ -995,8 +1003,8 @@ class Juego {
           break;
         }
       }
-      if (!quitarBalas.has(b) && this.jefe && dist(this.jefe, b) < 115) {
-        quitarBalas.add(b); this.jefe.vida -= b.dano; this.jefe.golpeHace = 0;
+      if (!quitarBalas.has(b) && this.jefe && dist(this.jefe, b) < this.radioJefe()) {
+        const kj = this.golpeJefe(this.jefe, b); quitarBalas.add(b); if (kj) { this.jefe.vida -= b.dano * kj; this.jefe.golpeHace = 0; } else this.eventos.push({ t: 'rebote', x: r1(b.x), y: r1(b.y) });
         if (this.jefe.vida <= 0) {
           if (autor) { autor.stats.bajas += 5; this.sumar(autor.id, b.puesto, 60); }
           this.eventos.push({ t: 'explosion', x: r1(this.jefe.x), y: r1(this.jefe.y), g: 4 });
@@ -1031,7 +1039,7 @@ class Juego {
           this.eventos.push({ t: 'explosion', x: r1(e.x), y: r1(e.y), g: 2 });
         }
       }
-      if (this.jefe && dist(n, this.jefe) < RADIO_NAVE + 110) {
+      if (this.jefe && dist(n, this.jefe) < RADIO_NAVE + this.radioJefe() - 5) {
         this.danar(n, 1, this.jefe.x, this.jefe.y, 'jefe');
         const dx = n.x - this.jefe.x, dy = n.y - this.jefe.y, d = Math.hypot(dx, dy) || 1;
         n.vx += (dx / d) * 120; n.vy += (dy / d) * 120;
@@ -1053,7 +1061,7 @@ class Juego {
   // ============================================================
   datosIniciales() {
     return { modo: 'nave', mapa: { ancho: ANCHO, alto: ALTO }, botones: info.botones, reglas: {},
-      radioNave: RADIO_NAVE, cartas: CARTAS, distanciaMinima: this.dif.cerca };
+      radioNave: RADIO_NAVE, cartas: CARTAS, mejoras: MEJORAS, mejorasV: MEJORAS_V, distanciaMinima: this.dif.cerca };
   }
 
   estado() {
@@ -1065,7 +1073,7 @@ class Juego {
       f: this.fase, tf: r1(this.tFase), ol: this.oleada, meta: this.conVillano ? this.ajustes.oleadas : 0,
       qo: this.queQuedaDeOleada(),   // cuánto queda de oleada (1 = empieza, 0 = acabada)
       ro: this.ronda + 1, tr: this.totalRondas, gr: this.ganador,
-      prox: this.fase === 'entreRondas' ? this.proximaRonda() : null,
+      mj: this.fotoMejoras(), tm: Object.keys(this.mejoras || {}), prox: this.fase === 'entreRondas' ? this.proximaRonda() : null,
       top: this.fase === 'entreRondas' ? this.clasificacion().slice(0, 5) : null,
       naves: this.naves.map((n) => ({
         id: n.id, x: r1(n.x), y: r1(n.y), vx: r1(n.vx), vy: r1(n.vy), ang: r2(n.ang),
@@ -1084,7 +1092,7 @@ class Juego {
       ba: this.balas.map((b) => ({ id: b.id, x: r1(b.x), y: r1(b.y), de: b.de === 'nave' ? 1 : 0, r: b.r })),
       ca: this.capsulas.map((c) => ({ id: c.id, x: r1(c.x), y: r1(c.y), tp: c.tipo })),
       zo: this.zonas.map((z) => ({ id: z.id, tp: z.tipo, x: r1(z.x), y: r1(z.y), r: z.r, h: r1(z.hasta) })),
-      jefe: this.jefe ? { x: r1(this.jefe.x), y: r1(this.jefe.y), v: Math.max(0, Math.round(this.jefe.vida)), vm: this.jefe.vidaMax, giro: r1(this.jefe.giro), gh: this.jefe.golpeHace < 0.15 ? 1 : 0 } : null,
+      jefe: this.jefe ? { x: r1(this.jefe.x), y: r1(this.jefe.y), v: Math.max(0, Math.round(this.jefe.vida)), vm: this.jefe.vidaMax, ...this.jefeFoto(this.jefe), giro: r1(this.jefe.giro), gh: this.jefe.golpeHace < 0.15 ? 1 : 0 } : null,
       vi: V ? {
         id: V.id, x: r1(V.x), y: r1(V.y), en: r1(V.energia), sel: V.carta,
         rc: Object.fromEntries(Object.entries(V.recargas).filter(([, s]) => s > 0).map(([k, s]) => [k, r1(s)])),
@@ -1164,4 +1172,5 @@ class Juego {
   destruir() {}
 }
 
+Object.assign(Juego.prototype, extraNave);
 module.exports = { info, Juego, CARTAS };

@@ -43,11 +43,12 @@ import * as modoLava from './modos/lava.js';
 import * as modoTopo from './modos/topo.js';
 import * as modoAsedio from './modos/asedio.js';
 import * as modoPatata from './modos/patata.js';
+import * as modoGato from './modos/gato.js';
 import * as modoPrisionero from './modos/prisionero.js';
 import * as modoEscondite from './modos/escondite.js';
 import * as modoChoques from './modos/choques.js';
 
-const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, royale: modoRoyale, atraco: modoAtraco, lava: modoLava, choques: modoChoques, patata: modoPatata, prisionero: modoPrisionero, escondite: modoEscondite, topo: modoTopo, asedio: modoAsedio };
+const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, royale: modoRoyale, atraco: modoAtraco, lava: modoLava, choques: modoChoques, patata: modoPatata, prisionero: modoPrisionero, escondite: modoEscondite, topo: modoTopo, asedio: modoAsedio, gato: modoGato };
 const RETRASO = 80;          // ms de interpolación para los demás
 const PASO_MS = 1000 / 60;   // la predicción va a 60 pasos/s, como el servidor
 
@@ -90,7 +91,7 @@ export class VistaJuego {
     this.ultimaFoto = null;
     // la capa 3D solo la enseñan los modos en primera persona
     document.getElementById('lienzo3d')?.classList.add('oculto');
-    window.soltarMirar3d?.(); this.trasSala = null; for (const id of ['inventario', 'mirar-otro', 'topo-panel', 'as-barra', 'as-tienda', 'as-inv', 'atraco-plan']) document.getElementById(id)?.remove();
+    window.soltarMirar3d?.(); this.trasSala = null; for (const id of ['inventario', 'mirar-otro', 'topo-panel', 'as-barra', 'as-tienda', 'as-inv', 'atraco-plan', 'ban-clase', 'nave-mejoras']) document.getElementById(id)?.remove();
     this.secreto = null;
     this.modo.iniciar?.(this);
     // "generación": si se empieza otra partida, el bucle viejo se para solo

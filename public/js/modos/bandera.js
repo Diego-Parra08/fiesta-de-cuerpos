@@ -18,6 +18,7 @@ import * as Bombas from '../bombas3d.js';
 import * as Cuerpos from '../cuerpos3d.js';
 import { sonido, vibrar } from '../audio.js';
 
+import * as Clases from '../bandera-clases.js';
 const { aviso, leerSens } = C3;
 export const { alCaer } = C3;
 
@@ -83,6 +84,7 @@ export function iniciar(vista) {
   });
   crearPanel(vista);
   Bombas.iniciar(vista, pintarMapaPlano);
+  Clases.iniciar(vista);
 }
 
 function crearBandera(color) {
@@ -106,6 +108,7 @@ function crearPanel(vista) {
   (document.getElementById('pantalla-juego') || document.body).appendChild(d);
   d.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-arma]');
+    const c = ev.target.closest('[data-clase]'); if (c) { vista.enviarAccion({ t: 'clase', clase: c.dataset.clase }); vista.ban.claseQuiero = c.dataset.clase; sonido.clic?.(); vista.ban.panelFirma = ''; }
     if (b) { vista.enviarAccion({ t: 'arma', arma: b.dataset.arma }); sonido.clic?.(); vista.ban.panelFirma = ''; }
     const s = ev.target.closest('[data-sens]'); if (s) { const B = vista.ban; B.sens = Math.round(Math.max(0.4, Math.min(2.6, B.sens + (s.dataset.sens === '+' ? 0.15 : -0.15))) * 100) / 100; try { localStorage.setItem('fc-sens', B.sens); } catch {} B.panelFirma = ''; sonido.clic?.(); }
     if (ev.target.closest('[data-cerrar]')) { vista.ban.panelCerrado = true; vista.ban.cerradoBase = true; d.classList.add('oculto'); }
@@ -124,14 +127,15 @@ function pintarPanel(vista, yo, f) {
     (f.tj < 10 && !B.panelCerrado) || (enBase && !B.cerradoBase && f.tj >= 10);
   d.classList.toggle('oculto', !mostrar);
   if (!mostrar) return;
-  const firma = yo.pr + (yo.m ? '1' : enBase ? 'b' : '0') + B.sens;
+  if (B.claseQuiero === yo.cl) B.claseQuiero = null;
+  const firma = yo.cl + (B.claseQuiero || '') + yo.pr + (yo.m ? '1' : enBase ? 'b' : '0') + B.sens;
   if (yo.m && document.pointerLockElement) document.exitPointerLock();   // con ratón: que se pueda elegir arma
   if (firma === B.panelFirma) return;
   B.panelFirma = firma;
   const A = vista.init.armas;
   d.innerHTML = `<div class="ea-tit">${yo.m ? 'Elige arma para reaparecer' : enBase && f.tj >= 10 ? 'Estás en tu base: puedes cambiar de arma' : 'Elige tu arma (o cámbiala luego en tu base)'}
       ${yo.m ? '' : '<button data-cerrar>✕</button>'}</div>
-    <div class="ea-lista">${Object.entries(A).map(([id, a]) => `<button data-arma="${id}" class="${yo.pr === id ? 'sel' : ''}"><b>${a.nombre}</b><small>${a.desc}</small></button>`).join('')}</div>
+    ${Clases.htmlClases(vista, yo)}<div class="ea-lista">${Object.entries(A).map(([id, a]) => `<button data-arma="${id}" class="${yo.pr === id ? 'sel' : ''}"><b>${a.nombre}</b><small>${a.desc}</small></button>`).join('')}</div>
     <div class="ea-pie"><span>${window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Clic en el juego para apuntar con el ratón · clic izquierdo: disparar · derecho: mirilla · Espacio: saltar · R: recargar · Q: espada' : 'Arrastra el dedo por la derecha para apuntar y pulsa DISPARAR (puedes seguir apuntando sin soltarlo)'}</span>
       <span class="ea-sens">Sensibilidad <button data-sens="-">−</button><b>${Math.round(B.sens * 100)}%</b><button data-sens="+">+</button></span></div>`;
 }
@@ -200,7 +204,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   C3.camara(vista, f, yoD, yo, dt);
   Bombas.dibujar(vista, f, yoD, yo, dt, t);
   C3.miArma(vista, estado, datos, yoD, yo, dt);
+  Clases.disfraces(vista, f, yoD);
   C3.otros(vista, estado, datos, yoD, yo, dt, t);
+  Clases.dibujar(vista, f, yoD, yo, estado, dt, t);
 
   // ---------- banderas ----------
   for (const eq of ['rojo', 'azul']) {
@@ -280,6 +286,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
   const B = vista.ban, I = vista.init, base = Math.min(W, H);
   const nombre = (id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
   C3.hudMira(ctx, vista, yoD, yo, W, H, dt);
+  Clases.hud(ctx, vista, f, yoD, W, H, t);
   if (yoD && !yoD.m) {
     // vida y escudo (abajo, centro-izquierda)
     const bx = W * 0.3, by = H - 34, bw = W * 0.22;
@@ -398,6 +405,7 @@ export function efecto(vista, e) {
   const soyYo = e.id === vista.miId;
   const yo = f && f.j.find((q) => q.id === vista.miId);
   const lejos = (x, y) => (yo ? Math.min(1, 500 / Math.max(200, Math.hypot(x - yo.x, y - yo.y))) : 0.5);
+  if (Clases.efecto(vista, e)) return true;
   if (C3.efecto(vista, e)) return true;      // disparos, flechas, golpes, bajas… (combate3d.js)
   switch (e.t) {
     case 'banderaCogida': {

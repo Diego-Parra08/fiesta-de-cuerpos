@@ -474,6 +474,13 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.7 — El gato gigante
+
+- **Modo nuevo: El gato gigante** (`server/modos/gato.js`, `gato-mapas.js`, `public/js/modos/gato.js`, `mapas-gato3d.js`, `server/bots/gato.js`). Uno es un gato de cuatro metros y los demás, ratones que roban queso. Dos mapas: la cocina y el salón en Navidad.
+- **Bandera**: clases (soldado, médico, ingeniero con torreta y espía) y vehículos (`server/modos/bandera-clases.js`, `public/js/bandera-clases.js`).
+- **Carreras**: atajos con peligro, looping, fantasma de tu mejor vuelta y dos circuitos nuevos: selva y desierto.
+- **Nave**: cuatro jefes finales (nodriza, ojo, fortaleza y gusano) y mejoras que se votan entre oleadas (`server/modos/nave-extra.js`).
+
 ## Versión 5.6 — Nochebuena a lo grande
 
 - **Atraco**: cuatro golpes (museo, banco, casino y tren, `public/js/mapas-atraco3d.js`), cada uno con su botín, y **el plan** antes de cada ronda (rutas de los ladrones y sensores de los policías).

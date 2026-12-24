@@ -24,6 +24,7 @@ const prisionero = require('./prisionero');
 const escondite = require('./escondite');
 const topo = require('./topo');
 const asedio = require('./asedio');
+const gato = require('./gato');
 
 const MODOS = {
   pruebas,
@@ -43,6 +44,7 @@ const MODOS = {
   escondite,
   topo,
   asedio,
+  gato,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -75,6 +77,8 @@ const CATALOGO = [
     desc: 'Llevas una bomba en la cabeza: ¡pásala tocando a otro antes de que explote!' },
   { id: 'prisionero', nombre: 'Balón prisionero (3D)', disponible: true,
     desc: 'Dos equipos y balones volando: si te dan, a la cárcel. ¡Atrápalo y cae él!' },
+  { id: 'gato', nombre: 'El gato gigante (3D)', disponible: true,
+    desc: 'Uno es un gato enorme. Los demás, ratones robando queso. ¡Que no os pille!' },
   { id: 'escondite', nombre: 'Escondite de objetos (3D)', disponible: true,
     desc: 'Conviértete en silla, planta o cubo y que no te pillen. ¡O busca al mueble impostor!' },
   { id: 'topo', nombre: 'El topo (3D)', disponible: true,

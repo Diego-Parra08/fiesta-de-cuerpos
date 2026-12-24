@@ -57,7 +57,7 @@ export function pasoPropio(vista, p, entrada, dt) {
   if (yo.fa) { const e = girarEntrada({ x: entrada.x, y: entrada.y, b: !!b.b }, B.mira.giro); pasoFantasma(p, e, vista.init.mapa, dt); return; }
   p.mult = op.mult ? op.mult(yo) : yo.mul; p.quieto = !!yo.q;
   const ent = girarEntrada({ x: entrada.x, y: entrada.y, b: !!b.b }, B.mira.giro); ent.dash = op.dash ? !!b[op.dash] : false; if (op.antesDePaso) op.antesDePaso(vista, p, ent, yo, dt);
-  for (const s of pasoMini(p, ent, vista.init.mapa, dt, op.fisica || {})) { if (s === 'salto') sonido.boing(0.45); if (s === 'aterriza') sonido.toc(0.6); if (s === 'dash') { sonido.fiu(0.7); vibrar(20); } if (s === 'muelle') sonido.boing(0.9); }
+  for (const s of pasoMini(p, ent, op.mapaDe ? op.mapaDe(vista, yo) : vista.init.mapa, dt, op.fisica || {})) { if (s === 'salto') sonido.boing(0.45); if (s === 'aterriza') sonido.toc(0.6); if (s === 'dash') { sonido.fiu(0.7); vibrar(20); } if (s === 'muelle') sonido.boing(0.9); }
 }
 export function reconciliar(vista, p, yo, h) {
   const ex = yo.x - h.x, ey = yo.y - h.y, ez = yo.z - (h.z ?? p.z), err = Math.hypot(ex, ey);

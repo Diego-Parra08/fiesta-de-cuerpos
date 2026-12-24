@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from './lib/three.module.min.js';
 import { ESCALA } from './compartido/fps.mjs';
-import { PISTAS, VALLA, muestras, peligros } from './compartido/pistas.mjs';
+import { PISTAS, VALLA, muestras, peligros, atajo, enAtajo, looping } from './compartido/pistas.mjs';
 import { Obra, geoRoca, geoCopa, sombrasFijas, humo, azarDe, textura } from './obra3d.js';
 import { cocheRoto } from './mapas3d.js';
 
@@ -16,10 +16,13 @@ const SUELO = {
   ciudad: { tipo: 'adoquin', color: 0xb9bcc6, tam: 3, asfalto: 0x7d808c, borde: [0xe63946, 0xffffff], linea: 0xffd23f, sol: [-0.45, 1, -0.4], luz: 0xfff1d6, cieloC: 0xdfe8ff, sueloC: 0x8a8a94 },
   playa: { tipo: 'tierra', color: 0xf6dda6, tam: 4, asfalto: 0x9a8f83, borde: [0xffffff, 0x3ec1ff], linea: 0xffffff, sol: [-0.5, 1, -0.3], luz: 0xfff0c4, cieloC: 0xe6f6ff, sueloC: 0xd0b27a },
   volcan: { tipo: 'volcan', color: 0xffd8cc, tam: 5, asfalto: 0x8a7c80, borde: [0xff7b2e, 0x2a2024], linea: 0xffb36b, sol: [-0.5, 0.8, -0.5], luz: 0xffb98a, cieloC: 0xffd9c4, sueloC: 0xff9a5a },
+  selva: { tipo: 'hierba', color: 0xa8d08a, tam: 5, asfalto: 0xa08a70, borde: [0xf4b942, 0x3f7a3a], linea: 0xfff0c0, sol: [-0.5, 0.95, -0.35], luz: 0xfff4cc, cieloC: 0xe6ffe0, sueloC: 0x7a9a5a },
+  desierto: { tipo: 'tierra', color: 0xf6cf8c, tam: 5, asfalto: 0xa88e74, borde: [0xd9572f, 0xfff0d0], linea: 0xffffff, sol: [-0.6, 0.8, -0.35], luz: 0xffe6b8, cieloC: 0xfff0d8, sueloC: 0xd8a868 },
   nieve: { tipo: 'nieve', color: 0xffffff, tam: 6, asfalto: 0x8b98a8, borde: [0xd0463c, 0xffffff], linea: 0xffffff, sol: [-0.6, 0.75, -0.35], luz: 0xfff4e0, cieloC: 0xcfe4ff, sueloC: 0xb4c6dd },
 };
 
-export function construirPista(E, id, ancho) {
+export function construirPista(E, id, ancho, locuras = true) {
+  const at = locuras ? atajo(id) : null, lo = locuras ? looping(id) : null;
   const def = PISTAS[id], S = SUELO[id], L = muestras(id), az = azarDe(id.length * 733 + 5), O = new Obra(), A = new Obra(), W = m(def.ancho), H = m(def.alto);
   E.vivos = []; E.scene.fog = null; E.scene.background = new THREE.Color(S.color);
   E.camera.fov = FOV; E.camera.far = 200; E.camera.updateProjectionMatrix();
@@ -29,14 +32,15 @@ export function construirPista(E, id, ancho) {
   manchas(E, id, W, H, az);
   const pel = peligros(id), trampas = [...pel.lava, ...pel.hielo, ...pel.agua];
   carretera(E, O, L, ancho, S, trampas);
-  quitamiedos(E, O, L, ancho, id);
+  quitamiedos(E, O, L, ancho, id, at);
+  if (at) caminoAtajo(E, O, at, L, ancho, S, id, az); if (lo) aro(E, O, lo, id);
   const c = { E, O, A, id, def, L, W, H, az, ancho, S,
     // ¿a cuánto está la carretera? (px, hasta el borde del asfalto)
-    lejos: (x, y) => { let d = Infinity; for (let i = 0; i < L.length; i += 2) d = Math.min(d, (L[i].x - x) ** 2 + (L[i].y - y) ** 2); return Math.sqrt(d) - ancho / 2; },
+    lejos: (x, y) => { let d = Infinity; for (let i = 0; i < L.length; i += 2) d = Math.min(d, (L[i].x - x) ** 2 + (L[i].y - y) ** 2); let v = Math.sqrt(d) - ancho / 2; if (at) for (const q of at.P) v = Math.min(v, Math.hypot(q.x - x, q.y - y) - at.r - 24); return v; },
     puestos: [], cabe(x, y, r) { if (this.puestos.some((q) => Math.hypot(q[0] - x, q[1] - y) < q[2] + r)) return false; this.puestos.push([x, y, r]); return true; } };
   for (const q of trampas) c.puestos.push([q.x, q.y, q.r * 1.2]);
   salida(c); gradas(c);
-  ({ ciudad, playa, volcan, nieve })[id](c);
+  ({ ciudad, playa, volcan, nieve, selva, desierto })[id](c);
   zonas(c, pel);
   O.terminar(E, { trozos: [W, H, 8, 6] }); A.terminar(E, { sombra: true, trozos: [W, H, 6, 4], adorno: 0.5 });
   sombrasFijas(E, W + 22, H + 22, new THREE.Vector3(...S.sol).normalize(), { color: S.luz, cieloC: S.cieloC, sueloC: S.sueloC, fuerza: 2.5, ambiente: id === 'volcan' ? 2.7 : 1.9 });
@@ -51,7 +55,7 @@ export function camaraPista(E, cx, cy, altoVisible) {
 // capa pintada encima del terreno: tonos, caminos de arena, sombras suaves…
 function manchas(E, id, W, H, az) {
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 720; const c = cv.getContext('2d');
-  const col = { ciudad: ['90,150,80', '60,66,80'], playa: ['255,240,200', '200,160,95'], volcan: ['255,110,40', '20,12,16'], nieve: ['175,205,242', '255,255,255'] }[id];
+  const col = { ciudad: ['90,150,80', '60,66,80'], playa: ['255,240,200', '200,160,95'], volcan: ['255,110,40', '20,12,16'], selva: ['60,120,50', '190,220,110'], desierto: ['255,226,160', '196,130,70'], nieve: ['175,205,242', '255,255,255'] }[id];
   for (let k = 0; k < 150; k++) { const x = az() * 1024, y = az() * 720, r = 20 + az() * 90, g = c.createRadialGradient(x, y, 0, x, y, r), q = col[az() < 0.45 ? 0 : 1], a = (id === 'volcan' && q === col[0] ? 0.12 : 0.28) * (0.4 + az() * 0.6); g.addColorStop(0, `rgba(${q},${a})`); g.addColorStop(1, `rgba(${q},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(W + 50, H + 50), new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false })); o.rotation.x = -Math.PI / 2; o.position.set(W / 2, 0.01, H / 2); o.receiveShadow = true; E.mundo.add(o);
 }
@@ -71,7 +75,7 @@ function carretera(E, O, L, ancho, S, trampas) {
   const id = Object.keys(SUELO).find((k) => SUELO[k] === S);
   const pon = (g, mat) => { const o = new THREE.Mesh(g, mat); o.receiveShadow = true; E.mundo.add(o); return o; }, R = ancho / 2, lados = THREE.DoubleSide;
   // arcén que se funde con el terreno, asfalto, y las marcas de las ruedas
-  pon(cinta(L, -R - 46, R + 46, 0.02, 1, 160), new THREE.MeshLambertMaterial({ map: textura('tierra'), color: { ciudad: 0x9da1ab, playa: 0xf0d8a2, volcan: 0xb08a82, nieve: 0xe2ecf8 }[id], side: lados }));
+  pon(cinta(L, -R - 46, R + 46, 0.02, 1, 160), new THREE.MeshLambertMaterial({ map: textura('tierra'), color: { ciudad: 0x9da1ab, playa: 0xf0d8a2, volcan: 0xb08a82, nieve: 0xe2ecf8, selva: 0x9a8a5a, desierto: 0xe8c080 }[id], side: lados }));
   pon(cinta(L, -R, R, 0.035, 1, 200), new THREE.MeshLambertMaterial({ map: textura('asfalto'), color: S.asfalto, side: lados }));
   for (const [d, w, a] of [[-R * 0.42, 26, 0.22], [-R * 0.2, 20, 0.16], [R * 0.24, 26, 0.2], [R * 0.46, 20, 0.15]]) pon(cinta(L, d - w / 2, d + w / 2, 0.04, 2, 200), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: a, side: lados, depthWrite: false }));
   // pianos de colores (con algo de altura) y línea blanca
@@ -93,13 +97,15 @@ const BARRERA = {
   ciudad: { lado: 0x9aa4b2, arriba: 0xeef2f6, franja: [0xffd23f, 0x1b1b2f], poste: 0x5b6472, luz: 0xff4d4d },
   playa: { lado: 0xb5713c, arriba: 0xf3c98b, franja: [0x3ec1ff, 0xffffff], poste: 0x8a5528, luz: 0xffffff },
   volcan: { lado: 0x4a3f48, arriba: 0x8f8088, franja: [0xff7b2e, 0x2a2024], poste: 0x2a2226, luz: 0xffd23f },
+  selva: { lado: 0x7a5230, arriba: 0xc99a5e, franja: [0xf4b942, 0x3f7a3a], poste: 0x5a3a20, luz: 0xffe27a },
+  desierto: { lado: 0xb5622f, arriba: 0xf0d8a8, franja: [0xd9572f, 0xffffff], poste: 0x8a4a24, luz: 0xffffff },
   nieve: { lado: 0xa9bdd4, arriba: 0xffffff, franja: [0xe63946, 0xffffff], poste: 0x5b6b80, luz: 0xff4d4d },
 };
-function quitamiedos(E, O, L, ancho, id) {
+function quitamiedos(E, O, L, ancho, id, at) {
   const B = BARRERA[id], n = L.length, R = ancho / 2 + VALLA, pos = [], nor = [], col = [], ix = [], c1 = new THREE.Color();
   for (const s of [-1, 1]) {
     // en las horquillas, por dentro, la barrera se cruzaría consigo misma: ahí se recorta
-    const bien = L.map((q) => { const x = q.x + q.nx * s * R, y = q.y + q.ny * s * R; return !L.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < (R - 5) ** 2); });
+    const bien = L.map((q) => { const x = q.x + q.nx * s * R, y = q.y + q.ny * s * R; return !(at && enAtajo(at, x, y).d < at.r + 2) && !L.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < (R - 5) ** 2); });
     const perfil = [[0, 0, -1, 0], [0, 0.78, -1, 0], [0, 0.78, 0, 1], [6, 0.8, 0, 1], [6, 0.8, 0, 1], [17, 0.8, 0, 1], [17, 0.8, 0, 1], [23, 0.78, 0, 1], [23, 0.78, 1, 0], [23, 0, 1, 0]];
     const pon = (k, tono) => { const q = L[k % n], b = pos.length / 3; perfil.forEach(([d, y, h, v], j) => { const D = R + d; pos.push(m(q.x + q.nx * s * D), y, m(q.y + q.ny * s * D)); nor.push(q.nx * s * h, v, q.ny * s * h); c1.set(j < 2 || j > 7 ? B.lado : j === 4 || j === 5 ? B.franja[tono] : B.arriba); col.push(c1.r, c1.g, c1.b); }); return b; };
     for (let k = 0; k < n; k++) {
@@ -142,7 +148,7 @@ function zonas(c, pel) {
   const { E, O, az } = c;
   const charco = (q, ry, color, op, mat) => { const g = new THREE.CircleGeometry(1, 30), P = g.attributes.position; for (let k = 1; k < P.count; k++) { const f = 0.9 + Math.sin(k * 1.3 + q.x) * 0.06 + Math.sin(k * 2.9) * 0.04; P.setXY(k, P.getX(k) * f, P.getY(k) * f); } const o = new THREE.Mesh(g, mat || new THREE.MeshLambertMaterial({ color, transparent: op < 1, opacity: op, depthWrite: false })); o.rotation.x = -Math.PI / 2; o.scale.set(m(q.r), m(q.r) * ry, 1); o.position.set(m(q.x), 0.05, m(q.y)); o.receiveShadow = true; o.renderOrder = 1; E.mundo.add(o); return o; };
   for (const q of pel.lava) { charco({ ...q, r: q.r * 1.16 }, 1, 0x2a1412, 0.95); const o = charco(q, 1, 0, 1, new THREE.MeshBasicMaterial({ map: lavaTex(), color: 0xffffff })); o.position.y = 0.06; E.vivos.push((t) => { const s = 1 + Math.sin(t * 3 + q.x) * 0.03; o.scale.set(m(q.r) * s, m(q.r) * s, 1); }); for (let k = 0; k < 10; k++) { const a = k * 0.63 + az() * 0.3; O.malla('volcan', ico, m(q.x) + Math.cos(a) * m(q.r) * 1.1, 0.05, m(q.y) + Math.sin(a) * m(q.r) * 1.1, { sx: 0.3 + az() * 0.2, sy: 0.2, sz: 0.25, ry: az() * 6, color: 0x7a5a5c }); } }
-  for (const q of pel.hielo) { charco(q, 0.75, 0xbfe6ff, 0.8); const o = charco({ ...q, r: q.r * 0.8 }, 0.7, 0xeaf8ff, 0.55); o.position.y = 0.055; for (let k = 0; k < 5; k++) O.caja('liso', m(q.x) + (az() - 0.5) * m(q.r), 0.05, m(q.y) + (az() - 0.5) * m(q.r) * 0.8, 0.8 + az(), 0.01, 0.04, { ry: az() * 3, color: 0xffffff, ao: 0 }); }
+  for (const q of pel.hielo) { charco(q, 0.75, c.id === 'desierto' ? 0xd9a050 : 0xbfe6ff, 0.8); const o = charco({ ...q, r: q.r * 0.8 }, 0.7, c.id === 'desierto' ? 0xf0c478 : 0xeaf8ff, 0.55); o.position.y = 0.055; for (let k = 0; k < 5; k++) O.caja('liso', m(q.x) + (az() - 0.5) * m(q.r), 0.05, m(q.y) + (az() - 0.5) * m(q.r) * 0.8, 0.8 + az(), 0.01, 0.04, { ry: az() * 3, color: 0xffffff, ao: 0 }); }
   for (const q of pel.agua) { charco({ ...q, r: q.r * 1.12 }, 0.72, 0xc9a86a, 0.8); const o = charco(q, 0.7, 0x4fc3ee, 0.9); o.position.y = 0.055; const b = charco({ ...q, r: q.r * 0.5 }, 0.6, 0xd8f4ff, 0.5); b.position.y = 0.06; E.vivos.push((t) => { const f = (t * 0.6 + q.x) % 1; b.scale.set(m(q.r) * f, m(q.r) * 0.7 * f, 1); b.material.opacity = 0.6 * (1 - f); }); }
   for (const q of pel.conos) { O.caja('liso', m(q.x), 0.03, m(q.y), 0.62, 0.06, 0.62, { color: 0xe8590c }); O.cil('liso', m(q.x), 0.08, m(q.y), 0.06, 0.24, 0.75, { seg: 12, color: 0xff7b2e, ao: 0 }); O.cil('liso', m(q.x), 0.36, m(q.y), 0.135, 0.175, 0.18, { seg: 12, color: 0xffffff, ao: 0 }); }
 }
@@ -151,6 +157,66 @@ function lavaTex() { if (_lava) return _lava; const cv = document.createElement(
 
 // recorre una rejilla por todo el mapa (y un poco por fuera) y coloca cosas donde quepan
 function porTodo(c, paso, r, margen, prob, fn) { const { def, az } = c; for (let x = -FUERA; x < def.ancho + FUERA; x += paso) for (let y = -FUERA; y < def.alto + FUERA; y += paso) { if (az() > prob) continue; const px = x + (az() - 0.5) * paso * 0.6, py = y + (az() - 0.5) * paso * 0.6; if (c.lejos(px, py) < r + margen || !c.cabe(px, py, r)) continue; fn(px, py, m(px), m(py)); } }
+
+// ------------------------------------------------------------
+//  El atajo (camino estrecho, con aviso pintado) y el looping
+// ------------------------------------------------------------
+function letrero(E, txt, x, y, ang, w, h, fondo, color) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * h / w); const c = cv.getContext('2d'), H = cv.height; if (fondo) { c.fillStyle = fondo; c.beginPath(); c.roundRect(4, 4, 504, H - 8, 26); c.fill(); } c.fillStyle = color; c.font = `bold ${H * 0.58}px "Trebuchet MS", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 256, H * 0.54, 480); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide })); let g = -ang; while (g > Math.PI / 2) g -= Math.PI; while (g < -Math.PI / 2) g += Math.PI; o.position.set(m(x), 0.09, m(y)); o.rotation.y = g; o.renderOrder = 3; E.mundo.add(o); }
+function banda(P, a, b, y, uv) { const pos = [], U = [], nor = [], ix = []; let s = 0; P.forEach((q, k) => { for (const d of [a, b]) { pos.push(m(q.x + q.nx * d), y, m(q.y + q.ny * d)); nor.push(0, 1, 0); U.push(d / uv, s / uv); } s += 24; if (k) { const i = k * 2; ix.push(i - 2, i, i - 1, i - 1, i, i + 1); } }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(ix); return g; }
+function caminoAtajo(E, O, at, L, ancho, S, id, az) {
+  const pon = (g, mat) => { const o = new THREE.Mesh(g, mat); o.receiveShadow = true; E.mundo.add(o); return o; }, P = at.P, r = at.r, dentro = (x, y, k = 0) => L.some((q) => (q.x - x) ** 2 + (q.y - y) ** 2 < (ancho / 2 + k) ** 2);
+  if (at.lava) { const o = pon(banda(P.slice(4, -4), -r - 120, r + 120, 0.024, 160), new THREE.MeshBasicMaterial({ map: lavaTex(), color: 0xffb070, side: THREE.DoubleSide })); o.material.map = o.material.map.clone(); o.material.map.wrapS = o.material.map.wrapT = THREE.RepeatWrapping; o.material.map.needsUpdate = true; E.vivos.push((t) => o.material.map.offset.set(Math.sin(t * 0.3) * 0.1, t * 0.05)); }
+  pon(banda(P, -r - 14, r + 14, 0.03, 120), new THREE.MeshLambertMaterial({ map: textura(at.lava ? 'volcan' : 'tierra'), color: { ciudad: 0xc9a878, playa: 0xe0b878, volcan: 0xd0b0a8, nieve: 0xcfe0f2, selva: 0xb0885a, desierto: 0xd8a060 }[id], side: THREE.DoubleSide }));
+  for (const d of [-r * 0.4, r * 0.4]) pon(banda(P, d - 11, d + 11, 0.036, 120), new THREE.MeshBasicMaterial({ color: 0x3a2412, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }));
+  // borde: postes con cuerda (o piedras al rojo en el volcán)
+  P.forEach((q, k) => { for (const s of [-1, 1]) { const x = q.x + q.nx * s * (r + 8), y = q.y + q.ny * s * (r + 8); if (dentro(x, y, VALLA + 14)) continue; if (at.lava) { if (k % 2) O.malla('roca', geoRoca(az, { irregular: 0.25, seg: 2 }), m(x), 0.1, m(y), { sx: 0.4, sy: 0.28, sz: 0.4, ry: az() * 6, color: 0x6a4a44 }); continue; } if (k % 3 === 0) { O.cil('madera', m(x), 0, m(y), 0.1, 0.12, 0.85, { seg: 8, color: 0xc98f5a }); O.malla('liso', bola, m(x), 0.9, m(y), { sx: 0.14, sy: 0.14, sz: 0.14, color: k % 2 ? 0xe63946 : 0xffffff }); } O.caja('tela', m(x), 0.62, m(y), 0.64, 0.12, 0.05, { ry: -q.ang, color: k % 2 ? 0xe63946 : 0xffffff, ao: 0 }); } });
+  const e = P[Math.min(5, P.length - 1)], f = L[(at.A - 9 + L.length) % L.length], lado = Math.sign((P[8].x - f.x) * f.nx + (P[8].y - f.y) * f.ny) || 1; letrero(E, '⚠ ATAJO', f.x + f.nx * lado * ancho * 0.3, f.y + f.ny * lado * ancho * 0.3, f.ang, 4.4, 1.15, 'rgba(255,210,63,0.92)', '#1b1b2f'); const kk = P.findIndex((q) => !dentro(q.x, q.y, 30)), z = P[Math.max(0, kk)]; if (z) letrero(E, '⚠', z.x, z.y, z.ang, 1.5, 1.5, 'rgba(255,210,63,0.92)', '#1b1b2f'); void e;
+}
+function aro(E, O, lo, id) {
+  const co = Math.cos(lo.ang), se = Math.sin(lo.ang), R = 2.9, A = m(lo.medio), n = 44, pos = [], col = [], ix = [], c1 = new THREE.Color(), pal = { ciudad: [0xffd23f, 0x2b2f3a], playa: [0x3ec1ff, 0xffffff], volcan: [0xff7b2e, 0x3a2a30], nieve: [0xe63946, 0xffffff], selva: [0xf4b942, 0x3f7a3a], desierto: [0xd9572f, 0xfff0d0] }[id];
+  // la cinta del aro, a tiras (para que se vea el coche por dentro) y dos raíles
+  const P = (k, l) => { const f = k / n, a = f * Math.PI * 2, al = m(lo.largo) * f + Math.sin(a) * R; return [m(lo.x) + co * al - se * l, R * (1 - Math.cos(a)) + 0.06, m(lo.y) + se * al + co * l]; };
+  for (let k = 0; k < n; k++) { if (k % 2 && k > 5 && k < n - 6) continue; const i = pos.length / 3; c1.set(pal[Math.floor(k / 2) % 2]); for (const [q, l] of [[k, -A], [k, A], [k + 0.92, -A], [k + 0.92, A]]) { pos.push(...P(q, l)); col.push(c1.r, c1.g, c1.b); } ix.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); g.computeVertexNormals(); const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x222222 })); o.castShadow = true; E.mundo.add(o);
+  for (const l of [-A - 0.1, A + 0.1]) { const cu = new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, k) => new THREE.Vector3(...P(k / 39 * n, l)))); const t = new THREE.Mesh(new THREE.TubeGeometry(cu, 90, 0.11, 7), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 })); t.castShadow = true; E.mundo.add(t); for (const f of [0.28, 0.5, 0.72]) { const q = P(f * n, l * 1.12); O.cil('metal', q[0], 0, q[2], 0.1, 0.16, q[1], { seg: 8, color: 0xc4cad4 }); } }
+  letrero(E, Math.cos(lo.ang) >= 0 ? 'LOOPING »' : '« LOOPING', lo.x - co * 230, lo.y - se * 230, lo.ang, 4.6, 1.1, 'rgba(155,93,229,0.92)', '#ffffff'); for (let k = 0; k < 4; k++) letrero(E, Math.cos(lo.ang) >= 0 ? '»' : '«', lo.x - co * (150 - k * 38), lo.y - se * (150 - k * 38), lo.ang, 1.6, 1.3, null, '#ffd23f');
+}
+
+// ============================================================
+//  SELVA
+// ============================================================
+function selva(c) {
+  const { O, A, az, def } = c, copa = [0x4f9a48, 0x6fb850, 0x3f8a55, 0x8ac858];
+  // templos escalonados con enredaderas
+  porTodo(c, 620, 180, 50, 0.7, (px, py, x, z) => { const ry = az() * 1.5; for (let k = 0; k < 5; k++) O.caja('sillar', x, k * 0.85, z, 7.2 - k * 1.35, 0.85, 7.2 - k * 1.35, { ry, color: k % 2 ? 0xc7b891 : 0xd8caa4, tam: 1.6 }); O.caja('sillar', x, 4.25, z, 1.7, 1.3, 1.7, { ry, color: 0xb9ab86 }); O.caja('sillar', x, 5.5, z, 2.3, 0.3, 2.3, { ry, color: 0xd8caa4, ao: 0 }); O.malla('liso:luz', bola, x, 6.1, z, { sx: 0.34, sy: 0.34, sz: 0.34, color: 0x6dffc0 }); for (let k = 0; k < 16; k++) O.malla('hojas', geoCopa(az, 0), x + (az() - 0.5) * 7, 0.7 + az() * 2.6, z + (az() - 0.5) * 7, { sx: 0.6, sy: 0.3, sz: 0.6, color: copa[k % 4] }); });
+  // charcas con nenúfares y flamencos
+  porTodo(c, 520, 120, 40, 0.55, (px, py, x, z) => { for (const [k, col, y] of [[1.12, 0xb8a060, 0.02], [1, 0x3fa8b8, 0.03], [0.7, 0x5fc8d0, 0.035]]) { const g = new THREE.CircleGeometry(1, 26), P = g.attributes.position; for (let q = 1; q < P.count; q++) { const f = 0.9 + Math.sin(q * 0.9 + x) * 0.1; P.setXY(q, P.getX(q) * f, P.getY(q) * f); } g.rotateX(-Math.PI / 2); g.computeVertexNormals(); O.malla('liso', g, x, y, z, { sx: 3.4 * k, sz: 2.5 * k, color: col, ao: 0 }); } for (let k = 0; k < 7; k++) { const a = az() * 6.28, r = az() * 2, q = [x + Math.cos(a) * r, z + Math.sin(a) * r * 0.7]; O.cil('liso', q[0], 0.05, q[1], 0.34, 0.34, 0.03, { seg: 14, color: 0x57b04a, ao: 0 }); if (k % 2) O.malla('liso', bola, q[0], 0.14, q[1], { sx: 0.13, sy: 0.09, sz: 0.13, color: 0xff8fc7 }); } for (let k = 0; k < 2; k++) { const q = [x + 1.4 - k * 2.6, z + 0.9]; O.cil('liso', q[0], 0, q[1], 0.03, 0.03, 0.8, { seg: 5, color: 0xff9ab0 }); O.malla('liso', bola, q[0], 0.98, q[1], { sx: 0.34, sy: 0.24, sz: 0.2, color: 0xff7a9a }); O.cil('liso', q[0] + 0.24, 1.0, q[1], 0.04, 0.05, 0.55, { seg: 6, color: 0xff7a9a }); O.malla('liso', bola, q[0] + 0.28, 1.6, q[1], { sx: 0.13, sy: 0.1, sz: 0.1, color: 0xff8fac }); } });
+  // árboles enormes, palmeras, helechos y setas
+  porTodo(c, 150, 44, 30, 0.86, (px, py, x, z) => { const t = az();
+    if (t < 0.6) { const s = 0.9 + az() * 0.6; O.cil('corteza', x, 0, z, 0.2 * s, 0.34 * s, 2.4 * s, { seg: 8, color: 0x8a6a48 }); for (let k = 0; k < 4; k++) O.malla('hojas', geoCopa(az, 1), x + (az() - 0.5) * 1.5 * s, (2.5 + az() * 0.9) * s, z + (az() - 0.5) * 1.5 * s, { sx: 1.35 * s, sy: 0.8 * s, sz: 1.35 * s, color: copa[az() * 4 | 0], variar: 0.2, az }); }
+    else if (t < 0.82) for (let k = 0; k < 4; k++) { const a = az() * 6.28, r = az() * 0.9; O.malla('hojas', geoCopa(az, 0), x + Math.cos(a) * r, 0.4, z + Math.sin(a) * r, { sx: 0.7, sy: 0.5, sz: 0.7, color: copa[k] }); }
+    else { for (let k = 0; k < 3; k++) { const q = [x + (az() - 0.5) * 1.4, z + (az() - 0.5) * 1.4], s = 0.5 + az() * 0.5; O.cil('liso', q[0], 0, q[1], 0.12 * s, 0.17 * s, 0.7 * s, { seg: 8, color: 0xfff0dc }); O.malla('liso', bola, q[0], 0.74 * s, q[1], { sx: 0.5 * s, sy: 0.3 * s, sz: 0.5 * s, color: [0xe63946, 0xff9f1c, 0x9b5de5][k] }); } } });
+  for (let k = 0; k < 700; k++) { const px = -500 + az() * (def.ancho + 1000), py = -500 + az() * (def.alto + 1000); if (c.lejos(px, py) < 26) continue; A.malla('hojas', ico, m(px), 0.12, m(py), { sx: 0.12 + az() * 0.16, sy: 0.12 + az() * 0.14, sz: 0.12 + az() * 0.16, color: copa[k % 4], ao: 0 }); if (k % 5 === 0) A.malla('liso', bola, m(px), 0.3, m(py), { sx: 0.08, sy: 0.08, sz: 0.08, color: [0xff5a7a, 0xffd23f, 0xb388ff][k % 3], ao: 0 }); }
+}
+
+// ============================================================
+//  DESIERTO
+// ============================================================
+function desierto(c) {
+  const { O, A, az, def, E } = c;
+  // pirámides y una esfinge… un oasis, tiendas y camellos
+  porTodo(c, 640, 190, 46, 0.75, (px, py, x, z) => { const s = 5.2 + az() * 2.6, ry = az() * 0.8, n = 8; for (let k = 0; k < n; k++) O.caja('sillar', x, k * s * 0.085, z, s * 1.6 * (1 - k / n), s * 0.087, s * 1.6 * (1 - k / n), { ry, color: k % 2 ? 0xe8bf7a : 0xf2cf90, tam: 1.8 }); O.malla('chapa', new THREE.ConeGeometry(s * 0.17, s * 0.16, 4).rotateY(Math.PI / 4), x, s * 0.74, z, { ry, color: 0xffd23f }); });
+  porTodo(c, 540, 125, 40, 0.5, (px, py, x, z) => { for (const [k, col, y] of [[1.3, 0x9ab85a, 0.02], [1, 0x4fc3ee, 0.03], [0.6, 0x9be4f6, 0.035]]) { const g = new THREE.CircleGeometry(1, 24), P = g.attributes.position; for (let q = 1; q < P.count; q++) { const f = 0.9 + Math.sin(q * 1.1 + x) * 0.09; P.setXY(q, P.getX(q) * f, P.getY(q) * f); } g.rotateX(-Math.PI / 2); g.computeVertexNormals(); O.malla('liso', g, x, y, z, { sx: 2.5 * k, sz: 2 * k, color: col, ao: 0 }); } for (let k = 0; k < 6; k++) { const a = k * 1.05 + az() * 0.4, X = x + Math.cos(a) * 3.1, Z = z + Math.sin(a) * 2.5, h = 2.8 + az(); O.cil('corteza', X, 0, Z, 0.12, 0.2, h, { seg: 7, color: 0xb08a5a }); for (let q = 0; q < 7; q++) { const b = q * 0.9 + az(); O.malla('hojas', bola, X + Math.cos(b) * 0.75, h + 0.02, Z + Math.sin(b) * 0.75, { sx: 0.85, sy: 0.07, sz: 0.2, ry: -b, rz: -0.25, orden: 'YXZ', color: q % 2 ? 0x6fae4a : 0x8ac05a }); } } });
+  porTodo(c, 230, 62, 36, 0.62, (px, py, x, z) => { const t = az();
+    if (t < 0.3) { const k = [0xe63946, 0x3a86c8, 0xf4b942, 0x9b5de5][az() * 4 | 0]; for (let q = 0; q < 8; q++) O.malla('tela:doble', new THREE.ConeGeometry(1.7, 1.5, 1, 1, true, q * Math.PI / 4, Math.PI / 4).toNonIndexed(), x, 1.55, z, { color: q % 2 ? 0xfff0d8 : k }); O.cil('tela', x, 0, z, 1.35, 1.35, 0.85, { seg: 16, color: 0xf6e2be }); O.malla('liso', bola, x, 2.35, z, { sx: 0.14, sy: 0.14, sz: 0.14, color: 0xffd23f }); }
+    else if (t < 0.62) for (let k = 0; k < 2; k++) { const X = x + k * 1.2 - 0.4, Z = z + (az() - 0.5), h = 1.3 + az() * 0.8; O.cil('liso', X, 0, Z, 0.27, 0.3, h, { seg: 10, color: 0x5fa050 }); O.malla('liso', bola, X, h, Z, { sx: 0.27, sy: 0.25, sz: 0.27, color: 0x6fb05a }); for (const s of [-1, 1]) { O.cil('liso', X + s * 0.42, h * 0.45, Z, 0.14, 0.14, 0.5, { centro: true, rz: Math.PI / 2, seg: 8, color: 0x5fa050 }); O.cil('liso', X + s * 0.62, h * 0.45, Z, 0.14, 0.14, 0.6, { seg: 8, color: 0x6fb05a }); } O.malla('liso', bola, X, h + 0.24, Z, { sx: 0.12, sy: 0.1, sz: 0.12, color: 0xff5a8a }); }
+    else if (t < 0.74) { const ry = az() * 6; const p = (a, b, y) => [x + Math.cos(ry) * a - Math.sin(ry) * b, y, z - Math.sin(ry) * a - Math.cos(ry) * b]; O.malla('tela', bola, ...p(0, 0, 1.25), { sx: 0.95, sy: 0.5, sz: 0.45, ry, color: 0xd9a55e }); for (const s of [-0.3, 0.35]) O.malla('tela', bola, ...p(s, 0, 1.72), { sx: 0.3, sy: 0.32, sz: 0.28, ry, color: 0xc9934c }); O.malla('tela', bola, ...p(1.05, 0, 1.7), { sx: 0.2, sy: 0.55, sz: 0.2, ry, color: 0xd9a55e }); O.malla('tela', bola, ...p(1.3, 0, 2.2), { sx: 0.34, sy: 0.2, sz: 0.2, ry, color: 0xe0b06a }); for (const [a, b] of [[0.55, 0.22], [0.55, -0.22], [-0.55, 0.22], [-0.55, -0.22]]) O.cil('tela', p(a, b, 0)[0], 0, p(a, b, 0)[2], 0.09, 0.08, 1.1, { seg: 7, color: 0xc9934c }); }
+    else for (let k = 0; k < 4; k++) { const s = 0.35 + az() * 0.7; O.malla('roca', geoRoca(az, { irregular: 0.25, seg: 2, aplana: 0.6 }), x + (az() - 0.5) * 1.7, s * 0.4, z + (az() - 0.5) * 1.7, { sx: s * 1.6, sy: s, sz: s * 1.3, ry: az() * 6, color: 0xe0a868 }); } });
+  // dunas suaves
+  for (let k = 0; k < 90; k++) { const px = -700 + az() * (def.ancho + 1400), py = -600 + az() * (def.alto + 1200); if (c.lejos(px, py) < 95) continue; O.malla('tierra', bola, m(px), -0.25, m(py), { sx: 2 + az() * 3, sy: 0.55 + az() * 0.35, sz: 1.3 + az() * 1.6, ry: az() * 0.8 - 0.4, color: 0xf6d090, tam: 3 }); }
+  // arena que vuela
+  const n = 260, geo = new THREE.BufferGeometry(), Q = new Float32Array(n * 3), se = Array.from({ length: n }, () => [az(), az(), az()]); geo.setAttribute('position', new THREE.BufferAttribute(Q, 3)); const pt = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffe6b0, size: 0.13, transparent: true, opacity: 0.7, depthWrite: false })); pt.frustumCulled = false; E.mundo.add(pt); E.vivos.push((t) => { const cx = E.camera.position.x, cz = E.camera.position.z; for (let k = 0; k < n; k++) { const [a, b, f] = se[k]; Q[k * 3] = cx - 28 + (((a * 56 + t * (7 + f * 5) - cx) % 56) + 56) % 56; Q[k * 3 + 1] = 0.6 + f * 3; Q[k * 3 + 2] = cz - 17 + (((b * 34 + Math.sin(t * 2 + k) - cz) % 34) + 34) % 34; } geo.attributes.position.needsUpdate = true; }); void A;
+}
 
 // ============================================================
 //  CIUDAD
