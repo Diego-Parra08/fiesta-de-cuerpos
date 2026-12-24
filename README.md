@@ -474,6 +474,10 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.8.1 — Retoques
+
+- El cartel del reto secreto espera a que elijas luchador o arma, el texto de los botones ya no se sale del círculo, los avisos del atraco no pisan el reloj y el tutorial explica mejor algunos botones.
+
 ## Versión 5.8 — Más sitios y bots para el atraco
 
 - **Bandera**: dos mapas más, la base polar y el puerto (`public/js/mapas-bandera3d.js`).

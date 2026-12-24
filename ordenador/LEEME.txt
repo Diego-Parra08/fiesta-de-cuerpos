@@ -25,5 +25,5 @@ En la página del QR, pulsa "¿Algún móvil no consigue entrar?".
 
 IMPORTANTE
 - No separes JUGAR de la carpeta "juego": van juntos.
-- Es la versión 5.8. Cuando el juego cambie, Claude actualiza también
+- Es la versión 5.8.1. Cuando el juego cambie, Claude actualiza también
   esta carpeta.

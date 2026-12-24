@@ -519,7 +519,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
     Object.entries(f.din).sort((a, b) => b[1] - a[1]).forEach(([id, d], i) => M.rotulo(ctx, `${i + 1}º ${nombre(id)} · ${euros(d)}`, W / 2, H * 0.3 + i * base * 0.065, base * 0.042, id === vista.miId ? '#ffd23f' : '#ffffff'));
   }
   A.avisos = A.avisos.filter((q) => (q.t += dt) < q.dur);
-  A.avisos.slice(-3).forEach((q, i) => M.rotulo(ctx, q.txt, W / 2, H * 0.14 + i * 20, 14, q.color, Math.min(1, (q.dur - q.t) * 2)));
+  A.avisos.slice(-3).forEach((q, i) => M.rotulo(ctx, q.txt, W / 2, Math.max(H * 0.14, 76) + i * 20, 14, q.color, Math.min(1, (q.dur - q.t) * 2)));
 }
 
 // la ruta de un ladrón: de la furgoneta a cada punto, numerados

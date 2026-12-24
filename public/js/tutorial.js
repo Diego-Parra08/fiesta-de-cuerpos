@@ -19,7 +19,7 @@ const T = {
   sumo: { ic: '🥋', meta: 'Tira a los demás al agua. El último en pie gana la ronda.', mirar: MIRA, b: { a: 'Mantén y suelta para embestir', b: 'Saltar', c: 'Usar el objeto que lleves', d: 'La habilidad de tu luchador' } },
   infectado: { ic: '🧟', meta: 'Uno empieza de zombi y contagia al tocar. Si eres humano, ¡que no te pillen!', mover: 'Mueve el joystick solo un poco para andar en silencio.', mirar: MIRA, b: { a: 'Abrir y cerrar puertas (los zombis las rompen)' } },
   carrera: { ic: '🏎️', meta: 'Primero compras vehículo y objetos. Luego, 3 vueltas a tope.', mover: 'Apunta con el joystick hacia donde quieres ir: acelera solo.', b: { a: 'Tu primer objeto', b: 'Tu segundo objeto', c: 'Tu tercer objeto' }, extra: [['🪙', 'Las monedas dan puntos. Los atajos son más cortos… pero arriesgados.']] },
-  bandera: { ic: '🚩', meta: 'Roba la bandera del otro equipo y llévala a tu base.', mirar: 'Arrastra el dedo por la derecha para apuntar.', b: { a: 'Disparar', d: 'Mirilla: aciertas más', b: 'Saltar', c: 'Sacar la espada', e: 'Recargar' } },
+  bandera: { ic: '🚩', meta: 'Roba la bandera del otro equipo y llévala a tu base.', mirar: 'Arrastra el dedo por la derecha para apuntar.', b: { a: 'Disparar', d: 'Mirilla: aciertas más', b: 'Saltar', c: 'Sacar la espada', e: 'Recargar' }, extra: [['🎖️', 'Elige tu clase al coger el arma: cada una tiene su aparato. Y si ves un vehículo, ¡súbete!']] },
   royale: { ic: '🪂', meta: 'Busca armas en los cofres y sé el último en pie. ¡La zona se cierra!', mirar: 'Arrastra el dedo por la derecha para apuntar.', b: { a: 'Atacar con lo que lleves', c: 'Coger cosas y abrir cofres', d: 'Mirilla', b: 'Saltar' }, extra: [['🎒', 'Abajo está tu inventario: toca una cosa para sacarla y mantenla para soltarla.']] },
   atraco: { ic: '💰', meta: 'Los ladrones roban y huyen a la furgoneta. Los policías los pillan.', mirar: MIRA, b: { a: 'Coger, abrir o usar el táser', b: 'Humo (ladrón) o alarma (policía)', c: 'Disfraz (ladrón) o cámaras (policía)' } },
   lava: { ic: '🌋', meta: 'El suelo es lava. Salta de mueble en mueble y aguanta más que nadie.', mirar: MIRA, b: { a: 'Saltar. En el aire, otra vez: doble salto', b: 'Empujón para tirar a otro' }, extra: [['⬇️', 'El mueble donde te paras se hunde: ¡no te quedes quieto!']] },
@@ -31,6 +31,9 @@ const T = {
   asedio: { ic: '🏰', meta: 'Primero construyes tu castillo. Luego asaltas el del rival y llegas a su rey.', mirar: MIRA, b: { a: 'Poner piezas, disparar o usar la catapulta', c: 'Quitar piezas', d: 'Acelerón', b: 'Saltar' }, extra: [['🏗️', '¿No sabes qué construir? Pulsa ALBAÑIL y lo hace solo.']] },
   gato: { ic: '🐱', meta: 'Uno es el gato GIGANTE y los demás, ratones que roban queso.', mirar: MIRA, b: { a: 'Ratón: coger y soltar el queso. Gato: zarpazo', b: 'Saltar', c: 'Ratón: chillido que despista. Gato: maullido que asusta', d: 'Acelerón' }, extra: [['🕳️', 'Lleva el queso a la ratonera. Si el gato te caza, un amigo puede sacarte de la jaula.']] },
 };
+
+// si el botón ya se llama igual que su explicación, se cuenta algo más útil
+const MAS = { SALTAR: 'Para esquivar y subirte a las cosas', DISPARAR: 'Mantenlo pulsado para seguir disparando', RECARGAR: 'Llena el cargador antes de quedarte sin balas', TURBO: 'Un acelerón corto: úsalo para embestir', ESQUIVAR: 'Un salto rápido hacia un lado', ESPADA: 'De cerca es lo más fuerte' };
 
 const CV = 'fc-tuto', leer = () => { try { return JSON.parse(localStorage.getItem(CV)) || {}; } catch { return {}; } };
 const guardar = (o) => { try { localStorage.setItem(CV, JSON.stringify(o)); } catch { /* sin almacenamiento */ } };
@@ -51,7 +54,7 @@ export function verTutorial(init, nombre, alAcabar) {
   const pasos = [{ ic: t.ic, tit: nombre, txt: t.meta, foto: true }], bots = new Map((init.botones || []).map((b) => [b.id, b]));
   if (init.volante) pasos.push({ mano: 'volante', txt: t.volante, tit: 'Conducir' }); else if (!t.extra || t.b) pasos.push({ mano: 'joy', tit: 'Moverte', txt: t.mover || 'Pon el pulgar a este lado y muévelo hacia donde quieras ir.' });
   if (t.mirar) pasos.push({ mano: 'mirar', tit: 'Mirar', txt: t.mirar });
-  for (const [id, txt] of Object.entries(t.b || {})) if (bots.has(id)) pasos.push({ boton: id, tit: bots.get(id).texto.replace('\n', ' '), txt });
+  for (const [id, txt] of Object.entries(t.b || {})) if (bots.has(id)) { const tit = bots.get(id).texto.replace('\n', ' '); pasos.push({ boton: id, tit, txt: tit.toUpperCase() === txt.toUpperCase() ? MAS[tit.toUpperCase()] || txt : txt }); }
   for (const [ic, txt] of t.extra || []) pasos.push({ ic, txt });
   const dura = 20000 / pasos.length; let i = -1, tmr = null;
   const poner = () => {

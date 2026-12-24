@@ -567,7 +567,14 @@ socket.on('e', (paquete) => { const foto = desempaquetar(paquete); if (foto) vis
 // Tu reto secreto: sale unos segundos y luego se queda en pequeño en el botón 🤫
 let miReto = null, tReto = 0;
 function verReto(dura = 7000) { if (!miReto) return; $('reto')?.remove(); const el = document.createElement('div'); el.id = 'reto'; el.innerHTML = `<b>🤫 Tu reto secreto (+${miReto.pts} puntos)</b>${esc(miReto.txt)}`; document.body.appendChild(el); clearTimeout(tReto); tReto = setTimeout(() => { el.classList.add('fuera'); setTimeout(() => el.remove(), 600); }, dura); }
-socket.on('reto', (r) => { miReto = r; $('h-reto').classList.toggle('oculto', !r); if (r) setTimeout(verReto, document.getElementById('tutorial') ? 21000 : 1500); });
+// el cartel espera a que no haya nada importante en pantalla (tutorial, elegir luchador o arma, tienda, plano, presentación…)
+const TAPA = '#tutorial, #elegir-luch, #elegir-arma, #tienda-carrera, #atraco-plan, #nave-mejoras';
+function esperarReto(n) {
+  if (!miReto || !document.body.dataset.modo) return;
+  const ocupado = [...document.querySelectorAll(TAPA)].some((e) => e.getClientRects().length) || vista.fut?.fase === 'intro';
+  if (ocupado && n < 90) tReto = setTimeout(esperarReto, 500, n + 1); else verReto();
+}
+socket.on('reto', (r) => { miReto = r; $('h-reto').classList.toggle('oculto', !r); clearTimeout(tReto); if (r) tReto = setTimeout(esperarReto, 1500, 0); });
 $('h-reto').addEventListener('click', () => verReto(4000));
 const colocarBotones = () => { const i = vista.init; if (i) abrirEditorMandos({ modo: i.modo, nombre: app.sala?.modoInfo?.nombre || '', botones: i.botones, volante: i.volante, alCerrar: () => controles.reponer() }); };
 $('h-ajustes').addEventListener('click', () => menuPartida({ botones: colocarBotones, musica: () => { desbloquearAudio(); musica.alternar(); pintarBotonMusica(); } }));

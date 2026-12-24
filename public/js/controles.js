@@ -34,6 +34,9 @@ const VOLANTE = `<svg viewBox="0 0 200 200" aria-hidden="true">
   <circle cx="100" cy="103" r="31" fill="#1b1d29" stroke="#0d0e16" stroke-width="4"/><circle cx="100" cy="103" r="20" fill="#ff5a8a" stroke="#ffffff" stroke-width="3"/>
   <rect x="91" y="1" width="18" height="26" rx="4" fill="#ffd23f" stroke="#0d0e16" stroke-width="3"/></svg>`;
 
+/** Letra del botón: la más grande que cabe dentro del círculo sin salirse */
+const letra = (texto, tam) => Math.max(10, Math.min(16, (tam * 1.12) / Math.max(1, ...String(texto).split('\n').map((q) => q.length))));
+
 export class Controles {
   constructor(raiz, alCambiar) {
     this.raiz = raiz;
@@ -116,7 +119,7 @@ export class Controles {
         [L]: s.right + 'px', [N]: 'auto', bottom: s.bottom + 'px',
         width: s.tam + 'px', height: s.tam + 'px',
         backgroundColor: COLORES_BOTON[i],
-        fontSize: (b.texto.length > 6 ? 13 : 16) + 'px',
+        fontSize: letra(b.texto, s.tam) + 'px',
       });
       this.textosBoton[b.id] = b.texto;
       this.botonera.appendChild(el);
@@ -155,7 +158,7 @@ export class Controles {
         this.textosBoton[id] = e.texto;
         el.textContent = e.texto;
         const tam = parseFloat(el.style.width) || 62;
-        el.style.fontSize = Math.max(10, Math.min(16, (tam / Math.max(...e.texto.split('\n').map((q) => q.length))) * 1.3)) + 'px';
+        el.style.fontSize = letra(e.texto, tam) + 'px';
       }
       // recarga: un "quesito" oscuro que se va haciendo pequeño
       const rec = e.recarga || 0;
