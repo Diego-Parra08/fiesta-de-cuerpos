@@ -13,6 +13,7 @@ import { VistaJuego } from './juego.js';
 import { Controles } from './controles.js';
 import { AnimPersonaje, dibujarPersonaje, retrato } from './personaje.js';
 import { desbloquearAudio, sonido, musica } from './audio.js';
+import { Fiesta } from './fiesta.js';
 import { Podio } from './podio.js';
 import { hayMunecos, figura, retrato3d } from './munecos.js';
 import { EMOTES, EMOTES_DEFECTO, emoteInfo } from './emotes.js';
@@ -32,6 +33,7 @@ const app = {
 const vestibulo = new Vestibulo(socket, app);
 const podioResultados = new Podio($('r-podio'));
 const podioNoche = new Podio($('cn-podio'));
+const fiesta = new Fiesta(socket, app, (sala, id) => jugadorParaDibujo(sala, id));
 const vista = new VistaJuego($('lienzo'));
 const controles = new Controles($('controles'), enviarEntrada);
 vista.entrada = controles.estado;   // la predicción lee los mandos directamente
@@ -266,7 +268,7 @@ function pintarResultados(sala) {
       const j = sala.jugadores.find((x) => x.id === p.id) || { color: '#ccc' };
       el.querySelector('.quien').textContent = p.nombre;
       el.querySelector('.quien').style.color = j.color;
-      if (!hayMunecos() || !retrato3d(el.querySelector('canvas'), j)) retrato(el.querySelector('canvas'), { ...j, tipo: sala.modoInfo.personajes ? j.personaje : null }, 'celebra');
+      if (!hayMunecos() || !retrato3d(el.querySelector('canvas'), j)) retrato(el.querySelector('canvas'), { ...j, tipo: sala.modo === 'futbol' ? j.personaje : null }, 'celebra');
     });
   }
   const admin = sala.adminId === app.miId;
@@ -515,6 +517,8 @@ socket.on('sala', (sala) => {
 
   const admin = sala.adminId === app.miId;
   pintarCampeon(sala);
+  document.body.classList.toggle('con-fiesta', !!sala.fiesta && sala.fase === 'resultados');
+  fiesta.actualizar(sala);
   if (sala.chat) { chatLocal = sala.chat.slice(); pintarChat(); }
   if (sala.fase === 'vestibulo') {
     mostrar('vestibulo');

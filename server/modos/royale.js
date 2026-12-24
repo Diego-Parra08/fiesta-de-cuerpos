@@ -5,11 +5,11 @@
 //  equipando. El combate es el mismo de la bandera (combate.js).
 //    · Submodos: SURVIVAL (una vida, gana el último en pie, con zona
 //      que se cierra) o KILLS (reapareces, gana quien llegue antes)
-//    · Todos contra todos, o 1-4 equipos (con 1, contra robots)
+//    · Todos contra todos, o 1-4 equipos (con 1, contra bots)
 //    · Inventario: la espada (siempre) + 4 huecos
 //    · Armas en 4 rarezas, curas, granadas, trampas y objetos raros
-//    · Piedra de resurrección, cajas que caen del cielo y robots
-//  Los mapas están en royale-mapas.js, los robots en royale-bots.js y
+//    · Piedra de resurrección, cajas que caen del cielo y bots
+//  Los mapas están en royale-mapas.js, los bots en royale-bots.js y
 //  la tabla de objetos en public/js/compartido/royale.mjs
 // ============================================================
 
@@ -19,7 +19,7 @@ const { girarEntrada } = fps;
 const { EQUIPOS, RAREZAS, HUECOS, OBJETOS, T_REVIVIR, T_LEVANTAR, alcance, solido, LANZA, salidaGranada, pasoGranada, zonaEn } = Y;
 const { Combate, ARMAS, CUCHILLO, VIDA, r1, r2, azar } = require('./combate');
 const { MAPAS, construirMapa } = require('./royale-mapas');
-const { Bots, NOMBRES } = require('./royale-bots');
+const { Bots } = require('./royale-bots');
 
 const R = BAN.R;
 const ESCUDO = 100;                  // lo máximo de escudo
@@ -40,21 +40,23 @@ const PESO_RARO = { jetpack: 8, gancho: 10, capa: 8, burbuja: 10, meteoros: 7, v
 const RZ_COFRE = [[52, 33, 12, 3], [0, 34, 44, 22], [0, 0, 45, 55]];       // cofre normal, dorado y caja del cielo
 const sortea = (pesos) => { const l = Object.entries(pesos); let q = Math.random() * l.reduce((a, [, p]) => a + p, 0); for (const [k, p] of l) if ((q -= p) < 0) return k; return l[0][0]; };
 
+const EQUIPO_BOTS = { id: 'bots', nombre: 'Bots', color: '#9aa3b8' };
 const info = {
   id: 'royale',
   nombre: 'Battle royale',
+  fiesta: { min: 3, ajustes: (n) => ({ submodo: 'kills', kills: n >= 6 ? 10 : 5, duracion: 300, equipos: 0 }) },
   minJugadores: 1,
   botones: [{ id: 'a', texto: 'ATACAR' }, { id: 'b', texto: 'SALTAR' }, { id: 'd', texto: 'APUNTAR', alterna: true }, { id: 'c', texto: 'COGER' }, { id: 'e', texto: 'RECARGAR' }, { id: 'a2', texto: 'FUEGO', como: 'a', lado: 'izq', baja: 44 }],
   eligenEquipo: true,        // en el vestíbulo cada uno toca el equipo que quiere
   ajustes: [
     { clave: 'submodo', nombre: 'Cómo se gana', tipo: 'opciones', defecto: 'survival', opciones: [{ v: 'survival', t: 'Survival (una vida)' }, { v: 'kills', t: 'A kills' }] },
-    { clave: 'equipos', nombre: 'Equipos', tipo: 'opciones', defecto: 0, opciones: [{ v: 0, t: 'Todos contra todos' }, { v: 2, t: '2 equipos' }, { v: 3, t: '3 equipos' }, { v: 4, t: '4 equipos' }, { v: 1, t: '1 equipo contra robots' }] },
+    { clave: 'equipos', nombre: 'Equipos', tipo: 'opciones', defecto: 0, opciones: [{ v: 0, t: 'Todos contra todos' }, { v: 2, t: '2 equipos' }, { v: 3, t: '3 equipos' }, { v: 4, t: '4 equipos' }, { v: 1, t: '1 equipo contra bots' }] },
     { clave: 'mapa', nombre: 'Mapa', tipo: 'opciones', defecto: 'azar', opciones: [{ v: 'azar', t: 'Al azar' }, ...Object.entries(MAPAS).map(([id, m]) => ({ v: id, t: m.nombre }))] },
     { clave: 'duracion', nombre: 'Duración', tipo: 'opciones', defecto: 480, opciones: [{ v: 300, t: '5 min' }, { v: 480, t: '8 min' }, { v: 720, t: '12 min' }] },
     { clave: 'kills', nombre: 'Kills para ganar', si: { submodo: 'kills' }, tipo: 'opciones', defecto: 15, opciones: [{ v: 5, t: '5' }, { v: 10, t: '10' }, { v: 15, t: '15' }, { v: 25, t: '25' }, { v: 40, t: '40' }] },
-    { clave: 'bots', nombre: 'Robots', tipo: 'opciones', defecto: 0, opciones: [{ v: 0, t: 'Sin robots' }, { v: 3, t: '3 robots' }, { v: 6, t: '6 robots' }, { v: 9, t: '9 robots' }] },
   ],
-  equipos(aj) { return EQUIPOS.slice(0, (aj && aj.equipos) || 0); },
+  equipos(aj) { const n = (aj && aj.equipos) || 0; return n === 1 ? [EQUIPOS[0], EQUIPO_BOTS] : EQUIPOS.slice(0, n); },
+  bots: true, equipoBots: (aj) => (aj.equipos === 1 ? 'bots' : null),
 };
 
 class Juego extends Combate {
@@ -71,13 +73,7 @@ class Juego extends Combate {
     // cosas sueltas por el suelo para que nadie se quede solo con la espada
     for (const p of this.mapa.sueltos) this.soltar(this.cosaSuelta(), p.x, p.y, p.z);
     jugadores.forEach((j) => this.anadirJugador(j));
-    // robots: los que se pidan (si es un solo equipo hacen falta sí o sí)
-    this.bots = []; const nb = this.nEq === 1 ? Math.max(4, ajustes.bots || Math.min(9, jugadores.length + 2)) : ajustes.bots || 0; const nom = [...NOMBRES].sort(() => Math.random() - 0.5);
-    for (let k = 0; k < nb; k++) {
-      const n = (e) => [...this.jugadores.values()].filter((j) => j.equipo === e).length, eq = this.nEq === 0 ? null : this.nEq === 1 ? 'robots' : EQUIPOS.slice(0, this.nEq).map((e) => e.id).sort((a, b) => n(a) - n(b))[0];
-      const b = { id: 'bot' + (k + 1), nombre: '🤖 ' + nom[k % nom.length], equipo: eq, bot: true, color: ['#9aa3b8', '#c98bdb', '#7fd1b9', '#e6a15c', '#8fb4ff', '#d98f8f', '#b7c96a', '#cfcfcf', '#f29ec4'][k % 9] }; this.bots.push(b); this.anadirJugador(b);
-    }
-    if (nb) this.ia = new Bots(this);
+    if ([...this.jugadores.values()].some((j) => j.bot)) this.ia = new Bots(this);       // los bots vienen del vestíbulo
     this.nEquipos = new Set([...this.jugadores.values()].map((j) => j.equipo)).size;
   }
 
@@ -144,7 +140,7 @@ class Juego extends Combate {
 
   danar(vic, ata, dano, como, cabeza = false, ang = null) {
     if (this.fase !== 'juego' || vic.muerto > 0 || vic.proteccion > 0) return;
-    if (ata && ata !== vic && ata.bot) dano *= 0.62;        // los robots pegan más flojo
+    if (ata && ata !== vic && ata.bot) dano *= 0.62;        // los bots pegan más flojo
     super.danar(vic, ata, dano, como, cabeza, ang); vic.cura = null; vic.rev = null;
   }
 
@@ -170,7 +166,7 @@ class Juego extends Combate {
     const rivales = [...this.jugadores.values()].filter((o) => o !== j && o.muerto <= 0 && this.rivales(o, j)), cerca = (x, y) => rivales.reduce((m, o) => Math.min(m, Math.hypot(o.x - x, o.y - y)), 1e9);
     let s = null; const k = EQUIPOS.findIndex((e) => e.id === j.equipo), esq = this.nEq && this.mapa.esquinas[k >= 0 ? this.turnoEsquina[k] : this.turnoEsquina[1]];
     if (esq && (this.tiempo < 1 || cerca(esq.x, esq.y) > 700)) {
-      if (j.equipo === 'robots') s = this.mapa.salidas.filter((q) => Math.hypot(q.x - this.mapa.esquinas[this.turnoEsquina[0]].x, q.y - this.mapa.esquinas[this.turnoEsquina[0]].y) > 1400).sort(() => Math.random() - 0.5)[0];
+      if (j.equipo === 'bots') s = this.mapa.salidas.filter((q) => Math.hypot(q.x - this.mapa.esquinas[this.turnoEsquina[0]].x, q.y - this.mapa.esquinas[this.turnoEsquina[0]].y) > 1400).sort(() => Math.random() - 0.5)[0];
       else for (let q = 0; q < 40 && !s; q++) { const a = Math.random() * 6.28, d = 30 + Math.random() * 110, x = esq.x + Math.cos(a) * d, y = esq.y + Math.sin(a) * d; if (this.cabe(x, y) && ![...this.jugadores.values()].some((o) => o !== j && Math.hypot(o.x - x, o.y - y) < 62)) s = { x, y }; }
     }
     if (!s) s = this.mapa.salidas.map((q) => [q, Math.min(1500, cerca(q.x, q.y)) + Math.random() * 260]).sort((a, b) => b[1] - a[1])[0][0];
@@ -390,7 +386,7 @@ class Juego extends Combate {
   puntosEquipos() { const p = new Map(); for (const j of this.jugadores.values()) p.set(j.equipo, (p.get(j.equipo) || 0) + j.stats.bajas); return [...p.entries()].sort((a, b) => b[1] - a[1]); }
   revisarFinal() {
     if (!this.survival || this.fase === 'fin' || !this.nEquipos) return; const v = this.vivos(), eq = [...new Set(v.map((j) => j.equipo))];
-    if (this.nEquipos > 1 ? eq.length <= 1 : eq.length < 1) this.terminar(eq[0] || null); else if (this.bots.length && !v.some((j) => !j.bot)) this.terminar(eq.length === 1 ? eq[0] : 'robots');      // solo quedan robots: no se hace esperar a nadie
+    if (this.nEquipos > 1 ? eq.length <= 1 : eq.length < 1) this.terminar(eq[0] || null); else if (this.ia && !v.some((j) => !j.bot)) this.terminar(eq.length === 1 ? eq[0] : 'bots');      // solo quedan bots: no se hace esperar a nadie
   }
   terminar(g) { if (this.fase === 'fin') return; this.fase = 'fin'; this.tFase = 0; this.ganador = g; this.eventos.push({ t: 'fin', gana: g }); }
 
@@ -400,9 +396,9 @@ class Juego extends Combate {
   datosIniciales() {
     const m = this.mapa;
     return {
-      modo: 'royale', survival: this.survival, nEq: this.nEq, equipos: this.nEq === 1 ? [EQUIPOS[0], { id: 'robots', nombre: 'Robots', color: '#9aa3b8' }] : EQUIPOS.slice(0, this.nEq), kills: this.ajustes.kills, duracion: this.ajustes.duracion,
+      modo: 'royale', survival: this.survival, nEq: this.nEq, equipos: this.nEq === 1 ? [EQUIPOS[0], EQUIPO_BOTS] : EQUIPOS.slice(0, this.nEq), kills: this.ajustes.kills, duracion: this.ajustes.duracion,
       mapa: { id: m.id, nombre: m.nombre, ancho: m.ancho, alto: m.alto, cajas: m.cajas, tema: m.tema, escaleras: m.escaleras, agua: m.agua, terreno: m.terreno, lugares: m.lugares, casas: m.casas, esquinas: m.esquinas, calles: m.calles },
-      cofres: m.cofres, zona: this.zona, bots: this.bots.map((b) => ({ id: b.id, nombre: b.nombre, color: b.color, equipo: b.equipo, traje: 'robot', bot: true })),
+      cofres: m.cofres, zona: this.zona, 
       botones: info.botones, raton: true, teclas: { Space: 'b', KeyR: 'e', KeyE: 'c', KeyF: 'c', KeyQ: 'nada', ArrowLeft: 'giraIzq', ArrowRight: 'giraDer' }, reglas: { saltar: 'b', empujar: null },
       armas: ARMAS, tReaparecer: this.tReaparecer,
     };
@@ -436,7 +432,7 @@ class Juego extends Combate {
   terminado() { return this.fase === 'fin' && this.tFase > 6; }
 
   resultados() {
-    const lista = [...this.jugadores.values()].filter((j) => !j.bot), premios = [];
+    const lista = [...this.jugadores.values()], premios = [];
     const premio = (titulo, desc, campo) => { const mejor = lista.reduce((m, j) => (!m || j.stats[campo] > m.stats[campo] ? j : m), null), n = mejor && Math.round(mejor.stats[campo]); if (n > 0) premios.push({ titulo, desc: desc(n), id: mejor.id, nombre: mejor.nombre }); };
     const pl = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
     premio('Terminator', (n) => pl(n, 'kill', 'kills'), 'bajas'); premio('Imparable', (n) => `Racha de ${pl(n, 'kill', 'kills')} sin morir`, 'mejorRacha'); premio('Samurái', (n) => `Ha partido por la mitad a ${n}`, 'cuchilladas'); premio('Ángel de la guarda', (n) => `Ha revivido a ${n}`, 'revividos');

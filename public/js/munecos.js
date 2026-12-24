@@ -38,7 +38,7 @@ export const hayMunecos = () => empezar();
 
 const firmaDe = (i) => [i.color, i.quien || '', i.nombre || '', i.traje || '', i.acento || '', i.sombrero || '', i.cara || ''].join('|');
 function crear(p) {
-  const i = p.info, g = crearAvatar({ calidad: p.alta ? 'alta' : 'juego', ligero: true, color: i.color || '#ff5a5f', nombre: i.nombre || '', semilla: i.nombre || p.clave, quien: i.quien, conNombre: false });
+  const i = p.info, g = crearAvatar({ calidad: p.alta ? 'alta' : 'juego', ligero: true, color: i.color || '#ff5a5f', nombre: i.nombre || '', semilla: i.nombre || p.clave, quien: i.quien, conNombre: false }); g.userData.sinPintar = true;
   vestirAvatar(g, i.traje || null, { acento: i.acento || i.color, tinte: 0.6, sombrero: i.sombrero, cara: i.cara });
   if (i.alCrear) i.alCrear(g, THREE);
   (p.anime ? escenaAnime() : escena).add(g);

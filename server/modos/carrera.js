@@ -71,6 +71,8 @@ const ESPECIALES = {
 const info = {
   id: 'carrera',
   nombre: 'Subasta y carrera',
+  fiesta: { min: 3, ajustes: { carreras: 1, circuito: 'azar' } },
+  bots: true,
   minJugadores: 1,
   botones: [{ id: 'a', texto: '1' }, { id: 'b', texto: '2' }, { id: 'c', texto: '3' }, { id: 'd', texto: '4' }, { id: 'e', texto: '5' }],
   ajustes: [
@@ -138,7 +140,7 @@ class Juego {
   empezarTienda() {
     this.numCarrera++;
     const ids = Object.keys(PISTAS);
-    this.pista = this.ajustes.circuito === 'todos' ? ids[(this.numCarrera - 1) % ids.length] : this.ajustes.circuito;
+    this.pista = this.ajustes.circuito === 'todos' ? ids[(this.numCarrera - 1) % ids.length] : this.ajustes.circuito === 'azar' ? ids[Math.floor(Math.random() * ids.length)] : this.ajustes.circuito;
     this.fase = 'tienda';
     this.tFase = 0;
     this.ofertaEspecial = Object.keys(ESPECIALES).sort(() => Math.random() - 0.5).slice(0, cuantosEspeciales(this.jugadores.size));

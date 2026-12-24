@@ -50,6 +50,7 @@ const mezclar = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--
 const info = {
   id: 'atraco',
   nombre: 'Atraco al museo',
+  fiesta: { min: 4, ajustes: { duracion: 180, rondas: 1 } },
   minJugadores: 2,
   botones: [{ id: 'a', texto: 'ACCIÓN' }, { id: 'b', texto: 'B' }, { id: 'c', texto: 'C' }],
   ajustes: [
@@ -197,7 +198,7 @@ class Juego {
     const polis = jugadores.filter((d) => d.equipo === 'policia').map((d) => d.id), hay = polis.length && polis.length < n;
     if (hay) this.orden = [...this.orden.filter((id) => polis.includes(id)), ...this.orden.filter((id) => !polis.includes(id))];
     this.policiasPorRonda = hay ? polis.length : Math.max(1, Math.round(n / 3));
-    this.totalRondas = Math.max(2, Math.ceil(n / this.policiasPorRonda));
+    this.totalRondas = this.ajustes.rondas === 1 ? 1 : Math.max(2, Math.ceil(n / this.policiasPorRonda));      // (1 ronda: solo en el Modo fiesta)
     this.nuevaRonda();
   }
 

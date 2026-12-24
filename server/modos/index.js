@@ -19,6 +19,7 @@ const atraco = require('./atraco');
 const lava = require('./lava');
 const choques = require('./choques');
 const royale = require('./royale');
+const patata = require('./patata');
 
 const MODOS = {
   pruebas,
@@ -33,6 +34,7 @@ const MODOS = {
   atraco,
   lava,
   choques,
+  patata,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -61,6 +63,8 @@ const CATALOGO = [
     desc: 'Salta de mueble en mueble con doble salto. La lava sube… ¡el último en pie gana!' },
   { id: 'choques', nombre: 'Coches de choque (3D)', disponible: true,
     desc: 'Todos contra todos: dale con el morro. ¡Gana el último coche que no explote!' },
+  { id: 'patata', nombre: 'La patata bomba (3D)', disponible: true,
+    desc: 'Llevas una bomba en la cabeza: ¡pásala tocando a otro antes de que explote!' },
 ];
 
 module.exports = { MODOS, CATALOGO };

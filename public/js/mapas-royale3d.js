@@ -54,6 +54,28 @@ export function construirRoyale(E, mapa) {
   O.terminar(E, { trozos: [W, H, 4, 4], pila: true }); A.terminar(E, { sombra: false, trozos: [W, H, 3, 3], adorno: 0.5, pila: true });
   sombrasFijas(E, W, H, dir, { color: tema.luz, ...({ ciudad: { fuerza: 2.5, ambiente: 2.0, cieloC: 0xe6f0ff, sueloC: 0xa49a90 }, muralla: { fuerza: 2.6, ambiente: 1.9, cieloC: 0xf0e8ff, sueloC: 0xa59a70 }, laberinto: { fuerza: 2.3, ambiente: 1.95, cieloC: 0xf0e4ff, sueloC: 0x9a8c84 }, montana: { fuerza: 2.5, ambiente: 1.95, cieloC: 0xe8f2ff, sueloC: 0x93a08a } })[id] });
 }
+// ============================================================
+//  Escenario de un minijuego: las mismas piezas, con su suelo y su
+//  borde (op.suelo, op.borde) y piezas propias (op.piezas)
+// ============================================================
+export function construirMini(E, mapa, op) {
+  const tema = mapa.tema, W = m(mapa.ancho), H = m(mapa.alto), az = azarDe((mapa.semilla || 7) * 977 + 13), O = new Obra(), A = new Obra();
+  E.vivos = []; E.camera.far = 460; E.camera.fov = op.fov || 66; E.camera.updateProjectionMatrix();
+  const dir = cielo(E, tema, W, H), c = { E, O, A, mapa, W, H, az, tema, id: mapa.id, nieve: () => false }, P = op.piezas || {};
+  op.fondo(c); const sueltas = [];
+  mapa.cajas.forEach((r, i) => {
+    const f = P[r.t] || PIEZAS[r.t] || DE_ANTES[r.t] || DE_ANTES.pared, y0 = m(r.z0 || 0), y1 = m(r.z1), azr = azarDe(Math.round(r.x * 7 + r.y * 131 + (r.z0 || 0)));
+    // las que se mueven o se rompen van cada una por su lado
+    if (r.mov) { const g = new THREE.Group(), o = new Obra(), c2 = { ...c, O: o, A: o }; f(y0 > 0.05 && !P[r.t] && !PIEZAS[r.t] ? subir(c2, y0) : c2, r, 0, 0, m(r.w), m(r.h), y0 > 0.05 && !P[r.t] && !PIEZAS[r.t] ? 0 : y0, y0 > 0.05 && !P[r.t] && !PIEZAS[r.t] ? y1 - y0 : y1, azr); o.terminar({ mundo: g }, { sombra: false }); g.position.set(m(r.x), 0, m(r.y)); E.mundo.add(g); sueltas.push({ i, g }); return; }
+    if (!P[r.t] && !PIEZAS[r.t] && y0 > 0.05) f(subir(c, y0), r, m(r.x), m(r.y), m(r.w), m(r.h), 0, y1 - y0, azr); else f(c, r, m(r.x), m(r.y), m(r.w), m(r.h), y0, y1, azr);
+  });
+  for (const s of mapa.escaleras || []) escalera(s.z0 ? subir(c, m(s.z0)) : c, s.z0 ? { ...s, z1: s.z1 - s.z0 } : s);
+  op.despues?.(c); const G = W > 60 ? 4 : 2;
+  O.terminar(E, { trozos: [W, H, G, G], pila: true }); A.terminar(E, { sombra: false, adorno: 0.5, pila: true });
+  sombrasFijas(E, W, H, dir, { color: tema.luz, fuerza: 2.5, ambiente: 1.95, cieloC: 0xe8f2ff, sueloC: 0xa49a90, ...(op.luz || {}) });
+  return sueltas;
+}
+export { PIEZAS, EST, grano, lejos, suelo, horizonte, porElBorde, matas, manchas, camino, arbol, agua, Obra, azarDe, textura };
 // el mismo contexto, pero con todo más arriba
 function subir(c, y) { const q = (o) => ({ caja: (a, x, yy, ...r) => o.caja(a, x, yy + y, ...r), cil: (a, x, yy, ...r) => o.cil(a, x, yy + y, ...r), malla: (a, g, x, yy, ...r) => o.malla(a, g, x, yy + y, ...r) }); return { ...c, O: q(c.O), A: q(c.A), alza: (c.alza || 0) + y }; }
 

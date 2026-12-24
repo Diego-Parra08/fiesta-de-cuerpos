@@ -39,9 +39,10 @@ import * as modoBandera from './modos/bandera.js';
 import * as modoRoyale from './modos/royale.js';
 import * as modoAtraco from './modos/atraco.js';
 import * as modoLava from './modos/lava.js';
+import * as modoPatata from './modos/patata.js';
 import * as modoChoques from './modos/choques.js';
 
-const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, royale: modoRoyale, atraco: modoAtraco, lava: modoLava, choques: modoChoques };
+const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, royale: modoRoyale, atraco: modoAtraco, lava: modoLava, choques: modoChoques, patata: modoPatata };
 const RETRASO = 80;          // ms de interpolación para los demás
 const PASO_MS = 1000 / 60;   // la predicción va a 60 pasos/s, como el servidor
 
@@ -97,7 +98,7 @@ export class VistaJuego {
 
   actualizarSala(sala) {
     this.jugadoresSala = new Map(sala.jugadores.map((j) => [j.id, j]));
-    this.trasSala?.();      // (el battle royale añade aquí a los robots)
+    this.trasSala?.();
     this.coloresEquipo = new Map(sala.modoInfo.equipos.map((e) => [e.id, e.color]));
     this.pausa = sala.pausa;
     this.records = sala.records || {};

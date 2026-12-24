@@ -43,6 +43,8 @@ const VIDA_PUERTA = 3;
 const info = {
   id: 'infectado',
   nombre: 'El infectado',
+  fiesta: { min: 3, ajustes: { duracion: 120, rondas: 1 } },
+  bots: true,
   minJugadores: 2,
   botones: [{ id: 'a', texto: 'PUERTA' }],
   ajustes: [

@@ -11,11 +11,12 @@
 // ============================================================
 
 import * as M from '../motor3d.js';
-import { SUMO, pasoCarga, losetas, sobrePlataforma } from '../compartido/sumo.mjs';
+import { SUMO, HAB, LUCHADORES, andarHab, pasoCarga, losetas, sobrePlataforma } from '../compartido/sumo.mjs';
 import { girarEntrada } from '../compartido/fps.mjs';
 import { Obra, cielo, textura, geoRoca, geoCopa, geoBlanda, azarDe, sombrasFijas } from '../obra3d.js';
 import { mano, pie } from '../avatar3d-gestos.js';
 import { fotoCara } from '../personaje.js';
+import { retrato3d } from '../munecos.js';
 import { sonido, vibrar } from '../audio.js';
 
 const THREE = M.THREE, m = (px) => px / 40, PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -30,8 +31,9 @@ export function iniciar(vista) {
   S.E.mano.visible = false;
   // arrastrar por la derecha también gira la cámara
   M.controlMirar(vista, S.mira, { botonesMirar: [], raton: false, limite: 0.55 });
-  construir(S.E, vista.init, S);
+  construir(S.E, vista.init, S); panelLuchadores(vista);
 }
+const LUCH = Object.fromEntries(LUCHADORES.map((l) => [l.id, l]));
 
 export function alEstado(vista, foto) {
   const S = vista.sumo, antes = S.foto; S.foto = foto;
@@ -46,9 +48,10 @@ function mandarMira(vista) { const g = vista.sumo.mira; vista.extraEntrada = { r
 // Predicción: el joystick va según la cámara; y embestida con carga + viento/balancín (igual que el servidor)
 export function antesDePredecir(vista, p, entrada) {
   const S = vista.sumo, w = girarEntrada(entrada, S.mira.giro); entrada.x = w.x; entrada.y = w.y;
-  if (pasoCarga(p, entrada, 1 / 60) === 'embestida') { sonido.fiu(0.6 + p.fuerza * 0.6); const u = S.modelos.get(vista.miId); if (u) u.emb = 0.34; }
+  const yoF = S.foto && S.foto.j.find((q) => q.id === vista.miId), an = andarHab(yoF ? yoF.h : null); if (an.quieto) { entrada.a = entrada.b = false; if (an.mult === 0) entrada.x = entrada.y = 0; }
+  if (pasoCarga(p, entrada, 1 / 60, an.mult || 1) === 'embestida') { sonido.fiu(0.6 + p.fuerza * 0.6); const u = S.modelos.get(vista.miId); if (u) u.emb = 0.34; }
   const f = S.foto;
-  if (f && p.z === 0) { p.vx += f.fz[0]; p.vy += f.fz[1]; }
+  if (f && p.z === 0 && !(yoF && yoF.h === 'roca')) { p.vx += f.fz[0]; p.vy += f.fz[1]; }
 }
 
 export function ocultarMandos(vista) { const f = vista.sumo.foto; return !f || f.f === 'fin'; }
@@ -181,14 +184,16 @@ const alturaEn = (S, pl, x, y) => -m(x - pl.x) * Math.sin(S.inc[0] * 0.16) - m(y
 // ============================================================
 //  Los luchadores
 // ============================================================
-function luchador(vista, id) {
+function luchador(vista, id, tipo) {
   const info = vista.jugadoresSala.get(id) || { color: '#cccccc', nombre: '?' };
   const g = M.crearPersonaje(info.color, info.nombre, id === vista.miId ? '#ffd23f' : '#ffffff', info.quien);
-  M.vestirSumo(g, info); g.userData.nombreSp.position.y = 2.32;
+  M.vestirSumo(g, info, tipo); g.userData.nombreSp.position.y = 2.32;
   const sombra = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }));
   // aro del suelo que se llena al cargar la embestida
   const aro = new THREE.Mesh(new THREE.RingGeometry(0.86, 1.04, 40, 1, 0, 2 * PI).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })); aro.visible = false;
-  return { g, sombra, aro, ang: null, emb: 0, golpe: 0, fase: Math.random() * 6, firma: `${info.color}|${info.quien}|${info.sombrero}|${info.cara}` };
+  // disco de su color en el suelo: para distinguirlos de un vistazo
+  const disco = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 32).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+  return { g, sombra, aro, disco, tipo, ang: null, emb: 0, golpe: 0, fase: Math.random() * 6, firma: `${info.color}|${info.quien}|${info.sombrero}|${info.cara}|${tipo}` };
 }
 // Las posturas: guardia, andar balanceándose, cargar agachado, embestir con las palmas, volar…
 const _q = new THREE.Quaternion();
@@ -202,7 +207,7 @@ function postura(L, p, d, vel, carga, dt, t) {
     for (let i = 0; i < 2; i++) { const N = i ? 'D' : 'I'; J['hombro' + N].rotation.set(-lado(i) * (1.5 + Math.sin(q + i * 2) * 0.4), 0, Math.cos(q + i) * 0.6); J['codo' + N].rotation.set(0, 0, 0.4); pr(i, 0.7 + Math.sin(q + i * PI) * 0.5, 0.35, 0.9); }
     J.cabeza.rotation.x = Math.sin(q * 0.7) * 0.35; return;
   }
-  L.tCae = 0;
+  L.tCae = 0; if (d.h && habilidad(L, p, d, dt, tt, pr)) return;
   if (p.z > 6) {                          // salto (o supersalto): se encoge como una bomba
     J.torso.rotation.z = -0.25; for (let i = 0; i < 2; i++) { pr(i, 1.15, 0.4, 1.7, 0.2); mano(J, i, V(0.42, 0.42 + Math.sin(tt * 14 + i) * 0.05, lado(i) * 0.5), V(-0.3, -0.6, lado(i))); } return;
   }
@@ -288,7 +293,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   for (const p of estado.jugadores) {
     const d = datos.get(p.id); if (!d) continue; vistos.add(p.id);
     let L = S.modelos.get(p.id); const info = vista.jugadoresSala.get(p.id) || {};
-    if (!L || L.firma !== `${info.color}|${info.quien}|${info.sombrero}|${info.cara}`) { if (L) quitar(E, L); L = luchador(vista, p.id); E.mundo.add(L.g, L.sombra, L.aro); S.modelos.set(p.id, L); }
+    if (!L || L.firma !== `${info.color}|${info.quien}|${info.sombrero}|${info.cara}|${d.l}`) { if (L) quitar(E, L); L = luchador(vista, p.id, d.l); E.mundo.add(L.g, L.sombra, L.aro, L.disco); S.modelos.set(p.id, L); }
     const mio = p.id === vista.miId, pr = mio && vista.pred && !vista.pred.siguiendoServidor ? vista.pred : null; if (mio) yo = p;
     const vel = Math.hypot(p.vx, p.vy) / 40, carga = pr ? pr.carga || 0 : d.ca;
     // mira hacia donde anda (cargando o quieto, hacia donde va a embestir)
@@ -298,8 +303,9 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     const suelo = p.z < 0 ? 0 : alturaEn(S, pl, p.x, p.y), y = suelo + m(p.z);
     L.g.position.set(m(p.x), y, m(p.y)); L.g.rotation.set(0, -L.ang, 0);
     postura(L, p, d, vel, carga, dt, t);
-    const u = L.g.userData, esc = 1.06 + L.golpe * 0.25; L.g.scale.set(esc, 1.06 - L.golpe * 0.3, esc);
+    const u = L.g.userData, ta = d.l === 'culazo' ? 1.06 : d.l === 'roca' ? (d.h === 'roca' ? 1.2 : 1.1) : 1.08; L.ta = (L.ta || ta) + (ta - (L.ta || ta)) * Math.min(1, dt * 12); const esc = L.ta + L.golpe * 0.25; L.g.scale.set(esc, L.ta - L.golpe * 0.3, esc);
     L.g.visible = y > AGUA - 1.4; L.sombra.visible = p.z >= 0 && sobrePlataforma(pl, p.x, p.y); L.sombra.position.set(m(p.x), suelo + 0.03, m(p.y)); L.sombra.scale.setScalar(Math.max(0.4, 1 - p.z / 500));
+    L.disco.visible = L.sombra.visible && y > -0.5; L.disco.position.set(m(p.x), suelo + 0.035, m(p.y)); efectosHab(S, vista, L, p, d, datos, estado, dt, t, y);
     if (y < AGUA + 0.4 && !L.chof) { L.chof = true; salpicar(S, p.x, p.y); } if (p.z >= 0) L.chof = false;
     // aro de carga: se va cerrando
     L.aro.visible = carga > 0.02 || !!d.im;
@@ -331,10 +337,10 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
   S.ondas = S.ondas.filter((o) => { o.t += dt; const k = o.t / o.dur; if (k >= 1) { E.mundo.remove(o.o); return false; } o.o.scale.setScalar(o.r * (0.15 + k * 0.85)); o.o.material.opacity = (1 - k) * 0.9; return true; });
   viento(S, f, t);
   M.actualizarEfectos(E, dt); M.renderizar(E, W, H); ctx.clearRect(0, 0, W, H);
-  pantalla(ctx, vista, f, yo, W, H, dt, t);
+  pantalla(ctx, vista, f, yo, W, H, dt, t); pintarPanel(vista, f);
   return true;
 }
-function quitar(E, L) { E.mundo.remove(L.g, L.sombra, L.aro); }
+function quitar(E, L) { E.mundo.remove(L.g, L.sombra, L.aro, L.disco); if (L.fx) E.mundo.remove(L.fx); }
 function onda(S, x, y, z, r, color, dur) { const o = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 44).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide })); o.position.set(m(x), z, m(y)); S.E.mundo.add(o); S.ondas.push({ o, t: 0, dur, r }); }
 function salpicar(S, x, y) { onda(S, x, y, AGUA + 0.12, 3.4, 0xffffff, 1.1); onda(S, x, y, AGUA + 0.14, 2.1, 0xd8f6ff, 0.8); const g = new THREE.SphereGeometry(0.13, 6, 5); for (let k = 0; k < 26; k++) { const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: k % 3 ? 0xe8fbff : 0x8fd8f5 })); o.position.set(m(x), AGUA + 0.2, m(y)); S.E.mundo.add(o); const a = Math.random() * 6.3; S.E.efectos.push({ obj: o, vida: 0.9, total: 0.9, tipo: 'gota', v: V(Math.cos(a) * (1 + Math.random() * 2.4), 5 + Math.random() * 5, Math.sin(a) * (1 + Math.random() * 2.4)) }); } sonido.plof(0.8); }
 function viento(S, f, t) {
@@ -363,7 +369,7 @@ function pantalla(ctx, vista, f, yo, W, H, dt, t) {
     const l = Object.entries(f.vic).sort((a, b) => b[1] - a[1]).slice(0, 6); M.rotulo(ctx, l.map(([id, v]) => `${nombre(id)} ${'●'.repeat(v)}${'○'.repeat(Math.max(0, vista.init.objetivo - v))}`).join('    '), W / 2, H * 0.43, base * 0.035);
   }
   if (S.cartel) { S.cartel.t += dt; const k = S.cartel.t / S.cartel.dur; if (k >= 1) S.cartel = null; else M.rotulo(ctx, S.cartel.txt, W / 2, H * 0.24, base * 0.09 * (k < 0.15 ? 0.5 + k / 0.15 * 0.7 : 1.1), S.cartel.color, k > 0.8 ? (1 - k) * 5 : 1); }
-  if (f.nubes.some((n) => n[0] === vista.miId) && f.f === 'juego') M.rotulo(ctx, '☁️ Eres una nube: muévete y tira plátanos', W / 2, H - base * 0.05, base * 0.038, '#ffffff', 0.9);
+  if (f.nubes.some((n) => n[0] === vista.miId) && f.f === 'juego') M.rotulo(ctx, '☁️ Eres una nube: muévete y tira plátanos', W / 2, H - base * 0.17, base * 0.038, '#ffffff', 0.9);
 }
 // radar arriba a la izquierda: la plataforma y dónde está cada uno (para ver a los de detrás)
 function radar(ctx, vista, f, yo, W, H, t) {
@@ -397,7 +403,14 @@ export function efecto(vista, e) {
       if (e.o === 'muelle') sonido.boing(1.2); else if (e.o === 'iman') sonido.zap?.(); else if (e.o === 'guante') { letra(S, '¡GUANTE!', e.x, e.y, 2.4, '#ff3b3b', 0.9); sonido.poder?.(); } else if (e.o === 'bolos') sonido.pum(1); else sonido.toc(0.6);
       return true;
     case 'resbalon': letra(S, '¡RESBALÓN!', e.x, e.y, 2.2, '#ffe14d', 0.9); sonido.fiu(1); if (soyYo) vibrar(120); return true;
-    case 'onda': onda(S, e.x, e.y, 0.12, 6.6, 0xffd23f, 0.6); onda(S, e.x, e.y, 0.16, 4.4, 0xffffff, 0.5); vista.temblor = Math.max(vista.temblor, 14); sonido.boom?.(); return true;
+    case 'hab': {
+      const q = LUCH[e.h]; if (soyYo) { sonido.poder?.(e.h); vibrar(40); } else sonido.poder?.(e.h, 0.5); if (e.ok || e.h === 'roca') letra(S, `${q.icono} ¡${q.poder.toUpperCase()}!`, e.x, e.y, 2.5, '#ffd23f', 0.85, 1.2); else if (soyYo) cartel(vista, '¡No había nadie delante!', '#ffffff', 1); if (e.h === 'roca') { onda(S, e.x, e.y, 0.1, 2.2, 0xb9c0c8, 0.5); sonido.pum(0.8); } if (e.h === 'culazo') sonido.boing(1.1); if (e.h === 'tifon') sonido.fiu(1.2); if (e.de === vista.miId && e.ok) vibrar(80); return true;
+    }
+    case 'punio': if (L) L.golpe = 0.16; ch(0xffffff, 4, 1.3); sonido.plof(soyYo || e.de === vista.miId ? 0.7 : 0.35); if (soyYo) { vibrar(25); vista.temblor = Math.max(vista.temblor, 5); } if (e.n % 3 === 1) letra(S, ['¡PIM!', '¡PAM!', '¡PUM!'][(e.n / 3 | 0) % 3], e.x + (Math.random() - 0.5) * 40, e.y + (Math.random() - 0.5) * 40, 1.7 + Math.random() * 0.5, '#ffe66d', 0.6, 0.5); return true;
+    case 'rebota': letra(S, '¡CLONK!', e.x, e.y, 2.1, '#d7dde3', 1.1); ch(0xb9c0c8, 16, 1.2); onda(S, e.x, e.y, 1, 1.8, 0xd7dde3, 0.3); sonido.pum(1); if (e.de === vista.miId) { vibrar(150); vista.temblor = Math.max(vista.temblor, 14); } return true;
+    case 'suplex': letra(S, '¡POR ENCIMA!', e.x, e.y, 2.5, '#ffe66d', 1); onda(S, e.x, e.y, 0.1, 2, 0xffffff, 0.35); sonido.fiu(1.2); if (soyYo) { vibrar(180); vista.temblor = Math.max(vista.temblor, 14); } return true;
+    case 'elige': return true;
+    case 'onda': if (e.h) letra(S, '¡BUUUM!', e.x, e.y, 1.6, '#ff9f1c', 1.2); onda(S, e.x, e.y, 0.12, 6.6, 0xffd23f, 0.6); onda(S, e.x, e.y, 0.16, 4.4, 0xffffff, 0.5); vista.temblor = Math.max(vista.temblor, 14); sonido.boom?.(); return true;
     case 'loseta': ch(0xecd9a8, 8, 0.1); sonido.crack?.(); return true;
     case 'pelotazo': sonido.boing(0.35); return true;
     case 'nubePlatano': sonido.fiu(0.4); return true;
@@ -407,6 +420,62 @@ export function efecto(vista, e) {
       sonido.plof(soyYo ? 1 : 0.6); if (e.fuerte) vista.temblor = Math.max(vista.temblor, soyYo ? 16 : 7); if (soyYo) vibrar(e.fuerte ? 120 : 60); S.euforia = Math.max(S.euforia || 0, 0.5); return true;
     default: return true;
   }
+}
+
+// ============================================================
+//  Las habilidades: posturas y dibujos
+// ============================================================
+function habilidad(L, p, d, dt, tt, pr) {
+  const J = L.g.userData.J, lado = (i) => (i ? 1 : -1);
+  if (d.h === 'culazo') { const cae = (p.vz || 0) < 80; J.raiz.rotation.z = cae ? 0.35 : -0.1; for (let i = 0; i < 2; i++) { pr(i, cae ? 1.5 : 1.0, 0.45, cae ? 0.5 : 1.6, 0.2); const N = i ? 'D' : 'I'; J['hombro' + N].rotation.set(-lado(i) * 2.4, 0, 0.3); J['codo' + N].rotation.set(0, 0, 0.3); } return true; }
+  if (d.h === 'sentado') { J.raiz.position.y = -0.62; J.raiz.rotation.z = 0.2; for (let i = 0; i < 2; i++) { pr(i, 1.5, 0.5, 0.25, 0.3); mano(J, i, V(-0.1, -0.35, lado(i) * 0.6), V(-0.5, 0, lado(i))); } return true; }
+  if (d.h === 'rafaga') {                        // un-dos-un-dos a toda velocidad
+    const k = (1 - d.th / HAB.RAFAGA) * 8 * PI, giro = Math.sin(k); J.raiz.position.y = -0.14; J.torso.rotation.z = -0.3; J.torso.rotation.y = giro * 0.45; J.cuello.rotation.z = 0.2; pr(0, 0.7, 0.2, 0.7, 0.1); pr(1, -0.35, 0.25, 0.5, 0.3);
+    for (let i = 0; i < 2; i++) { const q = Math.max(0, giro * lado(i)); mano(J, i, V(0.26 + q * 0.4, 0.16 + Math.sin(k * 0.5 + i) * 0.06, lado(i) * (0.2 - q * 0.14)), V(-0.3, -1, lado(i) * 0.9), V(1, 0, 0), V(0, -1, 0)); } return true;
+  }
+  if (d.h === 'roca') { J.raiz.position.y = -0.24; J.torso.rotation.z = -0.1; J.cuello.rotation.z = 0.05; for (let i = 0; i < 2; i++) { pie(J, i, 0, 0, lado(i) * 0.4, 0); mano(J, i, V(0.3, 0.12 + i * 0.05, -lado(i) * 0.12), V(-0.2, -0.6, lado(i) * 1.2), V(0, 0.2, -lado(i)), V(-1, 0, 0)); } return true; }
+  if (d.h === 'tifon') { J.raiz.position.y = -0.1; for (let i = 0; i < 2; i++) { pr(i, 0.2, 0.3, 0.4, 0); const N = i ? 'D' : 'I'; J['hombro' + N].rotation.set(-lado(i) * 1.55, 0, 0); J['codo' + N].rotation.set(0, 0, 0.05); } return true; }
+  if (d.h === 'zarpas') { const k = d.ho ? 1 : Math.sin(Math.min(1, d.th / 0.3) * PI); J.raiz.position.y = -0.18; J.torso.rotation.z = -0.35 * k; pr(0, 0.7, 0.3, 0.8, 0.1); pr(1, -0.5, 0.3, 0.4, 0.3); for (let i = 0; i < 2; i++) mano(J, i, V(0.7, 0.2, lado(i) * 0.12), V(-0.1, -1, lado(i) * 0.7), V(1, 0.2, 0), V(0, 0, -lado(i))); return true; }
+  return false;
+}
+function efectosHab(S, vista, L, p, d, datos, estado, dt, t, y) {
+  const E = S.E, info = vista.jugadoresSala.get(p.id) || {};
+  if (d.h !== 'tifon') L.vuelta = 0; else { L.vuelta = (L.vuelta || 0) + dt * 21; L.g.rotation.y -= L.vuelta; }
+  if (L.fx && L.fxDe !== d.h) { E.mundo.remove(L.fx); L.fx = null; }
+  if (d.h === 'tifon') {
+    if (!L.fx) { const g = new THREE.Group(); for (let k = 0; k < 7; k++) { const o = new THREE.Mesh(new THREE.TorusGeometry(0.75 + k * 0.075, 0.035 + (k % 2) * 0.02, 6, 26, 3.6).rotateX(PI / 2), new THREE.MeshBasicMaterial({ color: k % 2 ? 0xffffff : info.color, transparent: true, opacity: 0.6, depthWrite: false })); o.position.y = 0.15 + k * 0.27; o.userData.k = k; g.add(o); } L.fx = g; L.fxDe = 'tifon'; E.mundo.add(g); }
+    L.fx.position.set(m(p.x), y, m(p.y)); for (const o of L.fx.children) o.rotation.y = -t * (13 + o.userData.k) + o.userData.k * 1.3;
+  } else if (d.h === 'roca') {
+    if (!L.fx) { const g = new THREE.Group(), geo = new THREE.IcosahedronGeometry(1, 0); for (let k = 0; k < 9; k++) { const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: [0x8d9298, 0x6f747b, 0xa7adb3][k % 3], flatShading: true })); o.userData.a = k * 0.7; o.userData.h = 0.35 + (k * 0.37) % 1.4; o.scale.setScalar(0.12 + (k % 3) * 0.04); g.add(o); } const b = new THREE.Mesh(new THREE.SphereGeometry(1.12, 12, 8), new THREE.MeshBasicMaterial({ color: 0xcfd6dd, transparent: true, opacity: 0.17, depthWrite: false })); b.position.y = 1; b.userData.b = 1; g.add(b); L.fx = g; L.fxDe = 'roca'; E.mundo.add(g); }
+    L.fx.position.set(m(p.x), y, m(p.y)); const par = d.th < 0.7 && Math.floor(t * 12) % 2; for (const o of L.fx.children) { if (o.userData.b) { o.visible = !par; continue; } const a = o.userData.a * 1.0 + t * 1.6; o.position.set(Math.cos(a) * 1.02, o.userData.h + Math.sin(t * 2 + o.userData.a) * 0.08, Math.sin(a) * 1.02); o.rotation.set(t + o.userData.a, t * 0.7, 0); }
+  } else if (d.h === 'zarpas' && d.ho) {
+    // los brazos se estiran hasta el rival
+    const o = estado.jugadores.find((q) => q.id === d.ho); if (!o) return; if (!L.fx) { const g = new THREE.Group(), mt = new THREE.MeshLambertMaterial({ color: L.g.userData.m?.piel?.color?.getHex?.() ?? 0xd79a6c }), mz = new THREE.MeshLambertMaterial({ color: info.color }); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1, 10).rotateX(PI / 2).translate(0, 0, 0.5), mt), mn = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 9), mt), pu = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.04, 8, 14), mz); b.userData = { s, t: 'b' }; mn.userData = { s, t: 'm' }; pu.userData = { s, t: 'p' }; g.add(b, mn, pu); } L.fx = g; L.fxDe = 'zarpas'; E.mundo.add(g); }
+    const a = Math.atan2(o.y - p.y, o.x - p.x), d2 = Math.max(0.5, Math.hypot(o.x - p.x, o.y - p.y) / 40 - 0.45); L.fx.position.set(m(p.x), y + 1.32, m(p.y)); L.fx.rotation.y = -a + PI / 2; for (const q of L.fx.children) { const u = q.userData; q.position.x = -u.s * 0.27; q.position.z = u.t === 'b' ? 0.2 : u.t === 'm' ? 0.2 + d2 : d2 * 0.92; if (u.t === 'b') q.scale.z = d2; }
+  }
+  if (d.h === 'rafaga' && Math.random() < dt * 30) { const a = L.ang, q = V(m(p.x) + Math.cos(a) * 0.9, y + 1.1 + Math.random() * 0.5, m(p.y) + Math.sin(a) * 0.9), o = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0xffe66d : info.color })); o.position.copy(q); E.mundo.add(o); E.efectos.push({ obj: o, vida: 0.3, total: 0.3, tipo: 'gota', v: V((Math.random() - 0.5) * 5, 2 + Math.random() * 2, (Math.random() - 0.5) * 5) }); }
+  // estrellitas dando vueltas a la cabeza del aturdido
+  if (d.m && !d.cae && !L.est) { const g = new THREE.Group(); for (let k = 0; k < 4; k++) { const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshBasicMaterial({ color: 0xffd23f })); o.position.set(Math.cos(k * PI / 2) * 0.34, 0, Math.sin(k * PI / 2) * 0.34); g.add(o); } g.position.y = 2.0; L.g.add(g); L.est = g; } if (L.est) { L.est.visible = !!d.m && !d.cae; L.est.rotation.y = t * 6; }
+}
+
+// ============================================================
+//  Panel para elegir luchador (al empezar y entre rondas)
+// ============================================================
+function panelLuchadores(vista) {
+  document.getElementById('elegir-luch')?.remove(); const d = document.createElement('div'); d.id = 'elegir-luch'; d.className = 'oculto'; (document.getElementById('pantalla-juego') || document.body).appendChild(d); vista.sumo.panel = d; vista.sumo.pFirma = '';
+  const pulsa = (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (b.dataset.abre) { vista.sumo.abierto = !vista.sumo.abierto; vista.sumo.pFirma = ''; } else if (b.dataset.l) { vista.enviarAccion({ t: 'luchador', v: b.dataset.l }); vista.sumo.elegi = b.dataset.l; vista.sumo.abierto = false; vista.sumo.pFirma = ''; } sonido.clic(); };
+  d.addEventListener('pointerdown', (e) => e.stopPropagation()); d.addEventListener('click', pulsa);
+}
+function pintarPanel(vista, f) {
+  const S = vista.sumo, d = S.panel; if (!d) return; const yo = f.j.find((q) => q.id === vista.miId), nu = f.nubes.find((q) => q[0] === vista.miId), info = vista.jugadoresSala.get(vista.miId) || {};
+  const modo = f.f === 'elige' ? 'grande' : (nu && f.f === 'juego') || f.f === 'ronda' ? (S.abierto ? 'cambio' : 'boton') : ''; if (!modo) S.abierto = false;
+  const mio = yo ? yo.s || yo.l : nu ? nu[4] : null, elegido = f.f === 'elige' ? (yo && yo.el ? yo.l : null) : mio, quedan = f.f === 'elige' ? Math.max(0, Math.ceil(12 - f.tf)) : 0;
+  const firma = `${modo}|${elegido}|${f.f === 'elige' ? f.j.filter((q) => q.el).length : ''}`; const q = d.querySelector('.el-t'); if (q) q.textContent = quedan ? `${quedan} s` : ''; if (firma === S.pFirma) return; S.pFirma = firma;
+  d.className = modo ? `el-${modo}` : 'oculto'; if (!modo) { d.innerHTML = ''; return; }
+  if (modo === 'boton') { d.innerHTML = `<button data-abre="1">🔁 Cambiar de luchador (${LUCH[mio]?.nombre || ''})</button>`; return; }
+  const fal = f.f === 'elige' ? f.j.filter((q) => !q.el).length : 0;
+  d.innerHTML = `<div class="el-tit"><b>${modo === 'grande' ? 'Elige tu luchador' : 'Para la próxima ronda'}</b><span class="el-t"></span><span class="el-f">${modo === 'grande' ? (fal ? `Falta${fal > 1 ? 'n' : ''} ${fal} por elegir` : '¡Todos listos!') : '<button data-abre="1">✕</button>'}</span></div><div class="el-lista">${LUCHADORES.map((l) => `<button data-l="${l.id}" class="${l.id === elegido ? 'sel' : ''}"><canvas></canvas><b>${l.nombre}</b><i>${l.icono} ${l.poder} · ${l.recarga} s</i><small>${l.desc}</small></button>`).join('')}</div>`;
+  d.querySelectorAll('.el-lista button').forEach((b) => { const id = b.dataset.l; try { retrato3d(b.querySelector('canvas'), { id: 'luch-' + id + info.color, nombre: info.nombre || 'yo', color: info.color, acento: info.color, traje: M.CUERPO_SUMO[id], quien: info.quien, conCara: info.conCara }); } catch { /* sin retrato */ } });
 }
 
 // ============================================================
@@ -424,7 +493,7 @@ export function estadoBotones(vista) {
   const f = vista.sumo.foto;
   if (!f) return null;
   const nube = f.nubes.find((n) => n[0] === vista.miId);
-  if (nube) return { a: { oculto: true }, b: { oculto: true }, c: { texto: 'PLÁTANO', recarga: nube[3] / 6, apagado: nube[3] > 0, resaltado: nube[3] === 0 } };
+  if (nube) return { a: { oculto: true }, b: { oculto: true }, d: { oculto: true }, c: { texto: 'PLÁTANO', recarga: nube[3] / 6, apagado: nube[3] > 0, resaltado: nube[3] === 0 } };
   const yo = f.j.find((q) => q.id === vista.miId);
   if (!yo) return null;
   const p = vista.pred;
@@ -434,5 +503,6 @@ export function estadoBotones(vista) {
     a: { texto: cargando ? '¡SUELTA!' : 'EMPUJAR', recarga, resaltado: cargando },
     b: { texto: 'SALTAR' },
     c: yo.o ? { texto: vista.init.objetos[yo.o], resaltado: true } : { oculto: true },
+    d: { texto: `${LUCH[yo.l].icono}\n${LUCH[yo.l].poder.toUpperCase()}`, recarga: yo.hc / LUCH[yo.l].recarga, apagado: yo.hc > 0, resaltado: yo.hc === 0 && !yo.h },
   };
 }

@@ -64,6 +64,11 @@ export class Vestibulo {
     $('v-modo-elegido').addEventListener('click', () => this.abrirModos());
     $('v-btn-ajustes').addEventListener('click', () => this.abrirCapa('capa-ajustes'));
     $('v-btn-noche').addEventListener('click', () => this.abrirCapa('capa-noche'));
+    $('v-mas-bot').addEventListener('click', () => this.masBot());
+    $('v-papelera-ico').addEventListener('click', () => this.app.toast('Mantén pulsado un bot y arrástralo hasta aquí para quitarlo'));
+    $('v-fiesta').addEventListener('click', () => this.abrirCapa('capa-fiesta-ini'));
+    $('fi-cuantos').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (!b) return; sonido.clic(); $('fi-cuantos').querySelectorAll('button').forEach((q) => q.classList.toggle('si', q === b)); });
+    $('fi-empezar').addEventListener('click', () => { const n = Number($('fi-cuantos').querySelector('.si').dataset.n); this.socket.emit('admin:fiesta', { accion: 'empezar', n }, (r) => { if (r && !r.ok) this.app.toast(r.error); else this.cerrarCapa(); }); });
     $('v-btn-chat').addEventListener('click', () => { $('v-chat-aviso').classList.add('oculto'); this.abrirCapa('capa-chat'); setTimeout(() => { const l = $('v-chat-lista'); l.scrollTop = l.scrollHeight; }, 30); });
     this.pantalla.querySelectorAll('.capa-v').forEach((c) => {
       c.addEventListener('click', (e) => { if (e.target === c || e.target.closest('.capa-cerrar')) this.cerrarCapa(); });
@@ -122,12 +127,14 @@ export class Vestibulo {
     $('v-rol').textContent = admin ? 'ADMIN' : 'JUGADOR';
     $('v-rol').classList.toggle('gris', !admin);
     $('v-num').textContent = `${sala.jugadores.length}/10`;
+    $('v-mas-bot').classList.toggle('oculto', !admin); $('v-mas-bot').disabled = sala.jugadores.length >= 10;
+    $('fi-cuantos').classList.toggle('oculto', !admin); $('fi-empezar').classList.toggle('oculto', !admin); $('fi-espera').classList.toggle('oculto', admin);
 
     // ---- muñecos 3D (los de todos + el mío en grande) ----
     const espec = (j) => {
       const eq = this.equipoDe(j), base = { id: j.id, color: j.color, nombre: j.nombre, quien: j.quien, baile: j.baile };
       // el personaje con el que se va a jugar: luchador de sumo, policía o ladrón, zombi…
-      if (sala.modo === 'sumo') return { ...base, traje: 'sumo', acento: j.color, tinte: 1, sombrero: j.sombrero, cara: j.cara };
+      if (sala.modo === 'sumo') return { ...base, traje: { rafaga: 'sumoAvispa', roca: 'sumoRoca', tifon: 'sumoTifon', zarpas: 'sumoZarpas' }[j.personaje] || 'sumo', acento: j.color, tinte: 1, sombrero: j.sombrero, cara: j.cara };
       if (sala.modo === 'atraco') return { ...base, traje: j.equipo === 'policia' ? 'policia' : 'ladron', acento: j.color, tinte: 0.6, sombrero: 'ninguno', cara: 'ninguno' };
       if (sala.modo === 'infectado') return { ...base, traje: j.equipo === 'zombi' ? 'zombi' : j.traje, acento: j.color, tinte: j.equipo === 'zombi' ? 0.75 : 0.6, sombrero: j.sombrero, cara: j.cara };
       return { id: j.id, color: j.color, nombre: j.nombre, quien: j.quien, sombrero: j.sombrero, cara: j.cara, traje: j.traje, acento: eq ? eq.color : j.color, tinte: 0.6, baile: j.baile };
@@ -218,13 +225,13 @@ export class Vestibulo {
       const eq = this.equipoDe(yo);
       h = `<h4>Outfit ${eq ? `(del color de tu equipo: <span style="color:${eq.color}">${esc(eq.nombre)}</span>)` : '(de tu color)'}</h4>
         <div class="v-opciones">${OUTFITS.map((o) => op((yo.traje || null) === o.id, `data-traje="${o.id || ''}"`, esc(o.nombre))).join('')}</div>
-        <p class="ayuda izq">${{ sumo: '🥋 En el Sumo todos sois luchadores con el mawashi de vuestro color. Tu outfit sale en los demás juegos.', atraco: '👮 En el Atraco vais de policía o de ladrón. Tu outfit sale en los demás juegos.', marioneta: '🧵 En la Marioneta movéis entre todos un muñeco de hilos. Tu outfit sale en los demás juegos.' }[sala.modo] || (sala.modo === 'infectado' && yo.equipo === 'zombi' ? '🧟 Empiezas de zombi: tu outfit se ve cuando juegas de civil.' : 'Es tu personaje en todos los juegos (menos en el Sumo, el Atraco y la Marioneta, que tienen los suyos).')}</p>`;
+        <p class="ayuda izq">${{ sumo: '🥋 En el Sumo eres un luchador con el mawashi de tu color: elige cuál aquí debajo. Tu outfit sale en los demás juegos.', atraco: '👮 En el Atraco vais de policía o de ladrón. Tu outfit sale en los demás juegos.', marioneta: '🧵 En la Marioneta movéis entre todos un muñeco de hilos. Tu outfit sale en los demás juegos.' }[sala.modo] || (sala.modo === 'infectado' && yo.equipo === 'zombi' ? '🧟 Empiezas de zombi: tu outfit se ve cuando juegas de civil.' : 'Es tu personaje en todos los juegos (menos en el Sumo, el Atraco y la Marioneta, que tienen los suyos).')}</p>`;
       const pers = sala.modoInfo.personajes;
       if (pers) {
         const elegido = pers.find((p) => p.id === yo.personaje);
-        h += `<h4>Tu futbolista</h4><div class="v-opciones">${op(!yo.personaje, 'data-personaje=""', 'Al azar')}${pers.map((p) => op(p.id === yo.personaje, `data-personaje="${p.id}"`, esc(p.nombre))).join('')}</div>
+        h += `<h4>${esc(sala.modoInfo.tituloPersonajes || 'Tu futbolista')}</h4><div class="v-opciones">${op(!yo.personaje, 'data-personaje=""', 'Al azar')}${pers.map((p) => op(p.id === yo.personaje, `data-personaje="${p.id}"`, esc(p.nombre))).join('')}</div>
           <p class="ayuda izq">${elegido ? `<b>${esc(elegido.poder)}:</b> ${esc(elegido.desc)}` : 'Te tocará uno al azar.'}</p>
-          <div class="v-opciones">${op(yo.portero, 'data-portero="1"', yo.portero ? '🧤 Quiero ser portero (quitar)' : '🧤 Quiero ser portero')}</div>`;
+          ${sala.modo !== 'futbol' ? '' : `<div class="v-opciones">${op(yo.portero, 'data-portero="1"', yo.portero ? '🧤 Quiero ser portero (quitar)' : '🧤 Quiero ser portero')}</div>`}`;
       }
     }
     const TIT = { emotes: 'Emotes', bailes: 'Bailes', cara: 'Tu cara', color: 'Color', accesorios: 'Accesorios', outfits: 'Outfits' };
@@ -263,13 +270,15 @@ export class Vestibulo {
     if (this.arrastre) return;              // con alguien cogido no se repinta (se hace al soltar)
     const sala = this.sala, admin = this.soyAdmin();
     const tipo = sala.modoInfo.tipo, varios = sala.modoInfo.equipos.length > 1, pista = varios && sala.modoInfo.eligenEquipo ? `Toca un equipo para unirte${admin ? ' · mantén pulsado a alguien para moverlo' : ''}` : varios ? (admin ? sala.modoInfo.pistaGrupos || 'Mantén pulsado a un jugador y arrástralo para cambiarlo de equipo' : '') : sala.modoInfo.pistaGrupos || (tipo === 'individual' ? 'Cada uno va por su cuenta: solo puede ganar uno' : '');
-    $('v-pista-arrastrar').textContent = pista; $('v-pista-arrastrar').classList.toggle('oculto', !pista);
+    const hayBots = sala.jugadores.some((j) => j.bot), avisoBots = !hayBots ? '' : !sala.modoInfo.bots ? '🤖 Los bots no saben jugar a este modo: se quedan mirando' : '';
+    $('v-pista-arrastrar').textContent = avisoBots || pista; $('v-pista-arrastrar').classList.toggle('oculto', !(avisoBots || pista)); $('v-pista-arrastrar').classList.toggle('v-aviso-bots', !!avisoBots);
+    $('v-papelera-ico').classList.toggle('oculto', !(admin && hayBots));
     $('v-equipos').dataset.tipo = tipo;
-    $('v-equipos').classList.toggle('se-arrastra', admin && sala.modoInfo.equipos.length > 1);
+    $('v-equipos').classList.toggle('se-arrastra', admin && (sala.modoInfo.equipos.length > 1 || hayBots));
     const equipos = sala.modoInfo.equipos.length ? sala.modoInfo.equipos : [tipo === 'juntos' ? { id: null, nombre: '🤝 Todos juntos', color: '#7ae582' } : { id: null, nombre: '⚔️ Todos contra todos', color: '#ffd166' }];
     const nombreModo = (id) => corto(sala.catalogo.find((m) => m.id === id)?.nombre);
     const clave = JSON.stringify([tipo, equipos.map((e) => [e.id, e.nombre, e.color]), sala.adminId, admin,
-      sala.jugadores.map((j) => [j.id, j.nombre, j.color, j.equipo, j.listo, j.voto, j.conectado])]);
+      sala.jugadores.map((j) => [j.id, j.nombre, j.color, j.equipo, j.listo, j.voto, j.conectado]), sala.modoInfo.bots]);
     if (clave === this.claveEquipos) return;
     this.claveEquipos = clave;
     const caja = $('v-equipos'), yo = sala.jugadores.find((j) => j.id === this.app.miId), unirse = (e) => varios && sala.modoInfo.eligenEquipo && yo && yo.equipo !== e.id;
@@ -278,7 +287,7 @@ export class Vestibulo {
       return `<div class="v-equipo" data-equipo="${e.id ?? ''}" style="background:${e.id === null ? 'rgba(255,255,255,0.05)' : e.color + '26'}">
         <h4 style="color:${e.color}">${esc(e.nombre)}${tipo === 'roles' ? ` <small>(${js.length})</small>` : ''}${unirse(e) ? `<button class="v-unirse" data-unirse="${e.id}" style="--suyo:${e.color}">UNIRME</button>` : ''}</h4>
         <div class="v-fichas">${js.map((j) => `
-          <div class="v-ficha ${j.conectado ? '' : 'desconectado'}" data-id="${j.id}" style="--suyo:${j.color}">
+          <div class="v-ficha ${j.conectado ? '' : 'desconectado'} ${j.bot ? 'es-bot' : ''} ${j.bot && !sala.modoInfo.bots ? 'bot-mira' : ''}" data-id="${j.id}" style="--suyo:${j.color}">
             <div class="v-mini" data-mini="${j.id}"></div>
             <button class="v-ficha-nombre ${admin && j.id !== this.app.miId ? 'admin-puede' : ''}" data-id="${j.id}">
               ${j.id === sala.adminId ? '<span class="v-corona" title="Admin">♛</span>' : ''}<span>${esc(j.nombre)}</span>${j.listo ? TICK : ''}
@@ -332,7 +341,8 @@ export class Vestibulo {
     const caja = $('v-equipos');
     caja.addEventListener('pointerdown', (e) => {
       const f = e.target.closest('.v-ficha');
-      if (!f || !this.soyAdmin() || this.sala.modoInfo.equipos.length < 2 || this.arrastre || e.button > 0) return;
+      const esBot = f && this.sala.jugadores.find((x) => x.id === f.dataset.id)?.bot, papel = $('v-papelera');
+      if (!f || !this.soyAdmin() || (this.sala.modoInfo.equipos.length < 2 && !esBot) || this.arrastre || e.button > 0) return;
       e.stopPropagation();                                  // (que no gire el muñeco)
       if (this.desp) this.cerrarDesp();
       const id = f.dataset.id, mini = f.querySelector('.v-mini'), origen = f.closest('.v-equipo');
@@ -342,7 +352,8 @@ export class Vestibulo {
         if (cogido) return; cogido = true; this.arrastre = id;
         $('v-menu-jugador').classList.add('oculto');
         f.classList.add('v-arrastrada'); caja.classList.add('arrastrando'); this.visor.coger(mini, true);
-        caja.querySelectorAll('.v-equipo').forEach((q) => q.classList.toggle('v-posible', q !== origen));
+        caja.querySelectorAll('.v-equipo').forEach((q) => q.classList.toggle('v-posible', q !== origen && this.sala.modoInfo.equipos.length > 1));
+        if (esBot) { papel.classList.remove('oculto'); void papel.offsetWidth; papel.classList.add('activa'); }
         try { f.setPointerCapture(e.pointerId); } catch {}
         navigator.vibrate?.(25); sonido.clic();
         // en vertical la pantalla se desliza sola al acercarse al borde
@@ -351,9 +362,9 @@ export class Vestibulo {
       const colocar = (x, y) => {
         f.style.transform = `translate(${x - ini.x}px, ${y - ini.y}px) scale(1.12)`;
         f.style.pointerEvents = 'none';
-        const q = document.elementFromPoint(x, y)?.closest('.v-equipo') || null;
+        const deb = document.elementFromPoint(x, y), q = (esBot && deb?.closest('#v-papelera, #v-papelera-ico') && papel) || deb?.closest('.v-equipo') || null;
         f.style.pointerEvents = '';
-        const nuevo = q && q !== origen ? q : null;
+        const nuevo = q && q !== origen && (q === papel || this.sala.modoInfo.equipos.length > 1) ? q : null;
         if (nuevo !== destino) { destino?.classList.remove('v-destino'); destino = nuevo; destino?.classList.add('v-destino'); if (destino) navigator.vibrate?.(12); }
       };
       const espera = setTimeout(empezar, 260);
@@ -375,11 +386,12 @@ export class Vestibulo {
         }
         this.visor.coger(mini, false);
         f.classList.remove('v-arrastrada'); f.style.transform = '';
-        caja.classList.remove('arrastrando'); caja.querySelectorAll('.v-equipo').forEach((q) => q.classList.remove('v-posible', 'v-destino'));
+        papel.classList.remove('activa', 'v-destino'); papel.classList.add('oculto'); caja.classList.remove('arrastrando'); caja.querySelectorAll('.v-equipo').forEach((q) => q.classList.remove('v-posible', 'v-destino'));
         // el "click" que viene después no abre el menú
         const tragar = (c) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', tragar, true); setTimeout(() => window.removeEventListener('click', tragar, true), 60);
         this.arrastre = null; this.claveEquipos = '';
-        if (destino && ev.type === 'pointerup') {
+        if (destino === papel && ev.type === 'pointerup') { const ico = $('v-papelera-ico'); ico.classList.add('traga'); setTimeout(() => ico.classList.remove('traga'), 450); this.quitarBot(id); }
+        else if (destino && ev.type === 'pointerup') {
           const eq = destino.dataset.equipo;
           this.cambiarEquipo(id, eq); sonido.boing();
           const j = this.sala.jugadores.find((x) => x.id === id); if (j && !this.unico(j)) j.equipo = eq;      // se ve al momento; el servidor lo confirma
@@ -399,18 +411,21 @@ export class Vestibulo {
     this.socket.emit('admin:equipo', { id, equipo });
   }
 
+  quitarBot(id) { this.socket.emit('admin:expulsar', { id }); this.sala.jugadores = this.sala.jugadores.filter((x) => x.id !== id); sonido.pop?.(); }
+  masBot() { this.socket.emit('admin:bot', {}, (r) => { if (r && !r.ok) this.app.toast(r.error); else sonido.boing(0.6); }); }
+
   menuJugador(id, boton) {
     const sala = this.sala, j = sala.jugadores.find((x) => x.id === id);
     if (!j) return;
     const menu = $('v-menu-jugador');
     const otros = sala.modoInfo.equipos.filter((e) => e.id !== j.equipo);
-    menu.innerHTML = `<b>${esc(j.nombre)}</b>${otros.map((e) => `<button data-eq="${e.id}">Pasar a <span style="color:${e.color}">${esc(e.nombre)}</span></button>`).join('')}<button class="rojo" data-echar="1">Echar de la sala</button>`;
+    menu.innerHTML = `<b>${esc(j.nombre)}</b>${otros.map((e) => `<button data-eq="${e.id}">Pasar a <span style="color:${e.color}">${esc(e.nombre)}</span></button>`).join('')}<button class="rojo" data-echar="1">${j.bot ? '🗑️ Quitar bot' : 'Echar de la sala'}</button>`;
     menu.classList.remove('oculto');
     const r = boton.getBoundingClientRect();
     menu.style.left = Math.min(window.innerWidth - 200, Math.max(6, r.left - 40)) + 'px';
     menu.style.top = Math.max(6, Math.min(window.innerHeight - menu.offsetHeight - 6, r.bottom + 4)) + 'px';
     menu.querySelectorAll('[data-eq]').forEach((b) => b.addEventListener('click', () => { this.cambiarEquipo(id, b.dataset.eq); menu.classList.add('oculto'); sonido.clic(); }));
-    menu.querySelector('[data-echar]').addEventListener('click', () => { menu.classList.add('oculto'); if (confirm(`¿Echar a ${j.nombre} de la sala?`)) this.socket.emit('admin:expulsar', { id }); });
+    menu.querySelector('[data-echar]').addEventListener('click', () => { menu.classList.add('oculto'); if (j.bot) this.quitarBot(id); else if (confirm(`¿Echar a ${j.nombre} de la sala?`)) this.socket.emit('admin:expulsar', { id }); });
   }
 
   // ---------- el modo elegido (abajo a la izquierda) ----------
@@ -458,7 +473,7 @@ export class Vestibulo {
   pintarListo() {
     if (!this.sala) return;
     const yo = this.yo(); if (!yo) return;
-    const con = this.sala.jugadores.filter((j) => j.conectado);
+    const con = this.sala.jugadores.filter((j) => j.conectado && !j.bot);
     const n = con.filter((j) => j.listo).length;
     const b = $('v-listo');
     b.classList.toggle('si', !!yo.listo);

@@ -84,6 +84,16 @@ export const sonido = {
     ruido({ dur: 0.18, vol: 0.7 * vol, f0: 1500, f1: 150 });
     tono({ tipo: 'sine', f0: 160, f1: 45, dur: 0.2, vol: 0.7 * vol });
   },
+  // ---- minijuegos nuevos (patata, balón prisionero, escondite, topo, asedio) ----
+  bip(f = 900, vol = 1) { if (!listo()) return; tono({ tipo: 'square', f0: f, f1: f, dur: 0.06, vol: 0.16 * vol, curva: 'lin' }); },
+  campana(vol = 1) { if (!listo()) return; for (const [k, r] of [[0, 0], [1, 0.32], [2, 0.64]]) for (const [f, v] of [[1318, 0.3], [2637, 0.14], [3951, 0.07]]) tono({ tipo: 'sine', f0: f, f1: f * 0.995, dur: 0.9, vol: v * vol, retraso: r + k * 0 }); },
+  timbre(vol = 1) { if (!listo()) return; tono({ tipo: 'sine', f0: 1568, f1: 1560, dur: 0.5, vol: 0.3 * vol }); tono({ tipo: 'sine', f0: 3136, f1: 3130, dur: 0.3, vol: 0.12 * vol }); },
+  pelotazo(vol = 1) { if (!listo()) return; tono({ tipo: 'sine', f0: 310, f1: 90, dur: 0.13, vol: 0.7 * vol }); ruido({ dur: 0.07, vol: 0.5 * vol, f0: 1900, f1: 300 }); },
+  atrapa(vol = 1) { if (!listo()) return; ruido({ dur: 0.06, vol: 0.4 * vol, f0: 1400, f1: 500 }); [784, 1175].forEach((f, i) => tono({ tipo: 'triangle', f0: f, dur: 0.12, vol: 0.28 * vol, retraso: 0.03 + i * 0.08 })); },
+  chisporroteo(vol = 1) { if (!listo()) return; for (let k = 0; k < 4; k++) ruido({ dur: 0.05, vol: 0.2 * vol, f0: 6000, f1: 2500, retraso: k * 0.07 }); },
+  derrumbe(vol = 1) { if (!listo()) return; ruido({ dur: 0.7, vol: 0.8 * vol, f0: 900, f1: 60 }); for (let k = 0; k < 4; k++) tono({ tipo: 'triangle', f0: 150 - k * 14, f1: 50, dur: 0.12, vol: 0.45 * vol, retraso: k * 0.09 }); },
+  susurro(vol = 1) { if (!listo()) return; tono({ tipo: 'sine', f0: 620, f1: 240, dur: 0.5, vol: 0.22 * vol }); ruido({ dur: 0.4, vol: 0.12 * vol, f0: 2200, f1: 700 }); },
+  silbido(vol = 1) { if (!listo()) return; tono({ tipo: 'sine', f0: 1100, f1: 1900, dur: 0.16, vol: 0.22 * vol }); tono({ tipo: 'sine', f0: 1900, f1: 900, dur: 0.3, vol: 0.22 * vol, retraso: 0.18 }); },
   toc(vol = 1) {
     if (!listo()) return;
     tono({ tipo: 'triangle', f0: 420, f1: 160, dur: 0.07, vol: 0.4 * vol });
@@ -419,7 +429,7 @@ let listaCanciones = null;     // { futbol: ['futbol/01.mp3', ...], ... }
 const cargaLista = fetch('/musica/lista.json').then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({})).then((l) => { listaCanciones = l || {}; if (temaPedido) musica.reintentar(); });
 // la zona de pruebas usa la música de la sala; el sumo, la de circo; el infectado, la épica de la nave
-const ALIAS_LISTA = { pruebas: 'vestibulo', sumo: 'marioneta', infectado: 'nave', carrera: 'vestibulo', bandera: 'nave', royale: 'nave', atraco: 'vestibulo', lava: 'marioneta', choques: 'futbol' };
+const ALIAS_LISTA = { pruebas: 'vestibulo', sumo: 'marioneta', infectado: 'nave', carrera: 'vestibulo', bandera: 'nave', royale: 'nave', atraco: 'vestibulo', lava: 'marioneta', choques: 'futbol', patata: 'marioneta', prisionero: 'futbol', escondite: 'vestibulo', topo: 'marioneta', asedio: 'nave' };
 const cacheBuffers = new Map();                  // ruta -> Promise<AudioBuffer> (solo unos pocos)
 
 function listaDe(nombre) {

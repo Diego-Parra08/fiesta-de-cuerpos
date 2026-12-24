@@ -24,7 +24,8 @@ function texturas() {
   zona.wrapS = THREE.RepeatWrapping;
   _tex = { zona, humo: bola([[0, 'rgba(255,255,255,0.9)'], [0.55, 'rgba(255,255,255,0.55)'], [1, 'rgba(255,255,255,0)']]), fuego: bola([[0, 'rgba(255,250,210,1)'], [0.35, 'rgba(255,190,60,0.95)'], [0.7, 'rgba(255,80,10,0.5)'], [1, 'rgba(200,20,0,0)']]), luz: bola([[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,255,255,0.4)'], [1, 'rgba(255,255,255,0)']]) }; return _tex;
 }
-const sprite = (map, color, mas = {}) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, ...mas }));
+export { texturas };
+export const sprite = (map, color, mas = {}) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, ...mas }));
 
 export function iniciar(vista) {
   const B = vista.ban, I = vista.init, E = B.E, T = texturas();
@@ -116,7 +117,7 @@ export function actualizar(vista, f, yoD, yo, dt, t) {
   { const carga = B.cargaG || 0, ver = !!(yo && yoD && !yoD.m && carga > 0 && OBJETOS[yoD.ar] && OBJETOS[yoD.ar].g === 'granada'); R.curva.visible = R.diana.visible = ver; if (ver) { const v = salidaGranada(B.mira.giro, B.mira.incl, carga), g = { x: yo.x + Math.cos(B.mira.giro) * 26, y: yo.y + Math.sin(B.mira.giro) * 26, z: (yo.z || 0) + 58, vx: v.vx, vy: v.vy, vz: v.vz }, P = R.curva.geometry.attributes.position; let n = 0, para = false; const a0 = B.mira.giro; for (; n < 60; n++) { const k = Math.max(0, 1 - n / 9) * 0.22; P.setXYZ(n, m(g.x) - Math.sin(a0) * k, m(g.z) - k, m(g.y) + Math.cos(a0) * k); if (para) continue; for (let q = 0; q < 2 && !para; q++) para = pasoGranada(g, I.mapa, 1 / 45); } P.needsUpdate = true; R.diana.position.set(m(g.x), m(g.z) + 0.06, m(g.y)); } }
 
   // ---------- efectos que duran un rato ----------
-  R.fx = R.fx.filter((q) => { q.t += dt; const vivo = q.paso(q.t, dt) !== false && q.t < q.dura; if (!vivo) for (const o of q.objs) { E.mundo.remove(o); o.traverse((w) => { if (w.material && !q.comparte) w.material.dispose(); if (w.geometry && !w.isSprite && !q.comparte) w.geometry.dispose(); }); } return vivo; });
+  pasoFx(vista, dt);
 }
 
 function crearArea(E, T, tipo, x, y, z, r, mapa) {
@@ -130,6 +131,10 @@ function crearArea(E, T, tipo, x, y, z, r, mapa) {
 // ============================================================
 //  Efectos sueltos
 // ============================================================
+// los efectos que duran un rato (lo usan también los minijuegos de mundo3d.js)
+export function pasoFx(vista, dt) { const B = vista.ban, R = B.R, E = B.E;
+  R.fx = R.fx.filter((q) => { q.t += dt; const vivo = q.paso(q.t, dt) !== false && q.t < q.dura; if (!vivo) for (const o of q.objs) { E.mundo.remove(o); o.traverse((w) => { if (w.material && !q.comparte) w.material.dispose(); if (w.geometry && !w.isSprite && !q.comparte) w.geometry.dispose(); }); } return vivo; });
+}
 export function fx(vista, objs, dura, paso, comparte = false) { const B = vista.ban; for (const o of objs) B.E.mundo.add(o); B.R.fx.push({ objs, dura, paso, t: 0, comparte }); }
 export function soplo(vista, p, color, tam, dura, brilla = false) { if (vista.ban.R.fx.length > 90) return; const s = sprite(texturas()[brilla ? 'fuego' : 'humo'], color, brilla ? { blending: THREE.AdditiveBlending } : {}); s.position.copy(p); fx(vista, [s], dura, (t) => { const k = t / dura; s.scale.setScalar(tam * (0.7 + k * 1.8)); s.position.y += 0.004; s.material.opacity = (1 - k) * 0.8; }); }
 

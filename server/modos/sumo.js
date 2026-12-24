@@ -9,6 +9,8 @@
 //    A = EMPUJAR  (mantén pulsado para cargar, suelta para embestir)
 //    B = SALTAR
 //    C = OBJETO   (el que hayas cogido de una caja "?")
+//    D = HABILIDAD (la de tu luchador: hay cinco para elegir, ver
+//        LUCHADORES en compartido/sumo.mjs)
 //
 //  Cada ronda tiene una plataforma distinta (redonda, cuadrada que
 //  gira, donut, con agujeros que se mueven, que se rompe a trozos)
@@ -29,10 +31,11 @@
 
 const Matter = require('matter-js');
 const { Engine, Bodies, Body, Composite, Events } = Matter;
-const { fisica, sumo, fps } = require('../compartido');
+const { fisica, sumo, fps } = require('../compartido');   // (los .mjs ya están cargados cuando llega aquí)
 const { MundoMapa, CAT } = require('../mapa');
 const { FIS, pasoJugador } = fisica;
-const { SUMO, pasoCarga, sobrePlataforma, losetas } = sumo;
+const { SUMO, pasoCarga, sobrePlataforma, losetas, LUCHADORES, HAB, andarHab } = sumo;
+const LUCHADOR = Object.fromEntries(LUCHADORES.map((l) => [l.id, l]));
 
 const R = FIS.RADIO_JUGADOR;
 const REGLAS = { saltar: 'b', empujar: null };   // el empujón con carga lo lleva compartido/sumo.mjs
@@ -52,12 +55,16 @@ const NOMBRE_EV = {
 const info = {
   id: 'sumo',
   nombre: 'Sumo con cosas raras',
+  fiesta: { min: 3, ajustes: { rondas: 2 } },
+  bots: true,
   minJugadores: 1,
   botones: [
     { id: 'a', texto: 'EMPUJAR' },
     { id: 'b', texto: 'SALTAR' },
     { id: 'c', texto: 'OBJETO' },
+    { id: 'd', texto: 'HABILIDAD' },
   ],
+  get personajes() { return LUCHADORES; }, tituloPersonajes: 'Tu luchador',
   ajustes: [
     { clave: 'rondas', nombre: 'Partida', tipo: 'opciones', defecto: 3,
       opciones: [{ v: 2, t: 'Al mejor de 3' }, { v: 3, t: 'Al mejor de 5' }, { v: 4, t: 'Al mejor de 7' }] },
@@ -118,14 +125,15 @@ class Juego {
     cuerpo.plugin.jid = d.id;
     this.jugadores.set(d.id, {
       id: d.id, nombre: d.nombre, cuerpo, enMundo: false,
-      entrada: { x: 0, y: 0, a: false, b: false, c: false },
+      entrada: { x: 0, y: 0, a: false, b: false, c: false, d: false }, bot: !!d.bot,
+      luch: LUCHADOR[d.personaje] ? d.personaje : azar(LUCHADORES).id, elegido: !!d.bot || !!LUCHADOR[d.personaje], sig: null, hab: null, tHab: 0, cdHab: 0, antD: false, habOtro: null,
       x: this.CX, y: this.CY, vx: 0, vy: 0, z: 0, vz: 0,
       empujon: 0, recarga: 0, mareo: 0, cdTrampolin: 0, antA: false, antB: false, dir: { x: 1, y: 0 },
       carga: 0, antCarga: false, recargaEmb: 0, fuerza: 0, mult: 1,
       antC: false, objeto: null, guante: 0, iman: 0, muelle: false, inmuneResbalon: 0,
       fuera: true, cayendo: 0, nube: { x: this.CX, y: 120, recarga: 0 },
       ultimoGolpe: null, cara: 'feliz',
-      stats: { rondas: 0, tirados: 0, caidas: 0, solo: 0, resbalones: 0, platanosNube: 0, objetos: 0, embestidas: 0 },
+      stats: { rondas: 0, tirados: 0, caidas: 0, solo: 0, resbalones: 0, platanosNube: 0, objetos: 0, embestidas: 0, habil: 0 },
     });
     this.victorias.set(d.id, this.victorias.get(d.id) || 0);
     // Si llega a mitad de ronda, empieza como nube
@@ -163,8 +171,9 @@ class Juego {
       Object.assign(j, {
         x, y, vx: 0, vy: 0, z: 0, vz: 0, empujon: 0, mareo: 0, carga: 0, recargaEmb: 0, fuerza: 0,
         objeto: null, guante: 0, iman: 0, muelle: false, fuera: false, cayendo: 0, ultimoGolpe: null,
-        dir: { x: -Math.cos(a), y: -Math.sin(a) },
+        dir: { x: -Math.cos(a), y: -Math.sin(a) }, hab: null, tHab: 0, cdHab: { roca: 4, tifon: 4, rafaga: 2, culazo: 1.5, zarpas: 1 }[j.sig || j.luch] || 2, habOtro: null, antD: true,
       });
+      if (j.sig) { j.luch = j.sig; j.sig = null; }
       this.meterEnMundo(j, true);
     });
   }
@@ -179,7 +188,8 @@ class Juego {
     if (tipo === 'cuadrada') this.pl.r = this.RP * 1.02;
     if (tipo === 'trozos') this.pl.r = this.pl.r0 = this.RP * 1.05;
     this.actualizarPlataforma(0);
-    this.fase = 'cuenta';
+    // antes de la primera ronda, un momento para elegir luchador (si queda alguien por elegir)
+    this.fase = this.ronda === 1 && [...this.jugadores.values()].some((j) => !j.elegido) ? 'elige' : 'cuenta';
     this.tFase = 0;
     this.tRonda = 0;
     this.ganadorRonda = null;
@@ -264,8 +274,62 @@ class Juego {
     }
   }
 
+  // ============================================================
+  //  Elegir luchador y usar su habilidad
+  // ============================================================
+  accion(id, d) {
+    const j = this.jugadores.get(id); if (!j || d.t !== 'luchador' || !LUCHADOR[d.v]) return; j.elegido = true;
+    if (this.fase === 'elige') { j.luch = d.v; this.eventos.push({ t: 'elige', id, v: d.v }); } else if (this.fase !== 'juego' || j.fuera) j.sig = d.v;
+  }
+  // el rival más cercano que tengo delante (dentro de «alc» y del cono «cono»)
+  delante(j, alc, cono) { let o = null, md = alc; for (const q of this.vivos()) { if (q === j || q.z > 60) continue; const dx = q.cuerpo.position.x - j.x, dy = q.cuerpo.position.y - j.y, d = Math.hypot(dx, dy) || 1; if (d < md && (dx * j.dir.x + dy * j.dir.y) / d > cono) { md = d; o = q; } } return o; }
+  usarHabilidad(j) {
+    const L = LUCHADOR[j.luch], p = { x: r1(j.x), y: r1(j.y) }; j.cdHab = L.recarga; j.carga = 0; j.stats.habil++; let ok = 1;
+    if (j.luch === 'culazo') { j.hab = 'culazo'; j.tHab = 1.6; j.vz = 700; j.z = Math.max(j.z, 0.1); }
+    else if (j.luch === 'roca') { j.hab = 'roca'; j.tHab = HAB.ROCA; }
+    else if (j.luch === 'tifon') { j.hab = 'tifon'; j.tHab = HAB.TIFON; j.tocados = new Map(); }
+    else {
+      const raf = j.luch === 'rafaga', o = this.delante(j, raf ? HAB.ALC_RAFAGA : HAB.ALC_ZARPAS, raf ? 0.25 : 0.72);
+      if (!o) { ok = 0; j.cdHab = 3; j.hab = j.luch; j.tHab = 0.3; j.habOtro = null; } else { j.hab = j.luch; j.habOtro = o.id; j.nGolpes = 0; j.tHab = raf ? HAB.RAFAGA : HAB.ZARPAS; o.ultimoGolpe = { id: j.id, t: this.reloj }; if (!raf) j.firme = this.reloj + 0.9; }
+    }
+    this.eventos.push({ t: 'hab', id: j.id, h: j.luch, ok, de: j.habOtro, ...p });
+  }
+  // mientras dura. Devuelve cómo puede andar: { mult, quieto }
+  pasoHabilidad(j, dt) {
+    if (!j.hab) return andarHab(null); const c = j.cuerpo, o = j.habOtro ? this.jugadores.get(j.habOtro) : null; j.tHab -= dt;
+    if (j.mareo > 0 && j.hab !== 'roca') { j.hab = null; j.habOtro = null; return andarHab(null); }      // le han dado: se corta
+    if (j.hab === 'culazo') { if (j.z > 0 && j.vz < 60) j.vz -= 2600 * dt; if (j.z === 0 && j.tHab < 1.5) this.culetazo(j); return andarHab(null); }
+    if (j.hab === 'rafaga' || j.hab === 'zarpas') {
+      if (o && (o.fuera || o.cayendo > 0)) { j.hab = null; j.habOtro = null; return andarHab(null); }
+      if (o) {
+        const dx = o.cuerpo.position.x - j.x, dy = o.cuerpo.position.y - j.y, d = Math.hypot(dx, dy) || 1; j.dir = { x: dx / d, y: dy / d }; o.mareo = Math.max(o.mareo, 0.25); o.carga = 0; o.empujon = 0; o.hab = o.hab === 'roca' ? o.hab : null;
+        if (o.hab === 'roca') { j.hab = null; j.habOtro = null; this.pendientes.push(() => this.lanzar(j, -dx, -dy, 11, 0.7, 260)); this.eventos.push({ t: 'rebota', id: o.id, de: j.id, x: r1(o.x), y: r1(o.y) }); return andarHab(null); }
+        const hacia = j.hab === 'rafaga' ? 66 : 62, v = (d - hacia) * (j.hab === 'rafaga' ? 0.18 : 0.22); this.pendientes.push(() => Body.setVelocity(o.cuerpo, { x: -dx / d * v, y: -dy / d * v }));
+        if (j.hab === 'rafaga') { const n = Math.floor((HAB.RAFAGA - j.tHab) / (HAB.RAFAGA / 8)); if (n > j.nGolpes) { j.nGolpes = n; this.eventos.push({ t: 'punio', id: o.id, de: j.id, n, x: r1(o.x), y: r1(o.y) }); } }
+      }
+      if (j.tHab <= 0) {
+        if (o && j.hab === 'rafaga') { const dx = o.cuerpo.position.x - j.x, dy = o.cuerpo.position.y - j.y; o.ultimoGolpe = { id: j.id, t: this.reloj }; this.pendientes.push(() => this.lanzar(o, dx, dy, 10, 1.9, 240)); this.eventos.push({ t: 'golpe', id: o.id, x: r1(o.x), y: r1(o.y), fuerte: true }); }
+        else if (o) { const ap = Math.hypot(j.entrada.x, j.entrada.y) > 0.3, dx = ap ? j.entrada.x : -j.dir.x, dy = ap ? j.entrada.y : -j.dir.y; o.ultimoGolpe = { id: j.id, t: this.reloj }; this.pendientes.push(() => { this.lanzar(o, dx, dy, 18, 1.1, 480); if (o.hab !== 'roca') { o.z = 80; o.cuerpo.collisionFilter.mask = CAT.PARED; } Body.setVelocity(j.cuerpo, { x: 0, y: 0 }); }); this.eventos.push({ t: 'suplex', id: o.id, de: j.id, x: r1(j.x), y: r1(j.y) }); }
+        j.hab = null; j.habOtro = null;
+      }
+      return andarHab(j.hab);
+    }
+    if (j.hab === 'tifon') for (const q of this.vivos()) {
+      if (q === j || q.z > 70 || (j.tocados.get(q.id) || 0) > this.reloj) continue; const dx = q.cuerpo.position.x - j.x, dy = q.cuerpo.position.y - j.y, d = Math.hypot(dx, dy) || 1; if (d > 82) continue; j.tocados.set(q.id, this.reloj + 0.7);
+      if (q.hab === 'roca') { j.hab = null; this.pendientes.push(() => this.lanzar(j, -dx, -dy, 11, 0.7, 260)); this.eventos.push({ t: 'rebota', id: q.id, de: j.id, x: r1(q.x), y: r1(q.y) }); return andarHab(null); }
+      q.ultimoGolpe = { id: j.id, t: this.reloj }; this.pendientes.push(() => this.lanzar(q, dx - dy * 0.55, dy + dx * 0.55, 12, 0.55, 290)); this.eventos.push({ t: 'golpe', id: q.id, x: r1(q.x), y: r1(q.y), fuerte: true });
+    }
+    if (j.hab === 'roca') { j.mareo = 0; void c; }
+    if (j.tHab <= 0) j.hab = null; return andarHab(j.hab);
+  }
+  culetazo(j) {
+    j.hab = 'sentado'; j.tHab = 0.4; this.eventos.push({ t: 'onda', id: j.id, x: r1(j.x), y: r1(j.y), h: 1 });
+    for (const o of this.vivos()) { if (o === j || o.z > 45) continue; const dx = o.cuerpo.position.x - j.x, dy = o.cuerpo.position.y - j.y, d = Math.hypot(dx, dy); if (d < 235) { o.ultimoGolpe = { id: j.id, t: this.reloj }; if (o.hab === 'roca') continue; this.pendientes.push(() => this.lanzar(o, dx, dy, 19.5 * (1 - d / 420), 0.7, 330)); } }
+  }
+
   // Lanzar a un jugador en la dirección (dx,dy) con velocidad "vel"
   lanzar(j, dx, dy, vel, mareo, vz) {
+    if (j.hab === 'roca' || j.firme > this.reloj) return;     // ¡a la Roca no la mueve nadie! (ni a quien está agarrando a otro)
     const d = Math.hypot(dx, dy) || 1;
     j.mareo = Math.max(j.mareo, mareo);
     j.empujon = 0; j.carga = 0;
@@ -276,6 +340,8 @@ class Juego {
   golpear(ata, vic, x, y) {
     const conGuante = ata.guante > 0;
     const f = ata.fuerza || 0;
+    // contra la Roca, el que rebota es el que embiste
+    if (vic.hab === 'roca') { ata.empujon = 0; ata.ultimoGolpe = { id: vic.id, t: this.reloj }; if (conGuante) ata.guante = 0; this.pendientes.push(() => { const dx = ata.cuerpo.position.x - vic.cuerpo.position.x, dy = ata.cuerpo.position.y - vic.cuerpo.position.y; this.lanzar(ata, dx, dy, 7 + 5 * f, 0.6, 260 + 160 * f); }); this.eventos.push({ t: 'rebota', id: vic.id, de: ata.id, x, y }); return; }
     const vel = (7.5 + 9 * f) * (conGuante ? 1.8 : 1);
     ata.stats.embestidas++;
     vic.ultimoGolpe = { id: ata.id, t: this.reloj };
@@ -404,7 +470,8 @@ class Juego {
   actualizar(dt) {
     this.reloj += dt;
     this.tFase += dt;
-    const quieto = { x: 0, y: 0, a: false, b: false, c: false };
+    const quieto = { x: 0, y: 0, a: false, b: false, c: false, d: false };
+    if (this.fase === 'elige' && (this.tFase > 12 || (this.tFase > 1.2 && ![...this.jugadores.values()].some((j) => !j.elegido)))) { this.fase = 'cuenta'; this.tFase = 0; }
 
     if (this.fase === 'cuenta' && this.tFase >= 3) { this.fase = 'juego'; this.tFase = 0; this.eventos.push({ t: 'ya' }); }
     if (this.fase === 'juego') this.tRonda += dt;
@@ -450,21 +517,24 @@ class Juego {
       }
 
       for (const k of ['guante', 'iman', 'inmuneResbalon']) j[k] = Math.max(0, j[k] - dt);
-      const e = this.fase === 'juego' ? j.entrada : quieto;
+      let e = this.fase === 'juego' ? j.entrada : quieto;
+      // habilidad del luchador
+      j.cdHab = Math.max(0, j.cdHab - dt); if (e.d && !j.antD && !j.cdHab && !j.hab && j.mareo === 0 && j.empujon <= 0 && j.z === 0) this.usarHabilidad(j); j.antD = !!e.d;
+      const an = this.pasoHabilidad(j, dt); if (an.quieto) e = { ...e, a: false, b: false, ...(an.mult === 0 ? { x: 0, y: 0 } : {}) };
 
       // objeto
       if (e.c && !j.antC && j.objeto && j.mareo === 0) this.usarObjeto(j);
       j.antC = !!e.c;
 
-      if (pasoCarga(j, e, dt) === 'embestida') this.eventos.push({ t: 'empujon', id: j.id, f: r2(j.fuerza) });
+      if (pasoCarga(j, e, dt, an.mult || 1) === 'embestida') this.eventos.push({ t: 'empujon', id: j.id, f: r2(j.fuerza) });
       const zAntes = j.z;
       for (const ev of pasoJugador(j, e, this.mapa, dt, REGLAS)) if (ev === 'salto') this.eventos.push({ t: 'salto', id: j.id });
 
       // Fuerzas de todos: viento / balancín (solo en el suelo)
-      if (j.z === 0) { j.vx += this.fuerza.x; j.vy += this.fuerza.y; }
+      if (j.z === 0 && j.hab !== 'roca') { j.vx += this.fuerza.x; j.vy += this.fuerza.y; }
       // Imanes de otros jugadores: te arrastran hacia ellos
       for (const m of imanes) {
-        if (m === j) continue;
+        if (m === j || j.hab === 'roca') continue;
         const dx = m.cuerpo.position.x - j.x, dy = m.cuerpo.position.y - j.y, d = Math.hypot(dx, dy) || 1;
         if (d > 70) { j.vx += (dx / d) * 0.6; j.vy += (dy / d) * 0.6; }
       }
@@ -581,7 +651,7 @@ class Juego {
   // ============================================================
   datosIniciales() {
     return {
-      modo: 'sumo',
+      modo: 'sumo', luchadores: LUCHADORES,
       mapa: this.mapa,
       botones: info.botones,
       reglas: REGLAS,
@@ -594,14 +664,14 @@ class Juego {
   estado() {
     const jug = [], nubes = [];
     for (const j of this.jugadores.values()) {
-      if (j.fuera) { nubes.push([j.id, r1(j.nube.x), r1(j.nube.y), r1(j.nube.recarga)]); continue; }
+      if (j.fuera) { nubes.push([j.id, r1(j.nube.x), r1(j.nube.y), r1(j.nube.recarga), j.sig || j.luch]); continue; }
       const c = j.cuerpo;
       jug.push({
         id: j.id, x: r1(c.position.x), y: r1(c.position.y), z: r1(j.z),
         vx: r1(c.velocity.x), vy: r1(c.velocity.y), vz: Math.round(j.vz),
         c: j.cara, m: j.mareo > 0 || j.cayendo > 0 ? 1 : 0,
         ca: j.carga > 0 ? r2(j.carga) : 0, re: j.recargaEmb > 0 ? r2(j.recargaEmb / SUMO.RECARGA) : 0,
-        o: j.objeto, gu: j.guante > 0 ? 1 : 0, im: j.iman > 0 ? 1 : 0, cae: j.cayendo > 0 ? 1 : 0,
+        o: j.objeto, l: j.luch, s: j.sig, h: j.hab, th: j.hab ? r2(j.tHab) : 0, hc: r1(j.cdHab), ho: j.habOtro, el: j.elegido ? 1 : 0, gu: j.guante > 0 ? 1 : 0, im: j.iman > 0 ? 1 : 0, cae: j.cayendo > 0 ? 1 : 0,
       });
     }
     const pl = this.pl;

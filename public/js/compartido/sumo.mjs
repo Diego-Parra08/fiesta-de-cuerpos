@@ -22,6 +22,21 @@ export const SUMO = {
 };
 
 // ------------------------------------------------------------
+//  LUCHADORES: todos pesan, corren y empujan igual. Lo único que
+//  cambia es la habilidad (botón D), que tarda en volver a cargarse.
+// ------------------------------------------------------------
+export const LUCHADORES = [
+  { id: 'culazo', nombre: 'Tonelada', icono: '🍑', poder: 'Culetazo', recarga: 8, desc: 'Pega un salto y cae de culo: la onda expansiva aparta a todos los que tenga cerca.' },
+  { id: 'rafaga', nombre: 'Avispa', icono: '👊', poder: 'Ráfaga', recarga: 9, desc: 'Ocho puñetazos seguidos a quien tenga delante: lo deja aturdido y sin poder moverse.' },
+  { id: 'roca', nombre: 'Roca', icono: '🪨', poder: 'Muralla', recarga: 13, desc: 'Durante casi 2 segundos no lo mueve nadie, y quien le embista sale rebotado.' },
+  { id: 'tifon', nombre: 'Tifón', icono: '🌪️', poder: 'Torbellino', recarga: 12, desc: 'Gira como una peonza con los brazos abiertos y lanza a todo el que toque.' },
+  { id: 'zarpas', nombre: 'Zarpas', icono: '🙌', poder: 'Agarre', recarga: 9, desc: 'Estira los brazos, atrapa al que tenga delante y lo lanza hacia donde apuntes con el joystick.' },
+];
+export const HAB = { RAFAGA: 1.05, ROCA: 1.8, TIFON: 1.25, ZARPAS: 0.34, ALC_RAFAGA: 125, ALC_ZARPAS: 270 };
+// lo que cambia tu forma de andar mientras usas la habilidad: { mult, quieto }
+export function andarHab(h) { return h === 'rafaga' || h === 'zarpas' || h === 'sentado' ? { mult: 0, quieto: true } : h === 'roca' ? { mult: 0.72, quieto: false } : h === 'tifon' ? { mult: 1.05, quieto: true } : { mult: 1, quieto: false }; }
+
+// ------------------------------------------------------------
 //  Embestida con carga. Se llama en cada paso (1/60 s) ANTES de
 //  pasoJugador(). Usa el botón "a". Devuelve 'embestida' si sale.
 //  j: {carga, antCarga, recargaEmb, empujon, vx, vy, dir, mareo, mult, fuerza}

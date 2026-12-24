@@ -24,6 +24,8 @@ const { COCHE, pasoCoche } = choques;
 const info = {
   id: 'choques',
   nombre: 'Coches de choque',
+  fiesta: { min: 2, ajustes: { rondas: 1 } },
+  bots: true,
   minJugadores: 2,
   botones: [{ id: 'a', texto: 'TURBO' }, { id: 'b', texto: 'SALTO' }],
   ajustes: [

@@ -141,7 +141,7 @@ export class Controles {
         this.textosBoton[id] = e.texto;
         el.textContent = e.texto;
         const tam = parseFloat(el.style.width) || 62;
-        el.style.fontSize = Math.max(10, Math.min(16, (tam / e.texto.length) * 1.3)) + 'px';
+        el.style.fontSize = Math.max(10, Math.min(16, (tam / Math.max(...e.texto.split('\n').map((q) => q.length))) * 1.3)) + 'px';
       }
       // recarga: un "quesito" oscuro que se va haciendo pequeño
       const rec = e.recarga || 0;

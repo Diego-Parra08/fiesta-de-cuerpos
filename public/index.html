@@ -65,9 +65,12 @@
       <div id="v-panel-desp" class="v-panel-desp oculto"></div>
       <section class="v-zona-jugadores v-tarjeta">
         <div class="v-cabecera"><span>JUGADORES</span><span id="v-num"></span>
+          <button id="v-mas-bot" class="v-btn-mini v-mas-bot oculto" title="Añadir un bot">🤖 + Bot</button>
+          <button id="v-papelera-ico" class="v-btn-mini v-papelera-ico oculto" title="Arrastra aquí un bot para quitarlo" aria-label="Papelera de bots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6M14 10v6"></path></svg></button>
           <button id="v-aleatorio" class="v-btn-mini oculto" title="Equipos aleatorios">🔀 Mezclar</button></div>
         <p id="v-pista-arrastrar" class="v-pista-arrastrar oculto">Mantén pulsado a un jugador y arrástralo para cambiarlo de equipo</p>
         <div id="v-equipos" class="v-equipos" data-recorte></div>
+        <div id="v-papelera" class="v-papelera oculto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tapa" d="M4 6h16M9 6V4h6v2"></path><path d="M6 6l1 14h10l1-14M10 10v6M14 10v6"></path></svg><span>Suelta aquí el bot para quitarlo</span></div>
       </section>
       <button id="v-modo-elegido" class="v-zona-elegido v-tarjeta">
         <span class="v-ilus"><canvas id="v-ilustracion"></canvas><img id="v-foto-modo" class="oculto" alt=""></span>
@@ -80,7 +83,7 @@
         </span>
       </button>
       <section class="v-zona-ajustes v-tarjeta">
-        <div class="v-cabecera"><span>AJUSTES DEL MODO</span><span id="v-ajustes-nota"></span></div>
+        <div class="v-cabecera"><span>AJUSTES</span><span id="v-ajustes-nota"></span><button id="v-fiesta" class="v-btn-mini v-btn-fiesta" title="Varios juegos cortos seguidos">🎉 Modo fiesta</button></div>
         <div id="v-ajustes" class="v-ajustes-fila"></div>
         <button id="v-listo" class="v-listo"><b id="v-listo-txt">¡TODO LISTO!</b><small id="v-listo-sub"></small></button>
       </section>
@@ -112,6 +115,22 @@
           <button id="v-aleatorio2" class="fila-ajuste oculto">🔀 Equipos aleatorios</button>
           <button id="v-salir" class="fila-ajuste rojo">Salir de la sala</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Modo fiesta: varios juegos cortos seguidos -->
+    <div id="capa-fiesta-ini" class="capa-v oculto">
+      <div class="capa-caja">
+        <div class="capa-cab"><h2>🎉 Modo fiesta</h2><button class="v-btn-icono capa-cerrar" aria-label="Cerrar">✕</button></div>
+        <ul class="fi-normas">
+          <li>El juego elige <b>al azar</b> varios minijuegos en versión corta.</li>
+          <li>Van seguidos: al acabar uno, empieza el siguiente solo.</li>
+          <li>Cada juego reparte puntos: 1º 5, 2º 3, 3º 2, jugar 1 y +1 por premio.</li>
+          <li>Al final, <b>campeón de la fiesta</b>. Los equipos se mezclan cada vez.</li>
+        </ul>
+        <div id="fi-cuantos" class="fi-cuantos"><button data-n="3">3 juegos</button><button data-n="5" class="si">5 juegos</button><button data-n="7">7 juegos</button></div>
+        <button id="fi-empezar" class="btn grande">¡Que empiece la fiesta!</button>
+        <p id="fi-espera" class="ayuda oculto">Solo el admin puede empezarla</p>
       </div>
     </div>
 
@@ -230,6 +249,9 @@
     <button id="em-mas" class="btn peq gris">Más ▾</button>
     <div id="em-resto" class="oculto"></div>
   </div>
+
+  <!-- ============ MODO FIESTA (encima de todo; js/fiesta.js) ============ -->
+  <div id="fiesta" class="oculto"></div>
 
   <!-- ============ CAMPEÓN DE LA NOCHE (encima de todo) ============ -->
   <div id="capa-campeon" class="oculto">

@@ -222,6 +222,37 @@ export function ponerTraje(g, id, op) {
       u.gordo = true; abre(J, 0.34, 0.13);
       break;
     }
+    // Los otros luchadores del Sumo (cada uno con su habilidad). Todos con el mawashi, la cinta y las muñequeras de SU color.
+    case 'sumoAvispa': case 'sumoRoca': case 'sumoTifon': case 'sumoZarpas': {
+      const pielC = m.piel.color.getHex(), pi = M(pielC, { rugoso: 0.6 }), tela = M(ac, { tela: true, rugoso: 0.85, brillo: new THREE.Color(ac).multiplyScalar(0.12).getHex() }), telaO = M(new THREE.Color(ac).multiplyScalar(0.72).getHex(), { tela: true }), neg = M(0x15121a, { rugoso: 0.4 }), ven = M(0xf4efe4, { tela: true });
+      for (const k of ['camiseta', 'manga', 'antebrazo', 'pantalon', 'pantInf', 'zapatos', 'cint', 'manos']) col(k, pielC); m.suela.visible = false; col('suela', 0x010203);
+      const fuerte = id === 'sumoRoca', flaco = id === 'sumoAvispa', gr = fuerte ? 1.12 : flaco ? 0.92 : 1;
+      if (fuerte) { escalar(g, J.pecho, 1.24, 1.05, 1.34); escalar(g, J.cuello, 1 / 1.24, 1 / 1.05, 1 / 1.34); for (const L of ['I', 'D']) { escalar(g, J['hombro' + L], 1.5, 1.02, 1.5); escalar(g, J['muslo' + L], 1.3, 1, 1.3); } }
+      if (flaco) { escalar(g, J.pecho, 0.88, 1.03, 0.9); escalar(g, J.cuello, 1 / 0.88, 1 / 1.03, 1 / 0.9); }
+      if (id === 'sumoZarpas') for (const L of ['I', 'D']) escalar(g, J['hombro' + L], 1.12, 1.26, 1.12);
+      musculos(g, R, M, fuerte ? 1.5 : flaco ? 0.8 : 1.1, pielC);
+      // mawashi ajustado: vueltas de tela, la pieza de delante, el nudo y los flecos
+      R(J.cadera, torno('mawF', [[0.14, 0.12], [0.186, 0.105], [0.196, 0.04], [0.192, -0.05], [0.17, -0.1], [0.1, -0.12]], S(30)), tela, 0, 0, 0, EX * 1.06 * gr, 1, EZ * 1.06 * gr); for (const y of [0.05, -0.02]) R(J.cadera, toro(0.197, 0.009, 30), telaO, 0, y, 0, EX * 1.06 * gr, EZ * 1.06 * gr, 1, Math.PI / 2);
+      R(J.cadera, caja(0.03, 0.3, 0.13), tela, 0.155 * gr, -0.13, 0, 1, 1, 1, 0, 0, 0.12); R(J.cadera, esfera(12), telaO, -0.18 * gr, 0.03, 0, 0.045, 0.06, 0.07); for (let k = 0; k < 7; k++) if (k !== 3) R(J.cadera, cil(0.006, 0.006, 0.2, 6), k % 2 ? telaO : tela, 0.17 * gr, -0.17, (k - 3) * 0.036);
+      // muñequeras y pies descalzos
+      ambos((s, L) => { R(J['codo' + L], cil(0.052, 0.05, 0.07, 14), tela, 0, -0.2, 0); R(J['tobillo' + L], esfera(14), pi, 0.045, -0.035, 0, 0.12, 0.044, 0.055); R(J['rodilla' + L], cil(0.056, 0.05, 0.09, 14), flaco ? ven : tela, 0, -0.33, 0); });
+      if (flaco) {        // la avispa: manos vendadas, cinta larga en la frente y rayas en los brazos
+        ambos((s, L) => { R(J['muneca' + L], esfera(12), ven, 0.004, -0.055, 0, 0.052, 0.062, 0.046); for (let k = 0; k < 3; k++) R(J['codo' + L], toro(0.047, 0.007, 14), ven, 0, -0.1 - k * 0.03, 0, 1, 1, 1, Math.PI / 2 + 0.2); R(J['hombro' + L], cil(0.056, 0.054, 0.03, 14), tela, 0, -0.14, 0); R(J['hombro' + L], cil(0.054, 0.052, 0.03, 14), neg, 0, -0.18, 0); });
+      } else if (fuerte) { // la roca: hombreras y brazales de piedra, y barba
+        const pie1 = M(0x8d9298, { rugoso: 0.95 }), pie2 = M(0x6f747b, { rugoso: 0.95 }), ro = geo('rocaS', () => { const q = new THREE.IcosahedronGeometry(1, 0); return q; });
+        ambos((s, L) => { R(J.pecho, ro, pie1, -0.005, 0.255, s * 0.2, 0.085, 0.07, 0.085, 0.3, s, 0.2); R(J.pecho, ro, pie2, 0.03, 0.3, s * 0.15, 0.05, 0.045, 0.05, 1, s, 0.4); R(J['hombro' + L], ro, pie2, 0, -0.02, s * 0.02, 0.066, 0.06, 0.06, 0.6, 0.2, s); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; R(J['codo' + L], ro, k % 2 ? pie1 : pie2, Math.cos(a) * 0.036, -0.13, Math.sin(a) * 0.036, 0.034, 0.052, 0.034, a, a, 0); } });
+        if (cab) { R(J.cabeza, esfera(14), neg, 0.075, 0.0, 0, 0.075, 0.075, 0.098); R(J.cabeza, esfera(10), neg, 0.12, -0.05, 0, 0.045, 0.06, 0.055); }
+      } else if (id === 'sumoTifon') {  // el tifón: coleta larguísima, faja ancha y dos cintas que vuelan
+        R(J.pecho, geo('bandaT', () => new THREE.TorusGeometry(0.2, 0.05, 6, 28)), tela, 0, 0.11, 0, 0.92, 1.0, 0.42, 0.62, Math.PI / 2, 0); R(J.torso, cil(0.158, 0.165, 0.12, 26), tela, 0, 0.0, 0, EX * 1.08, 1, EZ * 1.05); for (const s of [-1, 1]) { R(J.cadera, caja(0.012, 0.5, 0.075), s > 0 ? tela : telaO, -0.2, -0.2, s * 0.09, 1, 1, 1, s * 0.12, 0, -0.32); } ambos((s, L) => { for (let k = 0; k < 2; k++) R(J['codo' + L], caja(0.01, 0.2, 0.03), k ? tela : telaO, -0.05, -0.27, (k - 0.5) * 0.05, 1, 1, 1, (k - 0.5) * 0.4, 0, -0.35); });
+        if (cab) { col('pelo', 0x15121a); R(J.cabeza, esfera(12), neg, -0.06, topCab + 0.01, 0, 0.06, 0.06, 0.06); R(J.cabeza, toro(0.036, 0.012, 14), tela, -0.09, topCab + 0.03, 0, 1, 1, 1, 0.3, Math.PI / 2 - 0.5, 0); for (let k = 0; k < 7; k++) R(J.cabeza, esfera(10), neg, -0.13 - k * 0.028, topCab + 0.02 - k * 0.075, 0, 0.05 - k * 0.0045, 0.06, 0.05 - k * 0.0045); }
+      } else {                          // zarpas: brazos larguísimos, manazas y una soga cruzada
+        ambos((s, L) => { R(J['muneca' + L], esfera(14), pi, 0.01, -0.09, 0, 0.075, 0.085, 0.06); for (let k = 0; k < 4; k++) R(J['muneca' + L], geo('dedoZ', () => new THREE.CapsuleGeometry(0.018, 0.06, 4, 8)), pi, 0.03, -0.18 + Math.abs(k - 1.5) * 0.008, (k - 1.5) * 0.034, 1, 1, 1, (k - 1.5) * 0.12, 0, 0.35); R(J['muneca' + L], geo('dedoZ'), pi, 0.055, -0.1, -s * 0.05, 1, 0.9, 1, 0, 0, 1); });
+        const cu = M(0xe2c88a, { rugoso: 0.9 }); for (let k = 0; k < 15; k++) { const a = k / 15 * Math.PI * 2; R(J.pecho, esfera(8), k % 3 ? cu : tela, Math.cos(a) * 0.19, 0.12 + Math.sin(a) * 0.175, Math.sin(a) * 0.15, 0.036, 0.042, 0.036); }
+      }
+      // cinta en la frente de su color, con el nudo y las dos puntas detrás
+      if (cab) { R(J.cabeza, toro(0.158, 0.015, 30), tela, -0.002, Y0 + 0.075, 0, 1, 0.92, 1.7, Math.PI / 2, 0.06, 0); R(J.cabeza, esfera(10), telaO, -0.166, Y0 + 0.07, 0, 0.022, 0.03, 0.03); for (const s of [-1, 1]) R(J.cabeza, caja(0.008, flaco ? 0.24 : 0.13, 0.035), tela, -0.196, Y0 + (flaco ? -0.04 : 0.02), s * 0.03, 1, 1, 1, s * 0.25, 0, -0.35); }
+      abre(J, fuerte ? 0.3 : 0.18, 0.1); break;
+    }
     // =========================================================
     case 'policia': {
       // uniforme azul marino siempre (así se ve que es policía); el equipo va en el brazalete y la corbata

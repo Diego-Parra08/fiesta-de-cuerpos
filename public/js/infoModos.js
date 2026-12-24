@@ -66,6 +66,9 @@ export const INFO_MODOS = {
   sumo: {
     resumen: 'En 3D (te ves por detrás): sois luchadores de sumo en una plataforma sobre el mar. Empuja a los demás fuera: ¡el último en pie gana la ronda!',
     puntos: [
+      'Elige entre 5 luchadores: Tonelada (culetazo con onda expansiva), Avispa (ráfaga de puñetazos que aturde), Roca (nadie la mueve y rebota las embestidas), Tifón (gira como una peonza) y Zarpas (te atrapa y te lanza).',
+      'Todos corren y empujan igual: solo cambia la habilidad, que tarda entre 8 y 13 segundos en recargarse.',
+      'Se distinguen por el color de cada uno: el mawashi, la cinta, las muñequeras y el aro del suelo.',
       'Joystick para moverte; arrastra el dedo por la derecha para girar la cámara. El color de cada taparrabos es el que eligió cada uno en el vestíbulo.',
       'Mantén pulsado EMPUJAR para cargar y suéltalo para embestir: cuanto más cargas, más lejos los mandas.',
       'SALTAR para esquivar embestidas, plátanos y bolas.',
@@ -121,7 +124,7 @@ export const INFO_MODOS = {
     resumen: 'En PRIMERA PERSONA (3D): empiezas con la espada, buscas cofres por un mapa enorme… ¡y gana el último en pie!',
     puntos: [
       'SURVIVAL: una sola vida y una zona que se va cerrando (fuera, pierdes vida). A KILLS: reapareces y gana quien llegue antes al número de kills. Al morir sueltas todo lo que llevabas.',
-      'Todos contra todos, por equipos (2, 3 o 4: toca en el vestíbulo el color que quieras) o un solo equipo contra robots. También se pueden añadir robots en cualquier partida.',
+      'Todos contra todos, por equipos (2, 3 o 4: toca en el vestíbulo el color que quieras) o un solo equipo contra los bots. Si sois pocos, el admin añade bots en el vestíbulo.',
       'INVENTARIO: la espada siempre va contigo y tienes 4 huecos más. Toca uno para sacarlo; mantenlo pulsado para soltarlo.',
       'COFRES: los marrones llevan cosas normales; los dorados, armas mejores y objetos raros. De vez en cuando cae una caja del cielo con lo mejor.',
       'RAREZAS: gris, azul, morado y dorado. Cuanto más rara es el arma, más daño hace y antes recarga.',
@@ -142,6 +145,19 @@ export const INFO_MODOS = {
       'Policías: TASER (el ladrón suelta todo y vuelve a la furgoneta), ALARMA (ves a todos 4 s) y CÁMARAS (tablet).',
       'Los policías tienen llave: atraviesan las puertas cerradas.',
       'Obras: vuestras fotos colgadas en las paredes y en caballetes, estatuas que giran y joyas con alarma. Cada ronda hay una OBRA ESTRELLA (vale el triple, en rojo en el mapa) y un T-rex vigilando. El museo crece con los jugadores.',
+    ],
+  },
+  patata: {
+    resumen: 'Uno lleva una patata bomba en la cabeza. Pásala tocando a otro: ¡al que le explote, fuera! Gana el último en pie.',
+    puntos: [
+      'Nadie sabe cuándo va a explotar: pita cada vez más deprisa.',
+      'Quien la lleva corre un poco más que los demás.',
+      'No se la puedes devolver enseguida al que te la acaba de dar.',
+      'Si quedáis 7 o más, hay DOS patatas a la vez.',
+      'IMPULSO para alcanzar a alguien o para escapar en el último momento.',
+      'Coge ⚡ rapidez, 🛡️ escudo (la patata rebota) o 👻 capa (casi no se te ve).',
+      'Dos mapas: una granja y una feria, con camas elásticas, cintas que te llevan y un tiovivo que gira de verdad.',
+      'Si te explota eres un fantasma: vuela y da SUSTOS a los que quedan.',
     ],
   },
   lava: {

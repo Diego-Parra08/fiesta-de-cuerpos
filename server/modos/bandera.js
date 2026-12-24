@@ -55,6 +55,8 @@ const POTENCIADORES = {
 const info = {
   id: 'bandera',
   nombre: 'Captura la bandera',
+  fiesta: { min: 2, ajustes: { duracion: 180, capturas: 2 } },
+  bots: true,
   minJugadores: 1,
   botones: [{ id: 'a', texto: 'DISPARAR' }, { id: 'b', texto: 'SALTAR' }, { id: 'd', texto: 'APUNTAR', alterna: true }, { id: 'c', texto: 'ESPADA' }, { id: 'e', texto: 'RECARGAR' }, { id: 'a2', texto: 'FUEGO', como: 'a', lado: 'izq' }],
   ajustes: [

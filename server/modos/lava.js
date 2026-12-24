@@ -21,6 +21,8 @@ const { lava: compLava, fps } = require('../compartido');
 const info = {
   id: 'lava',
   nombre: 'El suelo es lava',
+  fiesta: { min: 2, ajustes: { rondas: 1 } },
+  bots: true,
   minJugadores: 1,
   botones: [{ id: 'a', texto: 'SALTAR' }, { id: 'b', texto: 'EMPUJAR' }],
   ajustes: [

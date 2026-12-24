@@ -774,6 +774,28 @@ export function animarAndar(g, vel, dt) {
   if (u.real) u.real.actualizar();
 }
 
+// Y el último paso: en cada articulación, todas las piezas lisas (sin dibujo ni brillo ni transparencia)
+// pasan a ser UNA, con el color de cada una pintado en sus vértices. Se ve exactamente igual (misma forma,
+// mismo color, misma luz), pero cada muñeco se dibuja en la mitad de veces.
+function pintarJuntas(g) {
+  const u = g.userData, fuera = new Set([u.mano, u.extra, u.nombreSp]), grupos = new Set(), mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const recorrer = (o) => { if (fuera.has(o) || o.userData.vivo) return; if (o.isGroup) grupos.add(o); for (const h of o.children) recorrer(h); }; for (const h of g.children) recorrer(h);
+  for (const gr of grupos) {
+    const l = gr.children.filter((o) => { const M = o.material; return o.isMesh && !o.isSkinnedMesh && o.visible && !o.children.length && !o.userData.noFusionar && !Array.isArray(M) && M.isMeshLambertMaterial && M.visible && !M.map && !M.transparent && !M.alphaTest && M.side === THREE.FrontSide && !M.vertexColors && M.emissive.getHex() === 0 && !(u.ocultos && u.ocultos.includes(o)) && !u.parpados.includes(o) && o !== u.boca && !u.cejas.includes(o); });
+    if (l.length < 2) continue;
+    let nv = 0, ni = 0; for (const o of l) { const G = o.geometry, n = G.attributes.position.count; nv += n; ni += G.index ? G.index.count : n; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), v = new THREE.Vector3(), nm = new THREE.Matrix3(); let ov = 0, oi = 0;
+    for (const o of l) {
+      o.updateMatrix(); nm.getNormalMatrix(o.matrix); const G = o.geometry, P = G.attributes.position, N = G.attributes.normal, c = o.material.color;
+      for (let k = 0; k < P.count; k++) { const q = (ov + k) * 3; v.fromBufferAttribute(P, k).applyMatrix4(o.matrix); pos[q] = v.x; pos[q + 1] = v.y; pos[q + 2] = v.z; v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); nor[q] = v.x; nor[q + 1] = v.y; nor[q + 2] = v.z; col[q] = c.r; col[q + 1] = c.g; col[q + 2] = c.b; }
+      if (G.index) for (let k = 0; k < G.index.count; k++) idx[oi++] = G.index.getX(k) + ov; else for (let k = 0; k < P.count; k++) idx[oi++] = ov + k;
+      ov += P.count; gr.remove(o); if (!G.userData.compartida) G.dispose();
+    }
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); b.setAttribute('color', new THREE.BufferAttribute(col, 3)); b.setIndex(new THREE.BufferAttribute(idx, 1)); b.computeBoundingSphere();
+    const o = new THREE.Mesh(b, mat); o.userData.pintada = true; gr.add(o);
+  }
+}
+
 // En partida: las piezas del mismo color usan el mismo material y se vuelven a fusionar
 // (camiseta + mangas, piel + manos…): muchas menos llamadas de dibujo.
 function unificarMateriales(g) {
@@ -789,8 +811,9 @@ function unificarMateriales(g) {
   g.traverse((o) => { o.userData.fusionCuerpoHecha = false; });
   u.ropa = [];   // ya no se quita la ropa: todo se puede fusionar junto
   fusionarTodo(g);
+  if (!u.sinPintar) pintarJuntas(g);
   // el "material de la camiseta" (para el brillo rojo de los modos) es el que lleva el pecho
-  const pechoM = u.J.pecho.children.find((o) => o.isMesh);
+  const pechoM = u.J.pecho.children.find((o) => o.isMesh && o.userData.pintada) || u.J.pecho.children.find((o) => o.isMesh);
   if (pechoM) { pechoM.material = pechoM.material.clone(); u.mat = pechoM.material; }
 }
 

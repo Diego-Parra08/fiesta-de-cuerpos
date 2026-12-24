@@ -451,10 +451,10 @@ function* cocer(vista, c) {
   for (const { mt, lam, l } of lotes.values()) {
     const pos = [], nor = [], uv = [], col = [], idx = []; let base = 0;
     for (const o of l) {
-      const G = o.geometry, P = G.attributes.position, N = G.attributes.normal, U = G.attributes.uv, piel = o.isSkinnedMesh; nm.getNormalMatrix(o.matrixWorld);
+      const G = o.geometry, P = G.attributes.position, N = G.attributes.normal, U = G.attributes.uv, K = o.material.vertexColors && G.attributes.color, piel = o.isSkinnedMesh; nm.getNormalMatrix(o.matrixWorld);
       _c.setHex(0xffffff); if (lam) { _c.copy(o.material.color); if (o.material.emissive) { _c.r = Math.min(1, _c.r + o.material.emissive.r * 0.6); _c.g = Math.min(1, _c.g + o.material.emissive.g * 0.6); _c.b = Math.min(1, _c.b + o.material.emissive.b * 0.6); } }
       const tinte = _c.clone();
-      for (let k = 0; k < P.count; k++) { if (piel) o.getVertexPosition(k, v); else v.fromBufferAttribute(P, k); v.applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); if (N && !piel) { v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); } else nor.push(0, 1, 0); uv.push(U ? U.getX(k) : 0, U ? U.getY(k) : 0); if (lam) col.push(_c.r, _c.g, _c.b); if (k % 400 === 399) { yield; _c.copy(tinte); } }
+      for (let k = 0; k < P.count; k++) { if (piel) o.getVertexPosition(k, v); else v.fromBufferAttribute(P, k); v.applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); if (N && !piel) { v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); } else nor.push(0, 1, 0); uv.push(U ? U.getX(k) : 0, U ? U.getY(k) : 0); if (lam) { if (K) col.push(_c.r * K.getX(k), _c.g * K.getY(k), _c.b * K.getZ(k)); else col.push(_c.r, _c.g, _c.b); } if (k % 400 === 399) { yield; _c.copy(tinte); } }
       const I = G.index, a = Math.max(0, G.drawRange.start), z = Math.min(I ? I.count : P.count, a + G.drawRange.count); for (let k = a; k < z; k++) idx.push((I ? I.getX(k) : k) + base); base += P.count;
     }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (lam) q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); q.setIndex(idx); if (l[0].isSkinnedMesh) q.computeVertexNormals(); q.computeBoundingSphere();

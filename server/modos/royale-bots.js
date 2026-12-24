@@ -1,75 +1,25 @@
 // ============================================================
-//  server/modos/royale-bots.js — Los ROBOTS del battle royale
+//  server/modos/royale-bots.js — Los BOTS del battle royale
 // ------------------------------------------------------------
 //  · Navegación: el mapa se parte en casillas (también los pisos de
 //    las casas y lo alto de la muralla) y se busca el camino más corto.
 //  · Cabeza: buscan cofres y armas, se curan si pueden, huyen de la
 //    zona y pelean con puntería de persona normal (fallan bastante).
-//  Un robot es un jugador más: solo se le rellena la "entrada" de los
+//  Un bot es un jugador más: solo se le rellena la "entrada" de los
 //  mandos, así que juega con las mismas reglas que todos.
 // ============================================================
 
 const { bandera: comp, royale: Y } = require('../compartido');
-const { BAN, sueloBan, cercanas, altoDe, altoEn, rayoMapa, direccion } = comp;
+const { BAN } = comp;
 const { OBJETOS } = Y;
 
+const { crearMalla, camino, nodoDe } = require('../nav');
 const C = 44;
-const MALLAS = new Map();      // una por mapa: solo se calcula la primera vez que hay robots
-
-function crearMalla(mapa) {
-  if (MALLAS.has(mapa.id)) return MALLAS.get(mapa.id);
-  const nx = Math.floor(mapa.ancho / C), ny = Math.floor(mapa.alto / C), X = [], Y0 = [], Z = [], en = Array.from({ length: nx * ny }, () => []);
-  const cabe = (x, y, z) => { for (const r of cercanas(mapa, x, y)) if (Math.abs(x - r.x) < r.w / 2 + 19 && Math.abs(y - r.y) < r.h / 2 + 19 && altoDe(r) > z + BAN.PASO && (r.z0 || 0) < z + BAN.ALTO && !(r.f && altoEn(r, x, y) <= z + BAN.PASO)) return false; return true; };
-  // en cada casilla, todos los suelos donde cabe una persona de pie
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const x = (i + 0.5) * C, y = (j + 0.5) * C, zs = new Set([Math.round(sueloBan(mapa, x, y, 0.01 + (mapa.terreno ? 1e4 : 0)) * (mapa.terreno ? 0 : 1))]);
-    if (mapa.terreno) { zs.clear(); zs.add(Math.round(sueloBan({ ...mapa, cajas: [] }, x, y, 1e4))); }
-    for (const r of cercanas(mapa, x, y)) if (Math.abs(x - r.x) <= r.w / 2 && Math.abs(y - r.y) <= r.h / 2 && r.t !== 'ct') zs.add(Math.round(r.f ? altoEn(r, x, y) : altoDe(r)));
-    for (const z of zs) if (cabe(x, y, z)) { en[j * nx + i].push(X.length); X.push(x); Y0.push(y); Z.push(z); }
-  }
-  // de una casilla a la de al lado: andando, saltando un poco o dejándose caer
-  const vec = X.map(() => []);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) for (const a of en[j * nx + i]) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-    const u = i + di, v = j + dj; if (u < 0 || v < 0 || u >= nx || v >= ny) continue;
-    for (const b of en[v * nx + u]) {
-      const dz = Z[b] - Z[a], cuesta = mapa.terreno ? 48 : 30; if (dz > 62 || dz < -270) continue;
-      const mx = (X[a] + X[b]) / 2, my = (Y0[a] + Y0[b]) / 2, zm = Math.max(Z[a], Z[b]); if (!cabe(mx, my, zm - (dz > cuesta || dz < -cuesta ? 0 : 12))) continue;
-      if (di && dj && !(cabe(X[a] + di * C, Y0[a], zm) && cabe(X[a], Y0[a] + dj * C, zm))) continue;
-      vec[a].push(b, (di && dj ? 1.42 : 1) + (dz > cuesta ? 2.5 : dz < -90 ? 1.5 : 0));
-    }
-  }
-  const m = { nx, ny, X, Y: Y0, Z, en, vec, n: X.length }; MALLAS.set(mapa.id, m); return m;
-}
-
-function nodoDe(M, x, y, z) {
-  const i0 = Math.floor(x / C), j0 = Math.floor(y / C); let mejor = -1, m = 1e9;
-  for (let d = 0; d <= 3 && mejor < 0; d++) for (let j = j0 - d; j <= j0 + d; j++) for (let i = i0 - d; i <= i0 + d; i++) { if (i < 0 || j < 0 || i >= M.nx || j >= M.ny) continue; for (const k of M.en[j * M.nx + i]) { const q = Math.hypot(M.X[k] - x, M.Y[k] - y) + Math.abs(M.Z[k] - z) * 1.5; if (q < m) { m = q; mejor = k; } } }
-  return mejor;
-}
-
-// A* con montículo (los arrays se reutilizan: nada de basura)
-let _g = null, _de = null, _sello = null, _vez = 0;
-function camino(M, a, b, tope = 9000) {
-  if (a < 0 || b < 0) return null; if (a === b) return [b];
-  if (!_g || _g.length < M.n) { _g = new Float32Array(M.n); _de = new Int32Array(M.n); _sello = new Int32Array(M.n); _vez = 0; }
-  _vez++; const H = (k) => Math.hypot(M.X[k] - M.X[b], M.Y[k] - M.Y[b]) / C + Math.abs(M.Z[k] - M.Z[b]) / 60;
-  const cola = [], f = []; const mete = (k, v) => { let i = cola.length; cola.push(k); f.push(v); while (i > 0) { const p = (i - 1) >> 1; if (f[p] <= v) break; cola[i] = cola[p]; f[i] = f[p]; i = p; } cola[i] = k; f[i] = v; };
-  const saca = () => { const k = cola[0], uk = cola.pop(), uf = f.pop(), n = cola.length; if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && f[c + 1] < f[c]) c++; if (f[c] >= uf) break; cola[i] = cola[c]; f[i] = f[c]; i = c; } cola[i] = uk; f[i] = uf; } return k; };
-  _g[a] = 0; _de[a] = -1; _sello[a] = _vez; mete(a, H(a)); let vistos = 0;
-  while (cola.length) {
-    const k = saca(); if (k === b) { const l = []; for (let q = b; q >= 0; q = _de[q]) l.push(q); return l.reverse(); }
-    if (++vistos > tope) return null; const v = M.vec[k];
-    for (let i = 0; i < v.length; i += 2) { const q = v[i], g = _g[k] + v[i + 1]; if (_sello[q] === _vez && _g[q] <= g) continue; _sello[q] = _vez; _g[q] = g; _de[q] = k; mete(q, g + H(q) * 1.05); }
-  }
-  return null;
-}
-
-const NOMBRES = ['Tostadora', 'Lavadora', 'Microondas', 'Aspiradora', 'Cafetera', 'Batidora', 'Nevera', 'Ventilador', 'Secador', 'Plancha', 'Impresora', 'Robotijo'];
 const env = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const DISTANCIA = { escopeta: 230, subfusil: 420, pistolas: 480, rifle: 650, minigun: 520, arco: 620, ballesta: 700, sniper: 1100 };
 
 class Bots {
-  constructor(juego) { this.J = juego; this.M = crearMalla(juego.mapa); this.turno = 0; }
+  constructor(juego) { this.J = juego; this.M = crearMalla(juego.mapa, true); this.turno = 0; }
 
   // qué hace cada robot (piensan por turnos: uno o dos por paso, así no pesa)
   actualizar(dt) {
@@ -142,4 +92,4 @@ class Bots {
   cuesta(g) { const v = this.M.vec[g]; for (let i = 0; i < v.length; i += 2) if (Math.abs(this.M.Z[v[i]] - this.M.Z[g]) > 8 && Math.abs(this.M.Z[v[i]] - this.M.Z[g]) < 34) return true; return false; }
 }
 
-module.exports = { Bots, crearMalla, camino, nodoDe, NOMBRES };
+module.exports = { Bots };

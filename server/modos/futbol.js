@@ -60,6 +60,8 @@ const OBJETOS = {
 const info = {
   id: 'futbol',
   nombre: 'Fútbol con superpoderes',
+  fiesta: { min: 2, ajustes: { duracion: 120, intro: false } },
+  bots: true,
   minJugadores: 1,
   botones: [
     { id: 'a', texto: 'CHUTAR' },

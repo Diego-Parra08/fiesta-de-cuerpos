@@ -848,7 +848,8 @@ export function vestirJugador(g, info, acento = info.color) {
   return vestirAvatar(g, TRAJES.includes(info.traje) ? info.traje : null, { acento, tinte: 0.6, sombrero: info.sombrero, cara: info.cara });
 }
 // Luchador de sumo: gordo y con el mawashi de su color (conserva la cara, el sombrero y el complemento)
-export function vestirSumo(g, info) { return vestirAvatar(g, 'sumo', { acento: info.color, tinte: 1, sombrero: info.sombrero, cara: info.cara }); }
+export const CUERPO_SUMO = { culazo: 'sumo', rafaga: 'sumoAvispa', roca: 'sumoRoca', tifon: 'sumoTifon', zarpas: 'sumoZarpas' };
+export function vestirSumo(g, info, tipo = 'culazo') { return vestirAvatar(g, CUERPO_SUMO[tipo] || 'sumo', { acento: info.color, tinte: 1, sombrero: info.sombrero, cara: info.cara }); }
 // Infectado: su cara, pero de zombi, con la ropa hecha jirones de su color
 export function vestirZombi(g, info) { return vestirAvatar(g, 'zombi', { acento: info.color, tinte: 0.75, sombrero: info.sombrero, cara: info.cara }); }
 export function vestir(g, traje, { acento = 0xffd23f, tinte = 0 } = {}) {

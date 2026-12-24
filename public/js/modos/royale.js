@@ -24,21 +24,19 @@ import { fotoCara } from '../personaje.js';
 
 const { aviso, leerSens } = C3, { THREE } = M;
 export const { alCaer } = C3;
-const COLOR = { rojo: '#ff4d6d', azul: '#4cc9f0', verde: '#5bd66b', amarillo: '#ffd23f', robots: '#9aa3b8' };
+const COLOR = { rojo: '#ff4d6d', azul: '#4cc9f0', verde: '#5bd66b', amarillo: '#ffd23f', bots: '#9aa3b8' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nombreDe = (vista, id) => (vista.jugadoresSala.get(id) || {}).nombre || '?';
 const enPC = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 export function iniciar(vista) {
   const E = M.escena3d(), I = vista.init;
-  // los robots son "jugadores" que no están en la sala: se añaden para que todo el mundo los vea con su nombre
-  const meter = () => { for (const b of I.bots || []) if (!vista.jugadoresSala.has(b.id)) vista.jugadoresSala.set(b.id, b); }; meter(); vista.trasSala = meter;
   construirRoyale(E, I.mapa);
   const solo = !I.nEq, B = vista.ban = {
     E, foto: null, mira: { giro: 0, incl: 0 }, modelos: new Map(), giros: new Map(), mapaGrande: false, avisos: [], muertes: [], flash: 0, marca: 0, armaMano: null, primeraFoto: true,
     flechas: new Map(), clavadas: [], golpes: [], culatazo: 0, sens: leerSens(), escondeNombre: 900, filasBajas: 3, disparos: [], dolor: [], sacude: 0, cegado: 0,
     // cómo se pinta cada uno: del color de su equipo o, si es todos contra todos, del suyo
-    color: (eq) => COLOR[eq] || (vista.jugadoresSala.get(eq) || {}).color || '#ffffff', tono: (eq) => (solo ? B.color(eq) : eq === 'robots' ? COLOR.robots : eq),
+    color: (eq) => COLOR[eq] || (vista.jugadoresSala.get(eq) || {}).color || '#ffffff', tono: (eq) => (solo ? B.color(eq) : eq === 'bots' ? COLOR.bots : eq),
     colorDe: (id) => { const q = B.foto && B.foto.mapa && B.foto.mapa.get(id); return B.color(q ? q.eq : id); },
     tapado: (u, p, t) => R3.tapado(vista, u, p, t),
     enMano: (d) => (OBJETOS[d.ar] ? O.modeloObjeto(d.ar) : null), agarre: (d) => (OBJETOS[d.ar] ? 'objeto' : d.ar), kRecarga: (d) => RAREZAS[d.rz || 0].recarga, usando: (d) => ({ usa: d.cu || (d.rv ? 1 : 0), carga: B.cargaG || 0 }),
