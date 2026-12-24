@@ -18,6 +18,10 @@ import { Podio } from './podio.js';
 import { hayMunecos, figura, retrato3d } from './munecos.js';
 import { EMOTES, EMOTES_DEFECTO, emoteInfo } from './emotes.js';
 import { desempaquetar } from './desempaquetar.js';
+import { PantallaTorneo, botonMirar } from './torneo.js';
+import { prepararEditor, abrirEditorMandos } from './mandos.js';
+import { menuPartida } from './graficos.js';
+import { tutorial, verTutorial, cerrarTutorial, esperandoTutorial } from './tutorial.js';
 
 const $ = (id) => document.getElementById(id);
 const socket = io({ auth: { comprimido: 1 } });   // "io" viene de /socket.io/socket.io.js
@@ -34,14 +38,16 @@ const vestibulo = new Vestibulo(socket, app);
 const podioResultados = new Podio($('r-podio'));
 const podioNoche = new Podio($('cn-podio'));
 const fiesta = new Fiesta(socket, app, (sala, id) => jugadorParaDibujo(sala, id));
+const torneo = new PantallaTorneo(socket, app, (sala, id) => jugadorParaDibujo(sala, id));
 const vista = new VistaJuego($('lienzo'));
 const controles = new Controles($('controles'), enviarEntrada);
 vista.entrada = controles.estado;   // la predicción lee los mandos directamente
-vista.enviarAccion = (datos) => socket.emit('accion', datos);
+vista.enviarAccion = (datos) => { if (!vista.espectador) socket.emit('accion', datos); };
 vista.enviarEntradaAhora = () => enviarEntrada();   // los modos 3D mandan al momento hacia dónde miras
 vista.pulsar = (id, v) => controles.pulsar(id, v);           // el ratón dispara y apunta
 vista.alternar = (id, v) => controles.alternar(id, v);
 vista.controles = controles;
+prepararEditor(Controles);
 window.vista = vista;               // para curiosear desde la consola (F12): escribe vista
 window.__s = socket;                // (y el socket, para las pruebas automáticas)
 
@@ -73,10 +79,8 @@ function ponerMusica() {
 function pintarBotonMusica() {
   const on = musica.activa();
   $('v-musica').textContent = on ? '♪ Música' : '♪ Sin música';
-  $('h-musica').textContent = on ? '♪' : '✕';
-  $('h-musica').style.opacity = on ? '1' : '0.5';
 }
-for (const id of ['v-musica', 'h-musica']) {
+for (const id of ['v-musica']) {
   $(id).addEventListener('click', () => { desbloquearAudio(); musica.alternar(); pintarBotonMusica(); });
 }
 pintarBotonMusica();
@@ -271,7 +275,8 @@ function pintarResultados(sala) {
       if (!hayMunecos() || !retrato3d(el.querySelector('canvas'), j)) retrato(el.querySelector('canvas'), { ...j, tipo: sala.modo === 'futbol' ? j.personaje : null }, 'celebra');
     });
   }
-  const admin = sala.adminId === app.miId;
+  const admin = sala.adminId === app.miId, rr = $('r-retos'); rr.classList.toggle('oculto', !(res.retos && res.retos.length));
+  if (res.retos) rr.innerHTML = '<h2>🤫 Retos secretos</h2>' + res.retos.map((q) => `<div class="${q.ok ? '' : 'no'}">${q.ok ? '✅' : '❌'} <b style="color:${sala.jugadores.find((j) => j.id === q.id)?.color || '#fff'}">${esc(q.nombre)}</b> ${esc(q.txt)}${q.ok ? ` <b style="color:#7ae582">+${q.pts}</b>` : ''}</div>`).join('');
   pintarCampeonato(sala, admin);
   pintarNave(res);
   pintarPodio(sala, res);
@@ -511,21 +516,22 @@ setInterval(() => {
 socket.on('sala', (sala) => {
   const faseAntes = app.sala && app.sala.fase;
   app.sala = sala;
-  vista.miId = app.miId;
+  if (!vista.espectador || sala.fase !== 'partida') vista.miId = app.miId;
   vista.actualizarSala(sala);
   if (!sala.jugadores.some((j) => j.id === app.miId)) return; // ya no estoy en esta sala
 
   const admin = sala.adminId === app.miId;
   pintarCampeon(sala);
+  if (sala.fase !== 'partida') { cerrarTutorial(); esperandoTutorial([]); $('reto')?.remove(); document.getElementById('editor-mandos') && faseAntes === 'partida' && document.getElementById('editor-mandos').remove(); delete document.body.dataset.modo; }
   document.body.classList.toggle('con-fiesta', !!sala.fiesta && sala.fase === 'resultados');
-  fiesta.actualizar(sala);
+  fiesta.actualizar(sala); torneo.actualizar(sala); document.body.classList.toggle('con-fiesta', (!!sala.fiesta || !!sala.torneo) && sala.fase === 'resultados'); if (sala.fase !== 'partida') { botonMirar(vista, app, null); document.body.classList.remove('mirando'); }
   if (sala.chat) { chatLocal = sala.chat.slice(); pintarChat(); }
   if (sala.fase === 'vestibulo') {
     mostrar('vestibulo');
     vestibulo.render(sala);
     pintarNocheVestibulo(sala);
   } else if (sala.fase === 'partida') {
-    mostrar('juego');
+    mostrar('juego'); esperandoTutorial((sala.tuto || []).filter((id) => id !== app.miId).map((id) => sala.jugadores.find((j) => j.id === id)?.nombre).filter(Boolean));
     $('hud-codigo').textContent = 'Sala ' + sala.codigo;
     $('h-pausa').classList.toggle('oculto', !admin);
     $('h-terminar').classList.toggle('oculto', !admin);
@@ -541,12 +547,15 @@ socket.on('sala', (sala) => {
 
 socket.on('inicio', (init) => {
   mostrar('juego');
-  controles.configurar(init.botones, { teclas: init.teclas, raton: init.raton, volante: init.volante });
-  controles.activar();
+  document.body.dataset.modo = init.modo;
+  controles.configurar(init.botones, { teclas: init.teclas, raton: init.raton, volante: init.volante, modo: init.modo });
+  controles.activar(); $('reto')?.remove(); cerrarTutorial();
+  if (tutorial.toca(init.modo) && !(app.sala?.torneo && init.participantes && !init.participantes.includes(app.miId))) { socket.emit('tuto', { viendo: true }); verTutorial(init, app.sala?.modoInfo?.nombre || '', () => socket.emit('tuto', { viendo: false })); }
   ultimoHud = '';
   $('hud-marcador').innerHTML = '';
   for (const id of ['elegir-arma', 'btn-bomba', 'panel-bombas']) $(id)?.remove();   // paneles del modo anterior
-  vista.empezar(init, app.miId);
+  const mira = !!app.sala?.torneo && !!init.participantes && !init.participantes.includes(app.miId); document.body.classList.toggle('mirando', mira);
+  vista.empezar(init, mira ? init.participantes[0] : app.miId, mira); botonMirar(vista, app, mira ? init.participantes : null);
   medirPing();
   sonido.pitido();
   // El navegador solo deja poner pantalla completa tras un toque del usuario
@@ -555,6 +564,17 @@ socket.on('inicio', (init) => {
 
 // La partida llega comprimida para gastar 10 veces menos datos (ver server/empaquetar.js)
 socket.on('e', (paquete) => { const foto = desempaquetar(paquete); if (foto) vista.alEstado(foto); });
+// Tu reto secreto: sale unos segundos y luego se queda en pequeño en el botón 🤫
+let miReto = null, tReto = 0;
+function verReto(dura = 7000) { if (!miReto) return; $('reto')?.remove(); const el = document.createElement('div'); el.id = 'reto'; el.innerHTML = `<b>🤫 Tu reto secreto (+${miReto.pts} puntos)</b>${esc(miReto.txt)}`; document.body.appendChild(el); clearTimeout(tReto); tReto = setTimeout(() => { el.classList.add('fuera'); setTimeout(() => el.remove(), 600); }, dura); }
+socket.on('reto', (r) => { miReto = r; $('h-reto').classList.toggle('oculto', !r); if (r) setTimeout(verReto, document.getElementById('tutorial') ? 21000 : 1500); });
+$('h-reto').addEventListener('click', () => verReto(4000));
+const colocarBotones = () => { const i = vista.init; if (i) abrirEditorMandos({ modo: i.modo, nombre: app.sala?.modoInfo?.nombre || '', botones: i.botones, volante: i.volante, alCerrar: () => controles.reponer() }); };
+$('h-ajustes').addEventListener('click', () => menuPartida({ botones: colocarBotones, musica: () => { desbloquearAudio(); musica.alternar(); pintarBotonMusica(); } }));
+$('v-mandos').addEventListener('click', () => { const q = app.sala?.modoInfo; if (q?.botones) abrirEditorMandos({ modo: app.sala.modo, nombre: q.nombre, botones: q.botones, volante: q.volante, alCerrar: () => toast('Botones guardados') }); });
+const pintarTuto = () => { $('v-tuto').textContent = `🎓 Tutorial la primera vez: ${tutorial.activo() ? 'SÍ' : 'NO'}`; }; pintarTuto();
+$('v-tuto').addEventListener('click', () => { tutorial.alternar(); pintarTuto(); sonido.clic(); });
+$('v-tuto2').addEventListener('click', () => { tutorial.repetir(); pintarTuto(); toast('Los tutoriales volverán a salir'); });
 socket.on('peticion', (d) => { toast(`${d.nombre} quiere jugar a ${d.modo}`); sonido.clic(); });
 socket.on('aviso', (texto) => toast(texto, 3500));
 socket.on('fx', (paquete) => vista.alEfectos(paquete));

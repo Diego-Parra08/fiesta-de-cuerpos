@@ -41,5 +41,47 @@
   "cuentaAtras/01.mp3",
   "cuentaAtras/02.mp3",
   "cuentaAtras/03.mp3"
+ ],
+ "sumo": [
+  "sumo/01.mp3"
+ ],
+ "infectado": [
+  "infectado/01.mp3"
+ ],
+ "carrera": [
+  "carrera/01.mp3"
+ ],
+ "bandera": [
+  "bandera/01.mp3"
+ ],
+ "royale": [
+  "royale/01.mp3"
+ ],
+ "atraco": [
+  "atraco/01.mp3"
+ ],
+ "lava": [
+  "lava/01.mp3"
+ ],
+ "choques": [
+  "choques/01.mp3"
+ ],
+ "patata": [
+  "patata/01.mp3"
+ ],
+ "prisionero": [
+  "prisionero/01.mp3"
+ ],
+ "escondite": [
+  "escondite/01.mp3"
+ ],
+ "topo": [
+  "topo/01.mp3"
+ ],
+ "asedio": [
+  "asedio/01.mp3"
+ ],
+ "gato": [
+  "gato/01.mp3"
  ]
 }

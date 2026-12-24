@@ -33,3 +33,6 @@ vestibulo/08.mp3: 08_the_mountain-retro-game-593063 (desde 30 s)
 cuentaAtras/01.mp3: 01_energysound-countdown-blockbuster-action-trailer-490408 (desde 39 s)
 cuentaAtras/02.mp3: 02_energysound-countdown-epic-teaser-495316 (desde 6 s)
 cuentaAtras/03.mp3: 03_audioatlant-pulse-of-time-action-countdown-trailer-ver1-573119 (desde 14 s)
+
+Música de los modos 3D (carpetas sumo, infectado, carrera, bandera, royale, atraco, lava, choques, patata, prisionero, escondite, topo, asedio y gato):
+compuesta para Fiesta de Cuerpos y generada con un programa propio. Es original: no usa ninguna canción de nadie.

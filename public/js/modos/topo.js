@@ -19,7 +19,7 @@ const objeto = (q) => (esPlato(q) ? emplatado(q) : comida(ing(q), pto(q)));
 
 export function iniciar(vista) {
   const B = D.iniciar(vista, {
-    construir: (E, mapa) => mapaTopo(E, mapa), dist: 5, alto: 2.05, incl: -0.32, limite: 0.8, fov: 68, dentro: true, yAvisos: 0.3, botonesMirar: [], raton: false,
+    construir: (E, mapa) => mapaTopo(E, mapa), dist: 5, alto: 2.05, incl: -0.32, limite: 0.8, fov: 68, dentro: true, cristal: true, sube: 2.6, subeM: 1.1, subeG: 0.34, techo: 2.75, yAvisos: 0.3, botonesMirar: [], raton: false,
     clave: (d) => (d.fn ? 'f' : 'v'), modelo: (v, d, i) => (d.fn ? D.fantasma(v, d, i) : null), mira: (d) => { const e = trabaja(d) ? vista.init.mapa.est[d.ae] : null; return e ? Math.atan2(e.y - d.y, e.x - d.x) : null; }, postura, despues, hud: pintarHud,
   });
   const E = B.E; B.st = vista.init.mapa.est.map((e) => ({ e })); B.charcos = new Map(); B.luz = 1; B.solo = E.sol.intensity; B.hemi = E.hemi.intensity; B.fuego = 0; B.bg = E.scene.background; B.campT = 0;

@@ -25,6 +25,7 @@ function cocina(ing) {
 const MAPAS = {
   restaurante: { nombre: 'Restaurante', crear: () => cocina(['tomate', 'lechuga', 'patata', 'pan', 'queso', 'carne', 'pescado', 'huevo']), espejo: false, tema: { cielo: '#ffc9a0', cieloArriba: '#6a5aa8', horizonte: '#ffe0b8', montes: 0x8a7a8e, suelo: '#d8c4a4', nieblaCerca: 60, nieblaLejos: 180, luz: 0xffecd0, sol: [0.4, 0.8, 0.35] } },
   chiringuito: { nombre: 'Chiringuito', crear: () => cocina(['pescado', 'pan', 'huevo', 'tomate', 'patata', 'lechuga', 'carne', 'queso']), espejo: true, tema: { cielo: '#a9dcf7', cieloArriba: '#2f86dc', horizonte: '#fff0d0', montes: 0x7fb8a8, suelo: '#f0dcae', nieblaCerca: 70, nieblaLejos: 220, luz: 0xfff2d6, sol: [0.5, 0.72, 0.3] } },
+  barco: { nombre: 'Barco pirata', crear: () => cocina(['pescado', 'patata', 'pan', 'queso', 'carne', 'tomate', 'huevo', 'lechuga']), espejo: false, tema: { cielo: '#a9dcf7', cieloArriba: '#2f7fd0', horizonte: '#ffe6c0', montes: 0x7fb8a8, suelo: '#1d6f92', nieblaCerca: 80, nieblaLejos: 260, luz: 0xffeccc, sol: [0.5, 0.68, 0.34] } },
 };
 function construirMapa(id, n) {
   const def = MAPAS[id], d = def.crear(), e = n <= 6 ? 0.92 : n <= 8 ? 1 : 1.08, R = (v) => Math.round(v * e), Y = (y) => (def.espejo ? H - y : y), OP = { o: 'o', s: 'n' };

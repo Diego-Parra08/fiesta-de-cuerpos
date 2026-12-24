@@ -31,10 +31,12 @@ const info = {
   ajustes: [
     { clave: 'rondas', nombre: 'Rondas', tipo: 'opciones', defecto: 3,
       opciones: [{ v: 1, t: '1' }, { v: 3, t: '3' }, { v: 5, t: '5' }] },
+    { clave: 'equipos', nombre: 'Por equipos', tipo: 'interruptor', defecto: false },
+    { clave: 'mapa', nombre: 'Pista', tipo: 'opciones', defecto: 'azar',
+      opciones: [{ v: 'azar', t: 'Una distinta cada ronda' }, { v: 'feria', t: 'Feria de noche' }, { v: 'hielo', t: 'Lago helado' }, { v: 'azotea', t: 'Azotea sin bordes' }, { v: 'desguace', t: 'El desguace' }] },
     { clave: 'cajas', nombre: 'Cajas sorpresa', tipo: 'interruptor', defecto: true },
   ],
-  tipo: 'individual',
-  equipos() { return []; },
+  equipos(aj) { return aj && aj.equipos ? [{ id: 'rojo', nombre: 'Rojos', color: '#ff4d6d' }, { id: 'azul', nombre: 'Azules', color: '#4cc9f0' }] : []; },
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -47,9 +49,16 @@ const NUEVO = () => ({ dano: 0, bajas: 0, ganadas: 0, reyes: 0, reinado: 0, pare
 
 function tamPista(n) { return n <= 4 ? [1560, 1120] : n <= 6 ? [1840, 1280] : n <= 8 ? [2120, 1440] : [2400, 1600]; }
 
-function construirPista(n) {
+function construirPista(n, tema = 'feria') {
   const [W, H] = tamPista(n);
-  const R = (v) => Math.round(v);
+  const R = (v) => Math.round(v), en = (l) => l.map(([fx, fy, r]) => ({ x: R(W * fx), y: R(H * fy), r }));
+  const base = { tema, ancho: W, alto: H, columnas: [], setas: [], molinos: [], barreras: [], flechas: [], rampas: [], aceite: [], cajas: en([[0.2, 0.5], [0.8, 0.5], [0.5, 0.22], [0.5, 0.78]]) };
+  // LAGO HELADO: todo resbala, montones de nieve y un muñeco que gira en el centro
+  if (tema === 'hielo') return { ...base, agarre: 1.75, setas: en([[0.5, 0.5, 62], [0.2, 0.24, 44], [0.8, 0.76, 44]]), columnas: en([[0.34, 0.7, 50], [0.66, 0.3, 50], [0.8, 0.22, 40], [0.2, 0.78, 40]]), flechas: [{ x: R(W * 0.5), y: R(H * 0.1), w: 190, h: 84, ang: 0 }, { x: R(W * 0.5), y: R(H * 0.9), w: 190, h: 84, ang: Math.PI }] };
+  // AZOTEA: no hay vallas. ¡Si te sales, te caes!
+  if (tema === 'azotea') return { ...base, sinBordes: true, columnas: en([[0.27, 0.3, 46], [0.73, 0.7, 46]]), molinos: [{ x: R(W / 2), y: R(H / 2), r: 50, largo: R(Math.min(W, H) * 0.17), vel: 0.75, fase: 0 }], setas: en([[0.73, 0.28, 42], [0.27, 0.72, 42]]), cajas: en([[0.14, 0.5], [0.86, 0.5], [0.5, 0.16], [0.5, 0.84]]) };
+  // DESGUACE: torres de coches, neumáticos, charcos de aceite y dos prensas que van y vienen
+  if (tema === 'desguace') return { ...base, columnas: en([[0.3, 0.32, 62], [0.7, 0.68, 62], [0.5, 0.5, 72], [0.14, 0.78, 40], [0.86, 0.22, 40]]), setas: en([[0.7, 0.3, 44], [0.3, 0.7, 44]]), barreras: [{ x: R(W * 0.5), y: R(H * 0.2), w: 210, h: 56, dx: R(W * 0.2), dy: 0, per: 7, fase: 0 }, { x: R(W * 0.5), y: R(H * 0.8), w: 210, h: 56, dx: R(W * 0.2), dy: 0, per: 7, fase: Math.PI }], aceite: en([[0.16, 0.42, 78], [0.84, 0.58, 78], [0.44, 0.34, 58], [0.56, 0.66, 58]]), rampas: [{ x: R(W * 0.11), y: R(H * 0.2), w: 130, h: 110, ang: 0 }, { x: R(W * 0.89), y: R(H * 0.8), w: 130, h: 110, ang: Math.PI }] };
   // el molino del centro: una torre con dos brazos que barren
   const molinos = [{ x: R(W / 2), y: R(H / 2), r: 66, largo: R(Math.min(W, H) * 0.21), vel: 0.6, fase: 0 }];
   // setas de pinball en las cuatro esquinas del centro
@@ -66,15 +75,16 @@ function construirPista(n) {
   const rampas = [{ x: R(W * 0.55), y: R(H * 0.11), w: 130, h: 110, ang: 0 }, { x: R(W * 0.45), y: R(H * 0.89), w: 130, h: 110, ang: Math.PI }];
   const aceite = [{ x: R(W * 0.34), y: R(H * 0.5), r: 72 }, { x: R(W * 0.66), y: R(H * 0.5), r: 72 }];
   const cajas = [[0.2, 0.5], [0.8, 0.5], [0.5, 0.25], [0.5, 0.75]].map(([fx, fy]) => ({ x: R(W * fx), y: R(H * fy) }));
-  return { ancho: W, alto: H, columnas: [], setas, molinos, barreras, flechas, rampas, aceite, cajas };
+  return { ...base, setas, molinos, barreras, flechas, rampas, aceite, cajas };
 }
 
 // ¿Este sitio está lejos de todos los obstáculos? (para colocar coches)
 function sitioLibre(mapa, x, y) {
   if (x < 90 || y < 90 || x > mapa.ancho - 90 || y > mapa.alto - 90) return false;
   for (const s of mapa.setas) if (Math.hypot(x - s.x, y - s.y) < s.r + 85) return false;
+  for (const s of mapa.columnas) if (Math.hypot(x - s.x, y - s.y) < s.r + 85) return false;
   for (const mo of mapa.molinos) if (Math.hypot(x - mo.x, y - mo.y) < mo.largo + 80) return false;
-  for (const b of mapa.barreras) if (Math.abs(x - b.x) < 90) return false;
+  for (const b of mapa.barreras) if (b.dx ? Math.abs(y - b.y) < 100 && Math.abs(x - b.x) < Math.abs(b.dx) + 170 : Math.abs(x - b.x) < 90) return false;
   return true;
 }
 
@@ -83,7 +93,7 @@ class Juego {
     this.ajustes = ajustes;
     this.eventos = [];
     this.datos = jugadores;
-    this.mapa = construirPista(jugadores.length);
+    this.ordenPistas = ['feria', 'hielo', 'azotea', 'desguace'].sort(() => Math.random() - 0.5); this.mapa = construirPista(jugadores.length, this.queMapa(1)); this.porEquipos = !!ajustes.equipos;
     this.puntos = new Map(jugadores.map((d) => [d.id, 0]));
     this.stats = new Map(jugadores.map((d) => [d.id, NUEVO()]));
     this.totalRondas = Number(this.ajustes.rondas) || 3;
@@ -92,8 +102,12 @@ class Juego {
     this.nuevaRonda();
   }
 
+  queMapa(r) { return this.ajustes.mapa && this.ajustes.mapa !== 'azar' ? this.ajustes.mapa : this.ordenPistas[(r - 1) % 4]; }
+  equiposVivos() { return new Set(this.vivos().map((j) => (this.porEquipos ? j.equipo : j.id))); }
+
   crear(d, x, y, ang) {
     return {
+      equipo: d.equipo, cayendo: false,
       id: d.id, nombre: d.nombre, x, y, z: 0, vx: 0, vy: 0, vz: 0, ang, vel: 0, turbo: 0, cdTurbo: 0, cdSalto: 0, antA: false, antB: false,
       girando: 0, golpe: 0, vida: VIDA, muerto: false, escudo: 2.5, ariete: 0, cdPared: 0, ultimo: null, tUltimo: -99, hizo: 0,
       entrada: { x: 0, y: 0, a: false, b: false }, stats: this.stats.get(d.id),
@@ -102,6 +116,7 @@ class Juego {
 
   nuevaRonda() {
     this.ronda++;
+    if (this.ronda > 1 && this.queMapa(this.ronda) !== this.mapa.tema) { this.mapa = construirPista(this.datos.length, this.queMapa(this.ronda)); }
     this.t = 0; this.fase = 'cuenta'; this.tFase = 0; this.rey = null; this.subita = false; this.muertos = []; this.contacto = new Map(); this.ganador = null;
     this.cajas = this.mapa.cajas.map((_, i) => 5 + i);   // 0 = está; >0 = segundos para que salga
     this.mapa.aceiteDin = [];
@@ -114,7 +129,7 @@ class Juego {
       while (k < 60 && (!sitioLibre(this.mapa, x, y) || [...this.jugadores.values()].some((o) => Math.hypot(o.x - x, o.y - y) < 120)));
       this.jugadores.set(d.id, this.crear(d, x, y, Math.atan2(H / 2 - y, W / 2 - x) + 0.35));
     });
-    this.eventos.push({ t: 'ronda', n: this.ronda, total: this.totalRondas });
+    this.eventos.push({ t: 'ronda', n: this.ronda, total: this.totalRondas, mapa: this.mapa });
   }
 
   anadirJugador(d) {
@@ -158,7 +173,9 @@ class Juego {
         else if (s === 'pared' && j.golpe > 105) this.contraAlgo(j, 1 + (j.golpe - 105) / COCHE.VMAX * 4);
         else if (s === 'turbo') { j.stats.turbos++; this.eventos.push({ t: 'turbo', id: j.id }); }
         else if (s === 'salto') j.stats.saltos++;
+        else if (s === 'cae') { this.eventos.push({ t: 'seCae', id: j.id, x: r1(j.x), y: r1(j.y) }); }
       }
+      if (j.cayendo && j.z < -420 && !j.muerto) { j.escudo = 0; j.vida = 0.01; this.herir(j, 1, null, null); continue; }
       if (jugando) this.cogerCaja(j);
       if (jugando && this.t > T_SUBITA + 12) this.herir(j, dt * 2.5, null, null);      // se van quedando sin vida
     }
@@ -168,9 +185,10 @@ class Juego {
     if (!jugando) return;
     this.elegirRey(dt);
     const vivos = this.vivos();
-    if (vivos.length <= 1) {
+    if (this.equiposVivos().size <= 1) {
       const g = vivos[0] || null; this.ganador = g ? g.id : null;
-      if (g) { g.stats.ganadas++; this.sumar(g.id, this.jugadores.size - 1 + 2); }
+      if (g && this.porEquipos) { for (const j of this.jugadores.values()) if (j.equipo === g.equipo) { j.stats.ganadas++; this.sumar(j.id, 3); } }
+      else if (g) { g.stats.ganadas++; this.sumar(g.id, this.jugadores.size - 1 + 2); }
       this.fase = 'finRonda'; this.tFase = 0;
       this.eventos.push({ t: 'finRonda', n: this.ronda, id: this.ganador });
     }
@@ -258,6 +276,7 @@ class Juego {
       if (this.t - (this.contacto.get(clave) ?? -9) < 0.8) continue;
       this.contacto.set(clave, this.t);
       const d0 = Math.min(17, 3 + (rel - 70) / COCHE.VMAX * 7.5) * (fa && fb ? 0.75 : 1), ang = Math.atan2(ny, nx);
+      if (this.porEquipos && a.equipo === b.equipo) continue;      // a los de tu equipo solo los empujas
       if (fa) this.herir(b, d0 * (a.ariete > 0 ? 1.8 : 1), a, ang + Math.PI);
       if (fb) this.herir(a, d0 * (b.ariete > 0 ? 1.8 : 1), b, ang);
     }
@@ -266,7 +285,7 @@ class Juego {
   datosIniciales() {
     return {
       modo: 'choques', mapa: this.mapa, botones: info.botones, volante: true, reglas: { saltar: null, empujar: null },
-      ronda: this.ronda, totalRondas: this.totalRondas, vida: VIDA, subita: T_SUBITA,
+      ronda: this.ronda, totalRondas: this.totalRondas, porEquipos: this.porEquipos, vida: VIDA, subita: T_SUBITA,
     };
   }
 
@@ -275,7 +294,7 @@ class Juego {
     for (const j of this.jugadores.values()) {
       jug.push({
         id: j.id, x: r1(j.x), y: r1(j.y), z: r1(j.z), vx: r2(j.vx / 60), vy: r2(j.vy / 60), vz: r1(j.vz), c: j.turbo > 0 ? 'celebra' : 'feliz',
-        m: j.muerto ? 1 : 0, g: this.fase !== 'juego' ? 1 : 0, an: r2(j.ang), ve: r1(j.vel),
+        eq: this.porEquipos ? j.equipo : undefined, m: j.muerto || j.cayendo ? 1 : 0, g: this.fase !== 'juego' ? 1 : 0, an: r2(j.ang), ve: r1(j.vel),
         vi: Math.ceil(j.vida), mu: j.muerto ? 1 : 0, es: j.escudo > 0 ? 1 : 0, ar: j.ariete > 0 ? 1 : 0, tu: j.turbo > 0 ? 1 : 0,
         ct: r2(j.cdTurbo / COCHE.CD_TURBO), cs: r2(j.cdSalto / COCHE.CD_SALTO),
       });
@@ -307,6 +326,7 @@ class Juego {
     premio('Primero en explotar', (n) => pl(n, 'vez', 'veces'), 'primero');
     premio('Nitro', (n) => pl(n, 'turbo', 'turbos'), 'turbos');
     const punt = (j) => this.puntos.get(j.id) || 0;
+    if (this.porEquipos) { const gan = (e) => Math.max(0, ...lista.filter((j) => j.equipo === e).map((j) => j.stats.ganadas)), a = gan('rojo'), b = gan('azul'), de = (e) => lista.filter((j) => j.equipo === e).map((j) => j.id); return { titulo: a === b ? 'Empate' : `¡Ganan los ${a > b ? 'Rojos' : 'Azules'}! ${Math.max(a, b)} a ${Math.min(a, b)}`, ganador: a === b ? null : a > b ? 'rojo' : 'azul', premios, ranking: a === b ? [lista.map((j) => j.id)] : a > b ? [de('rojo'), de('azul')] : [de('azul'), de('rojo')] }; }
     const niveles = [...new Set(lista.map(punt))].sort((a, b) => b - a);
     return { titulo: 'Coches de choque', premios, ranking: niveles.map((n) => lista.filter((j) => punt(j) === n).map((j) => j.id)) };
   }

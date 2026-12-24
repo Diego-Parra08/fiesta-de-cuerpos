@@ -8,6 +8,7 @@
 //    · HUD: dinero, lo que llevas, "pulsa COGER", tablet de cámaras
 // ============================================================
 
+import { escenario, botin, nombreGolpe } from '../mapas-atraco3d.js';
 import * as M from '../motor3d.js';
 import { girarEntrada } from '../compartido/fps.mjs';
 import { sonido, vibrar } from '../audio.js';
@@ -35,17 +36,8 @@ function construir(vista) {
   M.limpiar(E);
   A.modelos.clear(); A.giros.clear(); A.humos.clear();
   vista.mapa = I.mapa;
-  M.construirMapa(E, I.mapa, I.mapa.tema);
-  const Lm = I.limites || { x0: 520, x1: I.mapa.ancho - 80, y0: 100, y1: I.mapa.alto - 100 };
-  // techo oscuro con lámparas (solo encima del museo: fuera se ve el cielo de noche)
-  const techo = new THREE.Mesh(new THREE.PlaneGeometry(M.m(Lm.x1 - Lm.x0 + 40), M.m(Lm.y1 - Lm.y0 + 40)), new THREE.MeshBasicMaterial({ color: 0x1c2233, side: THREE.DoubleSide }));
-  techo.rotation.x = Math.PI / 2; techo.position.set(M.m((Lm.x0 + Lm.x1) / 2), 3.8, M.m((Lm.y0 + Lm.y1) / 2));
-  E.mundo.add(techo);
-  construirJardin(E, I, Lm);
-  for (const s of I.salas) {
-    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.08, 16), new THREE.MeshBasicMaterial({ color: 0xfff4d6 }));
-    l.position.set(M.m(s.x), 3.75, M.m(s.y)); E.mundo.add(l);
-  }
+  const Lm = I.limites || { x0: 520, x1: I.mapa.ancho - 80, y0: 100, y1: I.mapa.alto - 100 }, museo = !I.golpe || I.golpe === 'museo';
+  escenario(E, I, Lm);
   // alfombra roja en la entrada y la furgoneta
   const alf = new THREE.Mesh(new THREE.PlaneGeometry(M.m(500), M.m(260)), new THREE.MeshLambertMaterial({ color: 0x9b2226 }));
   alf.rotation.x = -Math.PI / 2; alf.position.set(M.m(I.furgo.x + 80), 0.02, M.m(I.furgo.y)); E.mundo.add(alf);
@@ -68,14 +60,14 @@ function construir(vista) {
     for (const sy of [-1, 1]) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaCartel('ZONA SEGURA', '#b8860b') })); sp.scale.set(1.6, 0.55, 1); sp.position.set(M.m(Z.x + Z.w / 2), 1.6, M.m(Z.y + sy * Z.h * 0.35)); E.mundo.add(sp); }
   }
   // suelo de parqué dentro del museo y zócalo oscuro
-  const parq = new THREE.Mesh(new THREE.PlaneGeometry(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)), new THREE.MeshLambertMaterial({ map: texturaParquet(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)) }));
-  parq.rotation.x = -Math.PI / 2; parq.position.set(M.m((Lm.x0 + Lm.x1) / 2), 0.012, M.m((Lm.y0 + Lm.y1) / 2)); E.mundo.add(parq);
+  if (museo) { const parq = new THREE.Mesh(new THREE.PlaneGeometry(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)), new THREE.MeshLambertMaterial({ map: texturaParquet(M.m(Lm.x1 - Lm.x0), M.m(Lm.y1 - Lm.y0)) }));
+  parq.rotation.x = -Math.PI / 2; parq.position.set(M.m((Lm.x0 + Lm.x1) / 2), 0.03, M.m((Lm.y0 + Lm.y1) / 2)); parq.receiveShadow = true; E.mundo.add(parq); }
   // plantas en las esquinas de cada galería
   for (const q of I.salas) for (const sy of [-1, 1]) {
     const pl = modeloPlanta(); pl.position.set(M.m(q.x + q.w / 2 - 55), 0, M.m(q.y + sy * (q.h / 2 - 55))); E.mundo.add(pl);
   }
   // el dinosaurio del centro
-  if (I.dino) { const d = modeloDino(); d.position.set(M.m(I.dino.x), 0, M.m(I.dino.y)); E.mundo.add(d); }
+  if (I.dino && museo) { const d = modeloDino(); d.position.set(M.m(I.dino.x), 0, M.m(I.dino.y)); E.mundo.add(d); }
   // obras (las de pared, mirando a la sala)
   A.obras = I.obras.map((o) => {
     const g = modeloObra(o); g.position.set(M.m(o.x), 0, M.m(o.y));
@@ -119,37 +111,6 @@ function texturaCartel(txt, fondo) {
   c.fillStyle = fondo; c.fillRect(0, 0, 192, 64); c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(4, 4, 184, 56);
   c.fillStyle = '#ffffff'; c.font = 'bold 30px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`${txt === 'SALIDA' ? '🏃' : '🛡️'} ${txt}`, 96, 34); if (txt.length > 8) { c.clearRect(8, 8, 176, 48); c.fillStyle = fondo; c.fillRect(8, 8, 176, 48); c.fillStyle = '#ffffff'; c.font = 'bold 22px "Trebuchet MS", sans-serif'; c.fillText(`🛡️ ${txt}`, 96, 34); }
   const t = new THREE.CanvasTexture(cv); carteles.set(k, t); return t;
-}
-
-// El jardín de fuera: camino de piedra alrededor, farolas, árboles y la furgoneta aparcada
-function construirJardin(E, I, Lm) {
-  const g = new THREE.Group();
-  const piedra = new THREE.MeshLambertMaterial({ color: 0x7d838d });
-  const banda = (x, y, w, h) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(M.m(w), M.m(h)), piedra); b.rotation.x = -Math.PI / 2; b.position.set(M.m(x), 0.011, M.m(y)); g.add(b); };
-  const A0 = Lm.x0 - 330, A1 = Lm.x1 + 200;
-  banda((A0 + A1) / 2, Lm.y0 - 150, A1 - A0, 170);           // calle de arriba
-  banda((A0 + A1) / 2, Lm.y1 + 150, A1 - A0, 170);           // calle de abajo
-  banda(Lm.x1 + 160, (Lm.y0 + Lm.y1) / 2, 170, Lm.y1 - Lm.y0 + 470);   // calle de atrás
-  banda(Lm.x0 - 175, (Lm.y0 + Lm.y1) / 2, 170, Lm.y1 - Lm.y0 + 470);   // delante
-  const poste = new THREE.MeshLambertMaterial({ color: 0x2b2f38 }), bombilla = new THREE.MeshBasicMaterial({ color: 0xfff1b8 });
-  const farola = (x, y) => {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.2, 8), poste); p.position.set(M.m(x), 1.6, M.m(y)); g.add(p);
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), bombilla); b.position.set(M.m(x), 3.3, M.m(y)); g.add(b);
-    const halo = new THREE.Mesh(new THREE.CircleGeometry(1.4, 20), new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.12, depthWrite: false }));
-    halo.rotation.x = -Math.PI / 2; halo.position.set(M.m(x), 0.02, M.m(y)); g.add(halo);
-  };
-  for (let x = Lm.x0 + 200; x < Lm.x1; x += 620) { farola(x, Lm.y0 - 260); farola(x, Lm.y1 + 260); }
-  for (let y = Lm.y0 + 250; y < Lm.y1; y += 620) farola(Lm.x1 + 270, y);
-  const tronco = new THREE.MeshLambertMaterial({ color: 0x5a3d25 }), copa = new THREE.MeshLambertMaterial({ color: 0x1f4d2b });
-  const az = (k) => { const v = Math.sin(k * 91.7) * 43758.5; return v - Math.floor(v); };
-  const arbol = (x, y, k) => {
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.6, 6), tronco); t.position.set(M.m(x), 0.8, M.m(y)); g.add(t);
-    const c = new THREE.Mesh(new THREE.ConeGeometry(1.0 + az(k) * 0.4, 2.6, 7), copa); c.position.set(M.m(x), 2.6, M.m(y)); g.add(c);
-  };
-  let k = 0;
-  for (let x = Lm.x0 - 250; x < Lm.x1 + 250; x += 260) { arbol(x + az(k) * 60, 40 + az(k + 1) * 40, k++); arbol(x + az(k) * 60, I.mapa.alto - 40 - az(k + 1) * 40, k++); }
-  for (let y = 120; y < I.mapa.alto - 120; y += 260) arbol(I.mapa.ancho - 45 - az(k) * 30, y, k++);
-  E.mundo.add(M.fusionar(g));
 }
 
 // ------------------------------------------------------------
@@ -257,6 +218,7 @@ function placa(o, abajo = null) {
 }
 
 export function modeloObra(o) {
+  if (o.modelo) return botin(o);
   const g = new THREE.Group();
   const L = (c) => new THREE.MeshLambertMaterial({ color: c });
   const marmol = L(0xf1f1f1);
@@ -376,6 +338,7 @@ export function modeloObra(o) {
 //  Estado y predicción
 // ============================================================
 export function alEstado(vista, foto) {
+  if (foto.f !== 'plan' && vista.atr?.capaPlan) { vista.atr.capaPlan.remove(); vista.atr.capaPlan = null; }
   const A = vista.atr;
   A.foto = foto;
   const yo = foto.j.find((q) => q.id === vista.miId);
@@ -514,6 +477,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
   if (!yoD) return;
   const soyPoli = yoD.rol === 'p';
   // tablet de cámaras: mapa grande con lo que ven las cámaras
+  if (f.f === 'plan') { plano(ctx, vista, f, yoD, W, H, t); return; }
   if (soyPoli && yoD.tb) { tablet(ctx, vista, f, yo, W, H, t); }
   else {
     if (soyPoli) M.mirilla(ctx, W, H, yoD.ct > 0 ? '#888' : '#ffd23f', 6);
@@ -546,7 +510,7 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
   if (f.f === 'cuenta') {
     ctx.fillStyle = 'rgba(10,10,30,0.55)'; ctx.fillRect(0, H * 0.22, W, H * 0.4);
     M.rotulo(ctx, `Ronda ${f.rn}/${I.totalRondas}`, W / 2, H * 0.3, base * 0.05, '#ffd23f');
-    M.rotulo(ctx, soyPoli ? '👮 Eres POLICÍA: caza a los ladrones con el taser' : '🦹 Eres LADRÓN: roba obras y llévalas a la furgoneta', W / 2, H * 0.42, base * 0.045);
+    M.rotulo(ctx, soyPoli ? '👮 Eres POLICÍA: caza a los ladrones con el taser' : '🦹 Eres LADRÓN: roba lo que puedas y llévalo a la furgoneta', W / 2, H * 0.42, base * 0.045);
     M.rotulo(ctx, String(Math.max(1, Math.ceil(4 - f.tf))), W / 2, H * 0.54, base * 0.08);
   }
   if (f.f === 'finRonda' || f.f === 'fin') {
@@ -556,6 +520,30 @@ function hudPantalla(ctx, vista, f, yoD, yo, W, H, dt, t) {
   }
   A.avisos = A.avisos.filter((q) => (q.t += dt) < q.dur);
   A.avisos.slice(-3).forEach((q, i) => M.rotulo(ctx, q.txt, W / 2, H * 0.14 + i * 20, 14, q.color, Math.min(1, (q.dur - q.t) * 2)));
+}
+
+// la ruta de un ladrón: de la furgoneta a cada punto, numerados
+function ruta(ctx, l, I, color, alfa, g) {
+  if (!l.length) return; ctx.save(); ctx.globalAlpha = alfa; ctx.strokeStyle = color; ctx.lineWidth = g; ctx.lineJoin = ctx.lineCap = 'round'; ctx.setLineDash([g * 2.2, g * 1.9]); ctx.beginPath(); ctx.moveTo(I.furgo.x, I.furgo.y); for (const [x, y] of l) ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+  l.forEach(([x, y], k) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, g * 2.4, 0, 7); ctx.fill(); ctx.fillStyle = '#1b1b2f'; ctx.font = `bold ${g * 3}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(k + 1), x, y + 3); }); ctx.restore();
+}
+// EL PLAN: el plano del sitio, antes de empezar. Se toca para marcar
+function plano(ctx, vista, f, yoD, W, H, t) {
+  const A = vista.atr, I = vista.init, map = I.mapa, poli = yoD.rol === 'p', alto = H * 0.7, k = Math.min(alto / map.alto, W * 0.94 / map.ancho), an = map.ancho * k, al = map.alto * k, x0 = (W - an) / 2, y0 = H * 0.17; A.plano = { x0, y0, k };
+  ctx.fillStyle = 'rgba(8,20,46,0.96)'; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(x0, y0); ctx.scale(k, k); ctx.fillStyle = '#12356b'; ctx.fillRect(0, 0, map.ancho, map.alto); ctx.strokeStyle = 'rgba(150,190,255,0.16)'; ctx.lineWidth = 4; for (let x = 0; x < map.ancho; x += 200) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, map.alto); ctx.stroke(); } for (let y = 0; y < map.alto; y += 200) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(map.ancho, y); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,210,63,0.3)'; ctx.fillRect(I.zona.x - I.zona.w / 2, I.zona.y - I.zona.h / 2, I.zona.w, I.zona.h); for (const r of map.cajas) { ctx.fillStyle = r.t === 'museo' ? '#dbe8ff' : 'rgba(170,200,255,0.4)'; ctx.fillRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h); }
+  I.puertas.forEach((p, i) => { ctx.fillStyle = f.pu[i] ? '#ff9f4a' : '#7dffb0'; ctx.fillRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h); }); ctx.font = '150px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🚐', I.furgo.x, I.furgo.y); ctx.fillText('👮', I.seguridad.x, I.seguridad.y);
+  for (const c of I.camaras) { ctx.fillStyle = 'rgba(255,90,110,0.13)'; ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.rango * 0.7, c.a - c.abre, c.a + c.abre); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ff5a6e'; ctx.beginPath(); ctx.arc(c.x, c.y, 34, 0, 7); ctx.fill(); }
+  for (const o of I.obras) { const r = o.estrella ? 78 : o.tipo === 'cuadro' ? 34 : 54; ctx.fillStyle = o.estrella ? '#ff3b3b' : o.tipo === 'joya' ? '#7df9ff' : o.tipo === 'estatua' ? '#ffffff' : '#ffd23f'; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, 7); ctx.fill(); if (o.estrella || o.tipo === 'joya') { ctx.font = '84px sans-serif'; ctx.fillText(o.estrella ? '⭐' : '💎', o.x, o.y + 6); } }
+  if (poli) for (const [x, y] of f.se || []) { ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 20; ctx.beginPath(); ctx.arc(x, y, 95 + Math.sin(t * 5) * 12, 0, 7); ctx.stroke(); ctx.font = '100px sans-serif'; ctx.fillText('🔴', x, y + 6); }
+  else for (const [id, l] of f.ru || []) ruta(ctx, l, I, vista.jugadoresSala.get(id)?.color || '#fff', id === vista.miId ? 1 : 0.5, 24);
+  ctx.restore();
+  M.rotulo(ctx, `${nombreGolpe(I.golpe)} · El plan`, W / 2, H * 0.055, Math.min(24, H * 0.062), '#ffd23f'); M.rotulo(ctx, poli ? '👮 Toca el plano para esconder un SENSOR: quien lo cruce saldrá en el mapa' : '🦹 Toca el plano para marcar tu ruta (6 puntos). Tu equipo también la ve', W / 2, H * 0.122, Math.min(15, H * 0.042), '#ffffff');
+  M.rotulo(ctx, poli ? '🔴 cámaras · ⭐ lo más valioso' : '💎 salta la alarma · ⚪ pesa · 🟡 ligero · ⭐ vale el triple · 🟧 puerta cerrada', W / 2, H * 0.965, Math.min(13, H * 0.036), '#bcd2ff'); M.rotulo(ctx, `${f.tp ?? ''}`, W * 0.955, H * 0.62, H * 0.13, f.tp <= 5 ? '#ff6a7a' : '#ffffff');
+  if (!A.capaPlan) {      // la capa que recoge los toques, con sus dos botones
+    const d = document.createElement('div'); d.id = 'atraco-plan'; d.innerHTML = '<button data-q="borrar">Borrar</button><button data-q="listo" class="si">¡Listo!</button>'; document.getElementById('pantalla-juego').appendChild(d); A.capaPlan = d;
+    d.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const b = e.target.closest('[data-q]'); if (b) { sonido.clic(); vista.enviarAccion(b.dataset.q === 'listo' ? { listo: 1 } : { borrar: 1 }); if (b.dataset.q === 'listo') b.textContent = 'Esperando…'; return; } const P = A.plano; vista.enviarAccion({ p: [(e.clientX - P.x0) / P.k, (e.clientY - P.y0) / P.k] }); sonido.toc(0.5); });
+  }
 }
 
 function minimapa(ctx, vista, f, yoD, yo, W, H, t) {
@@ -574,6 +562,9 @@ function minimapa(ctx, vista, f, yoD, yo, W, H, t) {
   ctx.fillStyle = '#ffd23f'; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(I.furgo.x, I.furgo.y, 220, 0, 7); ctx.fill();
   if (I.zona) { ctx.globalAlpha = 0.2; ctx.fillRect(I.zona.x - I.zona.w / 2, I.zona.y - I.zona.h / 2, I.zona.w, I.zona.h); }
   ctx.globalAlpha = 0.9;
+  // la ruta que marqué en el plan (y mis sensores, si soy policía)
+  if (f.ru && !soyPoli) for (const [id, l] of f.ru) { const mia = id === vista.miId; ruta(ctx, l, I, vista.jugadoresSala.get(id)?.color || '#fff', mia ? 0.95 : 0.35, 26); }
+  if (f.se && soyPoli) for (const [x, y, on] of f.se) { ctx.strokeStyle = on ? '#7dffb0' : '#ff4d6d'; ctx.lineWidth = 22; ctx.beginPath(); ctx.arc(x, y, 95, 0, 7); ctx.stroke(); }
   // obras que quedan
   f.ob.forEach(([est, x, y], i) => { if (est === 0 || est === 2) { ctx.fillStyle = I.obras[i].tipo === 'joya' ? '#7df9ff' : I.obras[i].tipo === 'estatua' ? '#ffffff' : '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, 45, 0, 7); ctx.fill(); } });
   // la obra estrella: en rojo y latiendo (también si alguien la lleva)
@@ -632,6 +623,7 @@ export function efecto(vista, e) {
   const soyPoli = yo && yo.rol === 'p';
   const soyYo = e.id === vista.miId;
   switch (e.t) {
+    case 'sensor': if (soyPoli) { aviso(vista, `🔴 ¡${nombre(e.id)} ha cruzado tu sensor!`, '#7dffb0', 3.5); sonido.pitido?.(); } else if (soyYo) { aviso(vista, '🔴 ¡Has cruzado un sensor! Saben dónde estás', '#ff6a7a', 3.5); sonido.toc?.(1); vibrar?.(80); } return true;
     case 'ronda':
       Object.assign(vista.init, e.museo);
       construir(vista); A.primera = true; A.rolAnterior = null; vista.pred = null;

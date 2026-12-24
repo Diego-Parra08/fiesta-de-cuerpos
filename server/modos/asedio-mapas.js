@@ -6,6 +6,7 @@ const B = (x, y, w, h, t, z1, z0 = 0, mas = {}) => ({ x, y, w, h, t, z0, z1, ...
 const MAPAS = {
   valle: { nombre: 'Valle verde', tema: { cielo: '#a9d8f5', cieloArriba: '#3b86d8', horizonte: '#fff3d6', montes: 0x7a9a6a, suelo: '#a8c474', nieblaCerca: 80, nieblaLejos: 260, luz: 0xfff2d6, sol: [0.45, 0.75, 0.35] } },
   nevado: { nombre: 'Paso nevado', tema: { cielo: '#dbe6f4', cieloArriba: '#7f9cc8', horizonte: '#ffe9dc', montes: 0xb8c4d8, suelo: '#e8eef6', nieblaCerca: 60, nieblaLejos: 210, luz: 0xffeedd, sol: [-0.5, 0.6, 0.4] } },
+  desierto: { nombre: 'Desierto', tema: { cielo: '#ffd9a0', cieloArriba: '#4f8fd0', horizonte: '#ffedc4', montes: 0xd8a868, suelo: '#ecc98a', nieblaCerca: 75, nieblaLejos: 250, luz: 0xffe0a8, sol: [0.5, 0.7, 0.35] } },
 };
 // el patio de atrás (detrás del rey): sitios donde esconderse. x = distancia al borde de su lado
 const PATIO = [

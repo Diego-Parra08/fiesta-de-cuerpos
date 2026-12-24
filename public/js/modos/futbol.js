@@ -15,7 +15,7 @@
 
 import { dibujarElementosSuelo, objetosMapa, dibujarMuro } from '../mapa.js';
 import { dibujarPresentacion, terminarPresentacion } from '../presentacion.js';
-import { hornearEstadio, anuncios, banderin, banderas, nieve, porteria, gradaDeFrente, TEMAS } from '../estadio.js';
+import { hornearEstadio, anuncios, banderin, banderas, nieve, porteria, gradaDeFrente, TEMAS, olas, tiempoLoco } from '../estadio.js';
 import { paredesFutbol } from '../compartido/fisica.mjs';
 import { estrella, AnimPersonaje, dibujarPersonaje } from '../personaje.js';
 import { hayMunecos, prepararMunecos, dibujarMuneco, patada } from '../munecos.js';
@@ -91,6 +91,7 @@ function actualizarCapaPenalti(vista, cine) {
 
 // Cada foto del servidor: porterías (pueden crecer), muros temporales, marcador
 export function alEstado(vista, foto) {
+  if (foto.cl) vista.mapa.mojado = foto.cl.t === 'lluvia' || foto.cl.t === 'tormenta';
   const f = vista.fut;
   if (foto.pt[0] !== f.porterias[0] || foto.pt[1] !== f.porterias[1]) {
     f.porterias = foto.pt.slice();
@@ -139,7 +140,11 @@ export function antesDePredecir(vista, p, entrada) {
   const yo = vista.yoServidor;
   p.mult = (yo && yo.s ? 1.8 : 1) * (entrada.a ? 0.6 : 1);
   p.invertido = yo && yo.iv ? 1 : 0;
+  const cl = vista.ultimaFoto && vista.ultimaFoto.cl; if (cl) { p.vx += cl.x * 2.4; p.vy += cl.y * 2.4; }      // viento y cubierta inclinada (igual que en el servidor)
 }
+// el barco se balancea: la cámara también
+export function ladear(vista) { const cl = vista.ultimaFoto && vista.ultimaFoto.cl, f = vista.fut; if (!cl || !vista.mapa.inclina || !f) return 0; f.lad = (f.lad || 0) + (cl.i * 0.05 - (f.lad || 0)) * 0.08; return f.cine ? 0 : f.lad; }
+const CLIMA = { sol: ['☀️ Sale el sol', '#ffd23f'], viento: ['💨 ¡Viento! Se lleva el balón', '#dff3ff'], lluvia: ['🌧️ ¡Llueve! El campo resbala', '#9fd4ff'], nieve: ['❄️ ¡Nieva! El balón rueda menos', '#ffffff'], niebla: ['🌫️ Niebla: no se ve ni torta', '#e8eef4'], tormenta: ['⛈️ ¡Tormenta! Apártate de los círculos', '#ffe14d'], calor: ['🥵 Qué calor…', '#ffb03a'] };
 
 // ============================================================
 //  Campo
@@ -179,6 +184,8 @@ export function dibujarFondo(ctx, vista, t) {
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  olas(ctx, S, W, H, F, t);
+  const ry = f.rayo; if (ry) { const q = (performance.now() - ry.t0) / 1000; if (!ry.cae && q < 1.5) { ctx.strokeStyle = `rgba(255,225,77,${0.6 + 0.4 * Math.sin(q * 26)})`; ctx.lineWidth = 9; ctx.fillStyle = 'rgba(255,225,77,0.2)'; ctx.beginPath(); ctx.ellipse(ry.x, ry.y, 150, 150, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(ry.x, ry.y, 150 * Math.max(0, 1 - q / 1.3), 0, 7); ctx.stroke(); } else if (ry.cae && q < 6) { ctx.fillStyle = `rgba(25,18,12,${0.5 * (1 - q / 6)})`; ctx.beginPath(); ctx.ellipse(ry.x, ry.y, 92, 70, 0.3, 0, 7); ctx.fill(); } }
   // La línea de gol, bien marcada
   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6;
   for (const [x, g] of [[0, gI], [W, gD]]) { ctx.beginPath(); ctx.moveTo(x, cy - g); ctx.lineTo(x, cy + g); ctx.stroke(); }
@@ -370,6 +377,9 @@ export function efecto(vista, e) {
   const W = vista.mapa.ancho, H = vista.mapa.alto;
   const objetos = vista.init.objetos;
   switch (e.t) {
+    case 'clima': vista.fut.avisoClima = { t0: performance.now(), k: e.c }; if (e.c === 'viento') sonido.fiu(0.7); else sonido.clic?.(); return true;
+    case 'rayoAviso': vista.fut.rayo = { x: e.x, y: e.y, t0: performance.now(), cae: 0 }; sonido.toc(0.5); return true;
+    case 'rayoCae': vista.fut.rayo = { x: e.x, y: e.y, t0: performance.now(), cae: 1 }; vista.temblor = Math.max(vista.temblor, 16); sonido.pum(1); vibrar?.(60); return true;
     case 'gol': {
       const color = COLOR[e.equipo];
       vista.texto(e.penalti ? '¡GOL DE PENALTI!' : '¡GOOOL!', W / 2, H / 2 - 60, color, e.penalti ? 1.8 : 2.6, 2.5);
@@ -542,7 +552,14 @@ const cruz = (g, T) => {
 };
 const MEDICO = [0, 1].map((i) => ({ nombre: 'Médico ' + i, color: '#ffffff', acento: '#ffffff', sombrero: 'gorra', alCrear: cruz }));
 
+// el tiempo que hace, por encima de todos (y el rayo)
+function encimaClima(ctx, vista) {
+  const f = vista.fut, cl = vista.ultimaFoto && vista.ultimaFoto.cl, t = performance.now() / 1000; if (!f.estadio) return; tiempoLoco(ctx, cl, f.estadio, t);
+  const ry = f.rayo, q = ry ? (performance.now() - ry.t0) / 1000 : 9;
+  if (ry && ry.cae && q < 0.35) { const S = f.estadio; ctx.save(); ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - q / 0.35)})`; ctx.fillRect(S.x0, S.y0, S.an, S.al); for (const [lw, c] of [[26, 'rgba(150,190,255,0.7)'], [9, '#ffffff']]) { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.beginPath(); let x = ry.x + 120; ctx.moveTo(x, S.y0); for (let k = 1; k <= 7; k++) { const y = S.y0 + (ry.y - S.y0) * k / 7; x = ry.x + (k < 7 ? Math.sin(k * 41.7 + ry.x) * 70 + 120 * (1 - k / 7) : 0); ctx.lineTo(x, y); } ctx.stroke(); } ctx.restore(); }
+}
 export function encima(ctx, vista, estado, dt) {
+  encimaClima(ctx, vista);
   const c = vista.fut.cine;
   if (!c || c.tipo !== 'segada' || c.t < 2.0 || c.t > 4.3 || !estado) return;
   const v = estado.jugadores.find((q) => q.id === c.a);
@@ -589,7 +606,8 @@ export function encima(ctx, vista, estado, dt) {
 }
 
 export function dibujarPantalla(ctx, vista, estado, W, H) {
-  const c = vista.fut.cine;
+  const c = vista.fut.cine, av = vista.fut.avisoClima;
+  if (av && !c) { const q = (performance.now() - av.t0) / 1000; if (q < 2.6) { const [txt, col] = CLIMA[av.k] || ['', '#fff'], a = Math.min(1, q * 6, (2.6 - q) * 3); ctx.save(); ctx.globalAlpha = a; ctx.font = `bold ${Math.min(24, W / 24)}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const an = ctx.measureText(txt).width + 34; ctx.fillStyle = 'rgba(20,20,42,0.82)'; ctx.beginPath(); ctx.roundRect(W / 2 - an / 2, H * 0.27 - 20, an, 40, 20); ctx.fill(); ctx.fillStyle = col; ctx.fillText(txt, W / 2, H * 0.27 + 1); ctx.restore(); } }
   if (!c) return;
   const t = performance.now() / 1000;
   // bandas negras de cine arriba y abajo

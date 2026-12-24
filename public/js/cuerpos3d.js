@@ -22,7 +22,7 @@ const { THREE } = M, m = M.m, PI = Math.PI;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const cl = (x) => Math.max(0, Math.min(1, x)), suave = (x) => { x = cl(x); return x * x * (3 - 2 * x); };
 export const DURA = 18;                                     // segundos que se queda el cuerpo
-const maximo = () => [16, 14, 10, 7, 5][calidad.paso] ?? 10;   // cuántos a la vez, según el móvil
+const maximo = () => [16, 15, 14, 10, 7, 5, 3][calidad.paso] ?? 10;   // cuántos a la vez, según el móvil
 const JUNTAS = ['torso', 'pecho', 'cuello', 'cabeza', 'hombroI', 'codoI', 'munecaI', 'hombroD', 'codoD', 'munecaD', 'musloI', 'rodillaI', 'tobilloI', 'musloD', 'rodillaD', 'tobilloD', 'cadera'];
 const ROJO = 0x8e0b14, ROJO_OSCURO = 0x5c060c;
 
@@ -67,7 +67,7 @@ export function iniciar(vista) {
   manchas.setColorAt(0, _c.setHex(ROJO)); E.mundo.add(gotas, manchas);
   B.C = { gotas, manchas, g: [], mn: [], nM: 0, charcos: [], cuerpos: [], ultimo: new Map(), mio: null, sucio: false };
 }
-const calidadSangre = () => [1, 1, 0.75, 0.55, 0.4][calidad.paso] ?? 0.75;
+const calidadSangre = () => [1, 1, 1, 0.75, 0.55, 0.4, 0.2][calidad.paso] ?? 0.75;
 
 // x, y, z en metros · ang: hacia dónde sale (rad, en el mapa) · abre: cuánto se abre el chorro
 export function sangrar(vista, x, y, z, ang, { n = 14, v = 3.2, abre = 0.7, sube = 1.6, gordo = 1, retardo = 0 } = {}) {

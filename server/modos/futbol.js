@@ -86,6 +86,7 @@ const info = {
       opciones: [{ v: 'azar', t: 'Al azar' }, ...Object.entries(MAPAS).map(([id, m]) => ({ v: id, t: m.nombre }))] },
     { clave: 'poderes', nombre: 'Superpoderes', tipo: 'interruptor', defecto: true },
     { clave: 'cajas', nombre: 'Cajas sorpresa', tipo: 'interruptor', defecto: true },
+    { clave: 'tiempoLoco', nombre: 'Tiempo loco (viento, lluvia…)', tipo: 'interruptor', defecto: true },
     { clave: 'intro', nombre: 'Presentación de los equipos', tipo: 'interruptor', defecto: true },
   ],
   equipos() {
@@ -107,6 +108,8 @@ const mezclar = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) *
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 const azar = (lista) => lista[Math.floor(Math.random() * lista.length)];
+
+const EMPUJA = 2.4;      // cuánto más notan el viento los jugadores que el balón (también en modos/futbol.js del móvil)
 
 class Juego {
   constructor(ajustes, jugadores) {
@@ -146,6 +149,7 @@ class Juego {
     this.balones = [];
     this.crearBalon(this.mapa.ancho / 2, this.mapa.alto / 2, false);
 
+    this.clima = { t: 'sol', dura: 14 + Math.random() * 8, a: 0, f: 0 }; this.fuerza = { x: 0, y: 0 }; this.incli = 0;   // tiempo loco
     this.sujeto = null;   // {j, b}: el portero tiene el balón en las manos
     this.cine = null;     // animaciones especiales (segada, penalti)
 
@@ -549,6 +553,7 @@ class Juego {
       // Movimiento con las reglas compartidas (las mismas que predice el móvil)
       j.mult = (j.sprint > 0 ? 1.8 : 1) * (j.cargando ? 0.6 : 1);
       j.x = c.position.x; j.y = c.position.y; j.vx = c.velocity.x; j.vy = c.velocity.y;
+      j.vx += this.fuerza.x * EMPUJA; j.vy += this.fuerza.y * EMPUJA;      // (lo mismo que predice el móvil)
       pasoJugador(j, e, this.mapa, dts, REGLAS);
       if (escala > 0) Body.setVelocity(c, { x: j.vx, y: j.vy });
       let mascara = CAT.TODO;
@@ -568,6 +573,7 @@ class Juego {
       j.cara = this.elegirCara(j);
     }
 
+    this.pasoClima(dts);
     // --- porteros: atrapan el balón con las manos dentro de su área ---
     if (this.fase === 'juego' && !this.sujeto) {
       for (const j of this.jugadores.values()) {
@@ -607,6 +613,7 @@ class Juego {
         }
       }
       cb.frictionAir = this.mundo.rozamientoBalon(cb.position.x, cb.position.y);
+      if (this.mapa.mojado) cb.frictionAir *= 0.62; if (this.clima.t === 'nieve') cb.frictionAir *= 1.9; if (this.fuerza.x || this.fuerza.y) Body.setVelocity(cb, { x: cb.velocity.x + this.fuerza.x, y: cb.velocity.y + this.fuerza.y });
       const emp = this.mundo.empujeBalon(cb.position.x, cb.position.y);
       if (emp) Body.setVelocity(cb, { x: cb.velocity.x + emp.x, y: cb.velocity.y + emp.y });
       const p = this.mundo.portal(cb, b.radio);
@@ -950,6 +957,31 @@ class Juego {
   // ============================================================
   //  Lo que se manda a los móviles
   // ============================================================
+  // ============================================================
+  //  TIEMPO LOCO: cada rato cambia el tiempo. Y la cubierta del barco, que se inclina
+  //  (fuerza = lo que empuja por paso al balón y, un poco más, a los jugadores)
+  // ============================================================
+  pasoClima(dt) {
+    const c = this.clima, M = this.mapa; let x = 0, y = 0;
+    if (this.ajustes.tiempoLoco && this.fase === 'juego') {
+      c.dura -= dt;
+      if (c.dura <= 0) {
+        const antes = c.t; c.t = antes !== 'sol' ? 'sol' : azar(['viento', 'viento', 'lluvia', 'lluvia', 'nieve', 'niebla', 'tormenta', 'calor']); c.dura = c.t === 'sol' ? 9 + Math.random() * 9 : 13 + Math.random() * 8; c.a = Math.random() * Math.PI * 2; c.rayo = 3 + Math.random() * 3;
+        M.mojado = c.t === 'lluvia' || c.t === 'tormenta'; this.eventos.push({ t: 'clima', c: c.t });
+      }
+      if (c.t === 'viento') { c.f = 0.045 * (0.55 + 0.45 * Math.sin(this.reloj * 1.3)); x += Math.cos(c.a) * c.f; y += Math.sin(c.a) * c.f * 0.7; }
+      if (c.t === 'tormenta' && (c.rayo -= dt) <= 0) {
+        // un rayo: avisa con un círculo y a los 1,3 s cae (tira el balón y a quien esté)
+        if (!c.obj) { const b = this.balones[0].cuerpo.position; c.obj = { x: clamp01(0.08 + 0.84 * Math.random()) * M.ancho, y: (0.12 + 0.76 * Math.random()) * M.alto }; if (Math.random() < 0.5) { c.obj.x = Math.max(120, Math.min(M.ancho - 120, b.x + (Math.random() - 0.5) * 320)); c.obj.y = Math.max(90, Math.min(M.alto - 90, b.y + (Math.random() - 0.5) * 260)); } c.rayo = 1.3; this.eventos.push({ t: 'rayoAviso', x: r1(c.obj.x), y: r1(c.obj.y) }); }
+        else { const o = c.obj; c.obj = null; c.rayo = 3.5 + Math.random() * 3; this.eventos.push({ t: 'rayoCae', x: r1(o.x), y: r1(o.y) }); const lanza = (cu, k) => { const dx = cu.position.x - o.x, dy = cu.position.y - o.y, d = Math.hypot(dx, dy) || 1; if (d < 150) { Body.setVelocity(cu, { x: dx / d * k, y: dy / d * k }); return true; } return false; }; for (const b of this.balones) if (!this.sujeto || this.sujeto.b !== b) lanza(b.cuerpo, 13); for (const j of this.jugadores.values()) if (j.z < 30 && lanza(j.cuerpo, 9)) j.aturdido = Math.max(j.aturdido, 0.9); }
+      }
+    }
+    if (M.brisa) x += M.brisa * Math.sin(this.reloj * 0.42) * (0.6 + 0.4 * Math.sin(this.reloj * 1.7));
+    if (M.inclina) { const k = Math.sin(this.reloj * 0.62) * 0.75 + Math.sin(this.reloj * 0.27 + 1) * 0.25; this.incli = k; x += k * M.inclina; y += Math.sin(this.reloj * 0.45) * M.inclina * 0.35; }
+    if (this.fase !== 'juego') { x = 0; y = 0; }
+    this.fuerza.x = x; this.fuerza.y = y;
+  }
+
   datosIniciales() {
     return {
       modo: 'futbol',
@@ -1002,6 +1034,7 @@ class Juego {
       cj: this.cajas.map((k) => ({ id: k.id, x: r1(k.x), y: r1(k.y) })),
       mt: this.murosTemp.map((m) => ({ x: r1(m.x), y: r1(m.y), w: m.w, h: m.h, e: m.equipo })),
       cine: this.cineParaEnviar(),
+      cl: { t: this.clima.t, x: Math.round(this.fuerza.x * 1e4) / 1e4, y: Math.round(this.fuerza.y * 1e4) / 1e4, i: r2(this.incli) },
     };
   }
 

@@ -104,11 +104,19 @@ function personajes(vista, estado, f, dt, t) {
     const obj = fijo !== null && fijo !== undefined ? fijo : vel > 35 ? Math.atan2(p.vy, p.vx) : a; a = corto(a + corto(obj - a) * Math.min(1, dt * (fijo != null ? 16 : 12))); B.giros.set(p.id, a); g.rotation.y = -a;
     const aire = (pm ? pm.suelo === null : d.su < 0);
     if (!u.propio) { M.animarPersonaje(g, aire || d.q ? 0 : vel / 40, dt); if (aire) saltando(u, pm ? pm.vz : d.vz || 0); else if ((pm ? pm.empujon > 0 : d.em) && u.J) { u.J.torso.rotation.z = -0.5; u.J.hombroI.rotation.z = -0.9; u.J.hombroD.rotation.z = -0.9; } }
+    if (op.cristal) { const dc = Math.hypot(m(p.x) - cam.x, m(p.y) - cam.z, m(p.z || 0) + 1 - cam.y), di = soyYo ? 0 : B.dist; transparente(g, soyYo ? (op.cristalYo ? Math.max(0.28, Math.min(1, (dc - 1.1) / 1.5)) : 1) : dc < di - 0.3 ? Math.max(0.16, Math.min(1, (dc - 1.6) / 2.2)) : 1); }
     op.postura?.(vista, g, p, d, dt, t, soyYo); if (u.real) u.real.actualizar?.();
     if (u.sombra) { const z = sueloBan(mapa, p.x, p.y, (p.z || 0) + 10); u.sombra.position.set(m(p.x), m(z) + 0.025, m(p.y)); u.sombra.scale.setScalar(Math.max(0.4, 1 - ((p.z || 0) - z) / 320)); }
     if (u.nombreSp && u.nombreSp.isSprite) { const c = E.camera.position, q = c.distanceTo(g.position); if (!u.nomEsc) u.nomEsc = u.nombreSp.scale.clone(); u.nombreSp.scale.copy(u.nomEsc).multiplyScalar(Math.max(0.35, Math.min(2.4, q / 7))); }
   }
   for (const [id, g] of B.modelos) if (!vistos.has(id)) { quitar(vista, g); B.modelos.delete(id); }
+}
+// Poner un personaje medio transparente (k = 1: normal). Los materiales se copian solo si hace falta
+export function transparente(g, k) {
+  const u = g.userData; if (k > 0.985) { if (u.crist) { g.traverse((o) => { if (o.userData.matN) o.material = o.userData.matN; }); u.crist = false; } return; }
+  const copia = (q) => { const n = q.clone(); n.transparent = true; n.userData.op0 = q.opacity ?? 1; return n; };
+  if (!u.crist) { u.crist = true; g.traverse((o) => { if (!o.material || o.isSprite) return; if (!o.userData.matN) { o.userData.matN = o.material; o.userData.matC = Array.isArray(o.material) ? o.material.map(copia) : copia(o.material); } o.material = o.userData.matC; }); }
+  if (Math.abs((u.cristK ?? -1) - k) < 0.02) return; u.cristK = k; g.traverse((o) => { if (o.userData.matC && !o.isSprite) for (const q of Array.isArray(o.userData.matC) ? o.userData.matC : [o.userData.matC]) q.opacity = q.userData.op0 * k; });
 }
 function quitar(vista, g) { const E = vista.ban.E; E.mundo.remove(g); if (g.userData.sombra) E.mundo.remove(g.userData.sombra); vista.ban.op.alQuitar?.(vista, g); }
 export function saltando(u, vz) { const J = u.J; if (!J) return; const s = Math.max(-1, Math.min(1, vz / 500)); J.hombroI.rotation.set(-0.5, 0, 1.3 + s * 0.8); J.hombroD.rotation.set(0.5, 0, 1.0 + s * 0.8); J.codoI.rotation.z = J.codoD.rotation.z = 0.5; J.musloI.rotation.z = 0.7 + s * 0.3; J.rodillaI.rotation.z = -1.0 - s * 0.3; J.musloD.rotation.z = -0.1 + s * 0.3; J.rodillaD.rotation.z = -0.75; }
@@ -128,8 +136,10 @@ export function camara(vista, yo, yoD, dt, t, estado) {
     B.dist = L < B.dist * 40 ? L / 40 : B.dist + (L / 40 - B.dist) * Math.min(1, dt * 5);
     _q.set(m(hx + _d.x * B.dist * 40), m(hz + _d.z * B.dist * 40), m(hy + _d.y * B.dist * 40)); if (op.dentro) { const g = 0.35; _q.x = Math.max(g, Math.min(m(mapa.ancho) - g, _q.x)); _q.z = Math.max(g, Math.min(m(mapa.alto) - g, _q.z)); }
     B.camLejos = B.dist > (B.camLejos === false ? 1.15 : 0.95);
+    // con una pared detrás la cámara se queda pegada: entonces sube y mira hacia abajo
+    const falta = op.sube ? Math.max(0, Math.min(1, (op.sube - B.dist) / op.sube)) : 0; B.subo = (B.subo || 0) + (falta - (B.subo || 0)) * Math.min(1, dt * 6); if (B.subo > 0.01) _q.y = Math.min(_q.y + B.subo * (op.subeM || 2.4), op.techo || 99);
     if (!B.camV || B.camV.distanceTo(_q) > 6) B.camV = _q.clone(); else B.camV.lerp(_q, Math.min(1, dt * 26));
-    E.camera.position.copy(B.camV); E.camera.rotation.set(incl, -giro - Math.PI / 2, 0);
+    E.camera.position.copy(B.camV); E.camera.rotation.set(incl - B.subo * (op.subeG || 0.62), -giro - Math.PI / 2, 0);
   }
   if (B.temblor > 0) { B.temblor = Math.max(0, B.temblor - dt * 1.8); const k = B.temblor * 0.16; E.camera.position.x += (Math.random() - 0.5) * k; E.camera.position.y += (Math.random() - 0.5) * k; E.camera.position.z += (Math.random() - 0.5) * k; }
   const fov = (op.fov || 66) - (op.zoom ? op.zoom(vista, yoD) : 0); if (Math.abs(E.camera.fov - fov) > 0.1) { E.camera.fov += (fov - E.camera.fov) * Math.min(1, dt * 10); E.camera.updateProjectionMatrix(); }

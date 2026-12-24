@@ -63,9 +63,38 @@ function feria() {
     giros: [{ x: 900, y: 750, r: 235, w: 0.95 }, { x: 420, y: 1010, r: 105, w: -1.7 }, { x: 1350, y: 330, r: 105, w: 1.7 }] };
 }
 
+function nieve() {
+  const cajas = [
+    // el árbol gigante en medio de la pista de hielo (que gira) y las casas
+    B(900, 750, 90, 90, 'arbolG', 330), B(330, 300, 230, 170, 'casaN', 170, 0, { v: 0 }), B(1450, 260, 240, 180, 'casaN', 170, 0, { v: 1 }), B(1500, 1240, 230, 180, 'casaN', 170, 0, { v: 3 }),
+    // fuertes de nieve
+    B(420, 640, 240, 34, 'muroN', 46), B(300, 730, 34, 150, 'muroN', 46), B(540, 560, 34, 120, 'muroN', 46), B(1340, 860, 240, 34, 'muroN', 46), B(1460, 770, 34, 150, 'muroN', 46), B(1220, 940, 34, 120, 'muroN', 46),
+    B(860, 250, 220, 34, 'muroN', 46), B(960, 330, 34, 130, 'muroN', 46), B(820, 1300, 220, 34, 'muroN', 46), B(720, 1220, 34, 130, 'muroN', 46),
+    // mirador con rampa de nieve y bloques de hielo para trepar
+    B(300, 1210, 240, 200, 'tarimaN', 140, 126), B(505, 1210, 180, 100, 'rampaN', 140, 0, { f: 'x-' }), B(1140, 560, 90, 90, 'cuboH', 46), B(1190, 510, 80, 80, 'cuboH', 92), B(660, 980, 90, 90, 'cuboH', 46), B(610, 1040, 80, 80, 'cuboH', 92),
+    B(690, 420, 60, 60, 'muneco', 90, 0, { v: 0 }), B(1130, 1120, 60, 60, 'muneco', 90, 0, { v: 1 }), B(1690, 560, 60, 60, 'muneco', 90, 0, { v: 2 }), B(130, 960, 44, 44, 'abetoN', 240), B(1700, 960, 44, 44, 'abetoN', 240), B(1130, 130, 44, 44, 'abetoN', 240), B(620, 150, 44, 44, 'abetoN', 240),
+    B(620, 760, 30, 30, 'farolN', 130), B(1190, 740, 30, 30, 'farolN', 130), B(900, 460, 30, 30, 'farolN', 130), B(900, 1060, 30, 30, 'farolN', 130),
+    B(900, 1160, 170, 80, 'trineo', 58, 0, { mov: 1 }), B(1640, 760, 170, 80, 'trineo', 58, 0, { mov: 1 }) ];
+  const a = cajas.length - 2, b = cajas.length - 1;
+  return { cajas, moviles: [{ i: a, x0: 900, y0: 1170, ax: 330, ay: 0, w: 0.8, f: 0 }, { i: b, x0: 1650, y0: 780, ax: 0, ay: 210, w: 1, f: 1 }], muelles: [{ x: 1080, y: 420, r: 46, v: 840 }, { x: 300, y: 1020, r: 46, v: 820 }, { x: 1260, y: 1320, r: 46, v: 840 }], barro: [], cintas: [], giros: [{ x: 900, y: 750, r: 255, w: 0.7 }] };
+}
+function acuatico() {
+  const cajas = [
+    B(300, 280, 210, 210, 'torreA', 140, 126, { v: 0 }), B(505, 280, 200, 110, 'rampaA', 140, 0, { f: 'x-' }), B(1500, 1220, 210, 210, 'torreA', 140, 126, { v: 1 }), B(1295, 1220, 200, 110, 'rampaA', 140, 0, { f: 'x+' }),
+    B(900, 750, 130, 130, 'flota', 40, 0, { v: 2 }), B(760, 640, 90, 90, 'flota', 30, 0, { v: 0 }), B(1040, 860, 90, 90, 'flota', 30, 0, { v: 1 }), B(1030, 640, 80, 80, 'flota', 52, 0, { v: 4 }), B(770, 860, 80, 80, 'flota', 52, 0, { v: 3 }),
+    B(1240, 330, 300, 60, 'tubo', 58, 0, { v: 0 }), B(560, 1230, 300, 60, 'tubo', 58, 0, { v: 1 }), B(380, 720, 60, 260, 'tubo', 58, 0, { v: 3 }), B(1420, 780, 60, 260, 'tubo', 58, 0, { v: 4 }),
+    B(900, 160, 110, 90, 'socor', 110), B(900, 1350, 110, 90, 'socor', 110), B(170, 1060, 60, 130, 'tumbona', 22, 0, { v: 0 }), B(270, 1060, 60, 130, 'tumbona', 22, 0, { v: 2 }), B(1530, 420, 60, 130, 'tumbona', 22, 0, { v: 1 }), B(1630, 420, 60, 130, 'tumbona', 22, 0, { v: 3 }), B(220, 1180, 30, 30, 'sombri', 110, 0, { v: 0 }), B(1580, 530, 30, 30, 'sombri', 110, 0, { v: 1 }),
+    B(900, 440, 120, 90, 'patoG', 80, 0, { mov: 1 }), B(900, 1080, 120, 90, 'patoG', 80, 0, { mov: 1 }) ];
+  const a = cajas.length - 2, b = cajas.length - 1;
+  return { cajas, moviles: [{ i: a, x0: 860, y0: 420, ax: 260, ay: 0, w: 0.8, f: 0 }, { i: b, x0: 940, y0: 1090, ax: 260, ay: 0, w: 0.8, f: 3.1 }], muelles: [{ x: 620, y: 560, r: 46, v: 840 }, { x: 1190, y: 960, r: 46, v: 840 }, { x: 1660, y: 180, r: 46, v: 900 }, { x: 140, y: 1340, r: 46, v: 900 }],
+    barro: [{ x: 900, y: 750, r: 235 }, { x: 560, y: 1000, r: 105 }, { x: 1240, y: 520, r: 105 }], cintas: [{ x: 110, y: 640, w: 100, h: 560, dx: 0, dy: 240 }, { x: 1690, y: 860, w: 100, h: 560, dx: 0, dy: -240 }], giros: [{ x: 640, y: 190, r: 95, w: 1.7 }, { x: 1160, y: 1330, r: 95, w: -1.7 }] };
+}
+
 const MAPAS = {
   granja: { nombre: 'Granja', crear: granja, tema: { cielo: '#bfe3f5', cieloArriba: '#3f93d9', horizonte: '#fbe9c4', montes: 0x7f9a56, suelo: '#8fb85a', nieblaCerca: 60, nieblaLejos: 190, luz: 0xffefcc, sol: [0.55, 0.62, 0.35] } },
   feria: { nombre: 'Feria', crear: feria, tema: { cielo: '#ffc7a3', cieloArriba: '#5c57b0', horizonte: '#ffdca8', montes: 0x8a6f8e, suelo: '#d8b98a', nieblaCerca: 60, nieblaLejos: 190, luz: 0xffd9a0, sol: [-0.6, 0.5, 0.45] } },
+  nieve: { nombre: 'Pueblo nevado', crear: nieve, tema: { cielo: '#c9d8f0', cieloArriba: '#5a78b8', horizonte: '#ffe0d0', montes: 0xb8c4d8, suelo: '#eaf2fc', nieblaCerca: 55, nieblaLejos: 180, luz: 0xffe6cc, sol: [-0.5, 0.5, 0.45] } },
+  acuatico: { nombre: 'Parque acuático', crear: acuatico, tema: { cielo: '#a9e0f7', cieloArriba: '#2f8fe0', horizonte: '#fff3d6', montes: 0x7fb8a0, suelo: '#fff0d0', nieblaCerca: 70, nieblaLejos: 220, luz: 0xfff4dc, sol: [0.45, 0.8, 0.35] } },
 };
 
 function construirMapa(id, n) {

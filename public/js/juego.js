@@ -26,6 +26,7 @@ import { AnimPersonaje, dibujarPersonaje, estrella } from './personaje.js';
 import { hayMunecos, prepararMunecos, dibujarMuneco } from './munecos.js';
 const PPM = 82;   // unidades del mapa por metro del muñeco 3D
 import { DURACION_EMOTE } from './emotes.js';
+import { calidad } from './calidad.js';
 import { sonido, vibrar } from './audio.js';
 import { pasoJugador, moverYChocar } from './compartido/fisica.mjs';
 import * as modoPruebas from './modos/pruebas.js';
@@ -65,7 +66,9 @@ export class VistaJuego {
     window.addEventListener('orientationchange', () => { for (const ms of [60, 300, 800]) setTimeout(() => this.ajustarTamano(), ms); });
   }
 
-  empezar(init, miId) {
+  /** espectador (torneo): miId es el de quien estoy mirando */
+  empezar(init, miId, espectador = false) {
+    this.espectador = espectador;
     this.init = init;
     this.mapa = init.mapa;
     this.extrasChoque = [];
@@ -87,7 +90,7 @@ export class VistaJuego {
     this.ultimaFoto = null;
     // la capa 3D solo la enseñan los modos en primera persona
     document.getElementById('lienzo3d')?.classList.add('oculto');
-    window.soltarMirar3d?.(); this.trasSala = null; for (const id of ['inventario', 'mirar-otro', 'topo-panel', 'as-barra', 'as-tienda', 'as-inv']) document.getElementById(id)?.remove();
+    window.soltarMirar3d?.(); this.trasSala = null; for (const id of ['inventario', 'mirar-otro', 'topo-panel', 'as-barra', 'as-tienda', 'as-inv', 'atraco-plan']) document.getElementById(id)?.remove();
     this.secreto = null;
     this.modo.iniciar?.(this);
     // "generación": si se empieza otra partida, el bucle viejo se para solo
@@ -100,17 +103,18 @@ export class VistaJuego {
   }
 
   parar() { this.corriendo = false; }
+  verA(id) { if (!this.espectador || !id) return; this.miId = id; this.pred = null; this.historial = []; if (this.ban) { this.ban.sitio = -1; this.ban.camV = null; this.ban.zCam = null; } }
 
   actualizarSala(sala) {
     this.jugadoresSala = new Map(sala.jugadores.map((j) => [j.id, j]));
     this.trasSala?.();
     this.coloresEquipo = new Map(sala.modoInfo.equipos.map((e) => [e.id, e.color]));
-    this.pausa = sala.pausa;
+    this.pausa = sala.pausa || !!(sala.tuto && sala.tuto.length);
     this.records = sala.records || {};
   }
 
   ajustarTamano() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, calidad.cfg.dos || 2); this.paso2d = calidad.paso;
     this.ancho = this.canvas.clientWidth;
     this.alto = this.canvas.clientHeight;
     this.canvas.width = Math.round(this.ancho * dpr);
@@ -169,6 +173,7 @@ export class VistaJuego {
   reconciliar(foto, ahora) {
     const yo = foto.mapa.get(this.miId);
     if (!yo) { this.pred = null; return; }
+    if (this.espectador) { this.pred = null; const M = this.ban && this.ban.mira, r = yo.r ?? yo.gi; if (M && ['bandera', 'royale', 'atraco'].includes(this.init.modo) && typeof r === 'number') { M.giro = r; if (typeof yo.p === 'number') M.incl = yo.p; } return; }
     if (!this.pred) { this.pred = this.crearPrediccion(yo); this.historial = []; return; }
     const p = this.pred;
     this.yoServidor = yo;
@@ -373,6 +378,9 @@ export class VistaJuego {
   bucle(ahora, gen) {
     if (!this.corriendo || gen !== this.generacion) return;
     requestAnimationFrame((t) => this.bucle(t, gen));
+    // «Muy bajo»: la mitad de imágenes por segundo (la partida va igual de rápida)
+    const tope = calidad.cfg.fps; if (tope && ahora - this.ultimoFrame < 1000 / tope - 6) return;
+    if (this.paso2d !== calidad.paso) this.ajustarTamano();
     const dtMs = Math.min(100, ahora - this.ultimoFrame);
     this.ultimoFrame = ahora;
     this.avanzarPrediccion(dtMs);
@@ -407,6 +415,7 @@ export class VistaJuego {
     this.escala = escala;
     ctx.save();
     ctx.translate(W / 2, H / 2 + ((margenArriba - margenAbajo) / 2) * escala);
+    const lad = this.modo.ladear?.(this); if (lad) { ctx.rotate(lad); ctx.scale(1 + Math.abs(lad) * 0.4, 1 + Math.abs(lad) * 0.4); }
     if (this.temblor > 0) {
       ctx.translate((Math.random() - 0.5) * this.temblor, (Math.random() - 0.5) * this.temblor);
       this.temblor = Math.max(0, this.temblor - dt * 40);

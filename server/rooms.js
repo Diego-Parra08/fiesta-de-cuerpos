@@ -16,6 +16,9 @@ const { Campeonato } = require('./campeonato');
 const { Empaquetador } = require('./empaquetar');
 const { crearCerebros } = require('./bots');
 const { sortearFiesta, ajustesFiesta } = require('./fiesta');
+const { PERSONAS, NIVELES, azar } = require('./bots/personas');
+const { Retos } = require('./retos');
+const { Torneo, sePuede } = require('./torneo');
 
 const MAX_JUGADORES = 10;
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sin I ni O para no confundir con 1 y 0
@@ -81,6 +84,11 @@ class Sala {
     this.partidasNoche = 0;
     this.campeonNoche = null;    // cuando el admin cierra la noche: la clasificación final
     this.fiesta = null;          // MODO FIESTA: { modos, i, fase, puntos, tSig } (ver server/fiesta.js)
+    this.torneo = null;          // TORNEO con eliminatorias (ver server/torneo.js)
+    this.nivelBots = 'normal';   // facil | normal | dificil
+    this.conRetos = true;        // retos secretos (se quitan en Ajustes)
+    this.retos = null;
+    this.viendoTuto = new Map(); // quién está viendo el tutorial: la partida espera (id -> hasta cuándo)
     this.timerBorrarSala = null;
   }
 
@@ -106,7 +114,7 @@ class Sala {
       pausa: this.pausa,
       modo: this.modo,
       ajustes: this.ajustes,
-      carasPandilla: !!this.carasPandilla,
+      carasPandilla: !!this.carasPandilla, nivelBots: this.nivelBots, conRetos: this.conRetos, tuto: this.fase === 'partida' ? [...this.viendoTuto.keys()] : [],
       catalogo: CATALOGO_PUBLICO,
       colores: COLORES,
       // ms que faltan para empezar (cuando todos han dado a "¡TODO LISTO!")
@@ -118,7 +126,7 @@ class Sala {
         tipo: info.tipo || (this.equiposDelModo().length ? 'equipos' : 'individual'),
         pistaGrupos: info.pistaGrupos || null, eligenEquipo: !!info.eligenEquipo,
         ajustes: info.ajustes,
-        minJugadores: info.minJugadores, bots: !!info.bots,
+        minJugadores: info.minJugadores, bots: !!info.bots, botones: info.botones, volante: !!info.volante, torneo: sePuede(this.modo),
         personajes: info.personajes || null, tituloPersonajes: info.tituloPersonajes || null,
       },
       jugadores: this.jugadores.map((j) => ({
@@ -134,7 +142,7 @@ class Sala {
         personaje: (j.persModo || {})[this.modo] || null,
         portero: j.portero, bot: !!j.bot,
       })),
-      fiesta: this.fiestaPublica(),
+      fiesta: this.fiestaPublica(), torneo: this.torneo ? this.torneo.publico((id) => this.jugador(id)?.nombre || '(se fue)') : null,
       resultados: this.resultados,
       campeonato: this.campeonato ? this.campeonato.publico((id) => this.jugador(id)?.nombre || '(se fue)') : null,
       records: this.records,
@@ -159,6 +167,8 @@ class Sala {
     for (const id of participantes) if (ganados[id] === undefined) ganados[id] = 1;
     // +1 por premio (los anti-premios, como Turista, no dan puntos)
     for (const p of res.premios || []) if (p.id && !p.anti && ganados[p.id] !== undefined) ganados[p.id] += 1;
+    // y +2 a quien haya cumplido su reto secreto
+    for (const q of res.retos || []) if (q.ok && ganados[q.id] !== undefined) ganados[q.id] += q.pts;
     for (const [id, pts] of Object.entries(ganados)) {
       const j = this.jugador(id);
       if (!j || j.bot) continue;
@@ -224,7 +234,7 @@ class Sala {
     this.conectar(j, socket);
     this.revisarListos();   // alguien nuevo: hay que esperarle
     // En un campeonato, quien llega a mitad de partido mira (no está en el calendario)
-    if (this.fase === 'partida' && this.juego && !this.campeonato) this.juego.anadirJugador(this.datosJuego(j));
+    if (this.fase === 'partida' && this.juego && !this.campeonato && !this.torneo) this.juego.anadirJugador(this.datosJuego(j));
     return j;
   }
 
@@ -233,13 +243,17 @@ class Sala {
   anadirBot() {
     if (this.fase !== 'vestibulo') return 'Los bots se añaden en el vestíbulo';
     if (this.jugadores.length >= MAX_JUGADORES) return 'La sala está llena (10 jugadores)';
-    let n = 1; while (this.jugadores.some((j) => mismoNombre(j.nombre, `Bot ${n}`))) n++;
+    const pe = azar(PERSONAS.filter((q) => !this.jugadores.some((j) => mismoNombre(j.nombre, q.nombre))));
     const j = {
-      id: nuevoId(), ficha: fichaAleatoria(), nombre: `Bot ${n}`, bot: true, color: this.colorLibre(), sombrero: 'ninguno', cara: 'ninguno', quien: null, conCara: false,
-      traje: 'robot', baile: null, listo: false, emotes: [...EMOTES_DEFECTO], tEmote: 0, tChat: 0, voto: null, personaje: null, portero: false, equipo: null, conectado: true, socketId: null, timerBorrar: null,
+      id: nuevoId(), ficha: fichaAleatoria(), nombre: pe.nombre, bot: true, persona: pe, color: this.colorLibre(), sombrero: pe.sombrero || 'ninguno', cara: pe.cara || 'ninguno', quien: null, conCara: false,
+      traje: pe.traje || null, baile: null, listo: false, emotes: [...EMOTES_DEFECTO], tEmote: 0, tChat: 0, voto: null, personaje: null, portero: false, equipo: null, conectado: true, socketId: null, timerBorrar: null,
     };
+    this.hablaBot(j, azar(pe.frases));
     this.jugadores.push(j); this.colocarEnEquipo(j); return null;
   }
+
+  // los bots dicen cosas en el chat de la sala
+  hablaBot(j, texto) { if (!texto) return; const m = { id: Date.now() + Math.random(), de: j.id, nombre: j.nombre, color: j.color, texto, t: Date.now() }; this.chat.push(m); while (this.chat.length > MAX_CHAT) this.chat.shift(); this.io.to(this.codigo).emit('chat', m); }
 
   conectar(j, socket) {
     // Si había otro socket "viejo" con este jugador (cambio de wifi a datos...), lo echamos
@@ -261,13 +275,13 @@ class Sala {
     const admin = this.jugador(this.adminId);
     if (!admin || !admin.conectado) this.adminId = j.id;
     // Si hay partida en marcha, le mandamos el mapa para que pueda verla
-    if (this.fase === 'partida' && this.juego) { socket.emit('inicio', this.juego.datosIniciales()); }
+    if (this.fase === 'partida' && this.juego) { socket.emit('inicio', { ...this.juego.datosIniciales(), participantes: this.participantes }); this.retos?.mandar(j); }
   }
 
   desconectar(j, socketId) {
     if (j.socketId !== socketId) return; // ya se reconectó con otro socket
     j.conectado = false;
-    j.socketId = null;
+    j.socketId = null; this.viendoTuto.delete(j.id);
     if (this.adminId === j.id) this.pasarAdmin();
     this.revisarListos();   // si se va alguien, quizá ya están todos listos
     j.timerBorrar = setTimeout(() => {
@@ -290,6 +304,7 @@ class Sala {
     clearTimeout(j.timerBorrar);
     this.jugadores = this.jugadores.filter((x) => x.id !== id);
     if (this.juego) this.juego.quitarJugador(id);
+    this.viendoTuto.delete(id); this.torneo?.quitar(id);
     if (this.adminId === id) { this.adminId = null; this.pasarAdmin(); }
     if (!this.jugadores.some((x) => !x.bot)) this.gestor.borrarSala(this.codigo);
     else this.revisarListos();
@@ -400,8 +415,10 @@ class Sala {
     } else {
       this.campeonato = null;
     }
-    this.juego = new def.Juego(this.ajustes, participantes.map((j) => this.datosJuego(j)));
-    this.cerebros = crearCerebros(this.modo, this.juego, participantes.filter((j) => j.bot).map((j) => j.id));
+    if (this.torneo) { const l = new Map(this.torneo.juegan().map((q) => [q.id, q.lado])); participantes = this.jugadores.filter((j) => l.has(j.id) && j.conectado); const eq = this.equiposDelModo(); for (const j of participantes) if (l.get(j.id) !== null && eq[l.get(j.id)]) j.equipo = eq[l.get(j.id)].id; this.ladosTorneo = l; if (participantes.length < 2) return 'No quedan jugadores para seguir el torneo'; }
+    this.juego = new def.Juego({ ...this.ajustes, nivelBots: this.nivelBots }, participantes.map((j) => this.datosJuego(j)));
+    this.cerebros = crearCerebros(this.modo, this.juego, participantes.filter((j) => j.bot).map((j) => j.id), { nivel: this.nivelBots, personas: new Map(participantes.filter((j) => j.bot).map((j) => [j.id, j.persona])), botones: def.info.botones, emote: (id, em) => this.io.to(this.codigo).emit('emote', { de: id, id: em }) });
+    this.retos = this.conRetos && participantes.length > 1 ? new Retos(this, participantes, def.info) : null; this.viendoTuto.clear();
     this.fase = 'partida';
     this.pausa = false;
     this.resultados = null;
@@ -409,7 +426,8 @@ class Sala {
     this.cancelarCuenta();
     this.campeonNoche = null;
     this.participantes = participantes.map((j) => j.id);
-    this.io.to(this.codigo).emit('inicio', this.juego.datosIniciales());
+    this.io.to(this.codigo).emit('inicio', { ...this.juego.datosIniciales(), participantes: this.participantes });
+    for (const j of participantes) this.retos?.mandar(j);
 
     // Bucle con "paso fijo": aunque setInterval se retrase un poco,
     // la física siempre avanza en trozos exactos de 1/60 s.
@@ -421,9 +439,11 @@ class Sala {
       acumulado += Math.min(ahora - ultimo, 250);
       ultimo = ahora;
       while (acumulado >= PASO_MS) {
-        if (!this.pausa) { if (this.cerebros) this.cerebros.actualizar(PASO_MS / 1000); this.juego.actualizar(PASO_MS / 1000); }
+        if (!this.pausa && !this.viendoTuto.size) { if (this.cerebros) this.cerebros.actualizar(PASO_MS / 1000); this.juego.actualizar(PASO_MS / 1000); this.retos?.paso(PASO_MS / 1000); }
         acumulado -= PASO_MS;
       }
+      // nadie puede tener a los demás esperando más de la cuenta
+      if (this.viendoTuto.size) { let q = false; for (const [id, fin] of this.viendoTuto) if (ahora > fin) { this.viendoTuto.delete(id); q = true; } if (q) this.enviarSala(); }
       if (ahora - ultimoEnvio >= ENVIO_MS - 5) { // -5: margen porque setInterval no es exacto
         ultimoEnvio = ahora;
         this.enviarEstado();
@@ -456,6 +476,8 @@ class Sala {
     this.bucle = null;
     this.resultados = this.juego.resultados();
     if (this.campeonato) this.campeonato.registrar(this.resultados);
+    if (this.retos) this.resultados.retos = this.retos.cerrar(this.resultados.ranking); this.retos = null; this.viendoTuto.clear();
+    { const bots = this.jugadores.filter((j) => j.bot && (this.participantes || []).includes(j.id)); if (bots.length) { const j = azar(bots), rk = this.resultados.ranking || []; this.hablaBot(j, azar(rk.length > 1 && rk[0].includes(j.id) ? j.persona.gana : j.persona.pierde)); } }
     this.apuntarNoche(this.resultados, this.participantes || []);
     // Récord de la sala
     if (typeof this.resultados.puntuacion === 'number') {
@@ -469,6 +491,7 @@ class Sala {
     this.fase = 'resultados';
     this.pausa = false;
     if (this.fiesta) this.fiestaTrasPartida();
+    if (this.torneo) this.torneoTrasPartida();
     this.enviarSala();
   }
 
@@ -509,7 +532,30 @@ class Sala {
       tabla: this.jugadores.filter((j) => f.puntos[j.id]).map((j) => ({ id: j.id, nombre: j.nombre, ...f.puntos[j.id] })).sort((a, b) => b.puntos - a.puntos || b.victorias - a.victorias) };
   }
 
+  // ============================================================
+  //  TORNEO: eliminatorias con el modo elegido, hasta que quede uno
+  // ============================================================
+  empezarTorneo() {
+    if (this.fase !== 'vestibulo' || this.fiesta) return 'Ya hay una partida en marcha';
+    if (!sePuede(this.modo)) return 'Con este modo no se puede hacer torneo: elige otro';
+    const info = MODOS[this.modo].info, ids = this.jugadores.filter((j) => j.conectado && (!j.bot || info.bots)).map((j) => j.id);
+    if (ids.length < 3) return `Hacen falta al menos 3 jugadores${info.bots ? ' (puedes añadir bots)' : ''}`;
+    if (this.modo === 'royale') this.ajustes.equipos = 0; if (this.modo === 'futbol') this.ajustes.campeonato = false;
+    if (info.fiesta) { const c = ajustesFiesta(this.modo, ids.length); for (const [k, v] of Object.entries(c)) if (k !== 'submodo' && k !== 'mapa' && k !== 'circuito') this.ajustes[k] = v; }      // partidas cortas
+    this.torneo = new Torneo(this.modo, ids, (info.tipo || (this.equiposDelModo().length ? 'equipos' : 'individual')) === 'equipos');
+    this.quitarListos(); this.torneoCuenta(9000); return null;
+  }
+  torneoCuenta(ms) { const t = this.torneo; clearTimeout(t.timer); t.tSig = Date.now() + ms; t.timer = setTimeout(() => { if (this.torneo === t) { this.torneoJugar(); this.enviarSala(); } }, ms); }
+  torneoJugar() {
+    const t = this.torneo; if (!t || this.fase === 'partida' || t.fase === 'fin') return 'Todavía no'; clearTimeout(t.timer);
+    for (const j of this.jugadores) if (!j.conectado) t.quitar(j.id);
+    this.fase = 'vestibulo'; t.fase = 'juego'; const error = this.empezar(); if (error) { this.io.to(this.codigo).emit('aviso', error); this.torneoParar(); return error; } return null;
+  }
+  torneoTrasPartida() { const t = this.torneo; if (t.fase !== 'juego') return; t.apuntar(this.resultados.ranking, this.ladosTorneo); if (t.campeon) { t.fase = 'fin'; for (const id of t.campeon) { const n = this.noche[id]; if (n) n.puntos += 5; } } else { t.fase = 'entre'; this.torneoCuenta(16000); } }
+  torneoParar() { const t = this.torneo; if (!t) return; clearTimeout(t.timer); this.torneo = null; }
+
   volverAlVestibulo() {
+    this.torneoParar();
     const f = this.fiesta; this.fiesta = null; if (f) clearTimeout(f.timer);
     if (this.fase === 'partida') this.terminar();
     if (f) { this.fiesta = f; this.fiestaParar(); }
@@ -530,7 +576,7 @@ class Sala {
   destruir() {
     clearInterval(this.bucle);
     this.cancelarCuenta();
-    if (this.fiesta) clearTimeout(this.fiesta.timer);
+    if (this.fiesta) clearTimeout(this.fiesta.timer); if (this.torneo) clearTimeout(this.torneo.timer);
     if (this.juego) this.juego.destruir();
     for (const j of this.jugadores) clearTimeout(j.timerBorrar);
     clearTimeout(this.timerBorrarSala);
@@ -758,6 +804,7 @@ class GestorSalas {
       const ahora = Date.now();
       if (ahora - j.tEmote < 1500) return;
       j.tEmote = ahora;
+      s.retos?.emote(j.id, id);
       this.io.to(s.codigo).emit('emote', { de: j.id, id });
     });
 
@@ -802,6 +849,7 @@ class GestorSalas {
     socket.on('accion', (datos) => {
       const s = this.salaDe(socket);
       if (!s || !s.juego || !datos || typeof s.juego.accion !== 'function') return;
+      if (s.viendoTuto.size || (s.torneo && !s.juego.jugadores?.has?.(socket.data.jugadorId))) return;
       s.juego.accion(socket.data.jugadorId, datos);
     });
 
@@ -828,7 +876,7 @@ class GestorSalas {
       if (!s || !s.juego || !e) return;
       const num = (v) => (typeof v === 'number' && isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
       const b = e.b || {};
-      s.juego.entrada(socket.data.jugadorId, {
+      const ent = {
         x: num(e.x), y: num(e.y),
         a: !!b.a, b: !!b.b, c: !!b.c, d: !!b.d, e: !!b.e, f: !!b.f,
         // modos en 3D: hacia dónde mira (ángulos en radianes)
@@ -836,7 +884,10 @@ class GestorSalas {
         p: typeof e.p === 'number' && isFinite(e.p) ? Math.max(-1.3, Math.min(1.3, e.p)) : 0,
         // el instante que se ve en su pantalla (para comprobar bien los disparos aunque haya retraso)
         tv: typeof e.tv === 'number' && isFinite(e.tv) ? e.tv : 0,
-      });
+      };
+      if (s.viendoTuto.size) return;
+      if (s.torneo && !s.juego.jugadores?.has?.(socket.data.jugadorId)) return;      // un eliminado solo mira
+      s.retos?.entrada(socket.data.jugadorId, ent); s.juego.entrada(socket.data.jugadorId, ent);
     });
 
     // ---- medir la latencia (ping) ----
@@ -852,7 +903,7 @@ class GestorSalas {
     }));
 
     socket.on('admin:modo', comoAdmin((s, d) => {
-      if (s.fase !== 'vestibulo' || s.fiesta) return 'Solo en el vestíbulo';
+      if (s.fase !== 'vestibulo' || s.fiesta || s.torneo) return 'Solo en el vestíbulo';
       const cat = CATALOGO.find((m) => m.id === d.modo);
       if (!cat || !cat.disponible || !MODOS[d.modo]) return 'Ese modo todavía no está hecho';
       const cambia = s.modo !== d.modo;
@@ -882,9 +933,14 @@ class GestorSalas {
 
     socket.on('admin:caras', comoAdmin((s, d) => { s.carasPandilla = !!d.activo; for (const j of s.jugadores) j.conCara = s.carasPandilla && !!j.quien; }));
     socket.on('admin:aleatorio', comoAdmin((s) => { s.equiposAleatorios(); }));
-    socket.on('admin:empezar', comoAdmin((s) => (s.fiesta ? s.fiestaJugar() : s.empezar())));
+    socket.on('admin:empezar', comoAdmin((s) => (s.fiesta ? s.fiestaJugar() : s.torneo ? s.torneoJugar() : s.empezar())));
     socket.on('admin:bot', comoAdmin((s) => s.anadirBot()));
     socket.on('admin:fiesta', comoAdmin((s, d) => { if (d.accion === 'empezar') return s.empezarFiesta(d.n === 3 ? 3 : d.n === 7 ? 7 : 5); if (d.accion === 'ya') return s.fiestaJugar(); if (d.accion === 'parar') { s.volverAlVestibulo(); } return null; }));
+    socket.on('admin:nivel', comoAdmin((s, d) => { if (!NIVELES[d.nivel]) return 'Nivel no válido'; s.nivelBots = d.nivel; return null; }));
+    socket.on('admin:retos', comoAdmin((s, d) => { s.conRetos = !!d.activo; }));
+    socket.on('admin:torneo', comoAdmin((s, d) => { if (d.accion === 'empezar') return s.empezarTorneo(); if (d.accion === 'ya') return s.torneoJugar(); if (d.accion === 'parar') s.volverAlVestibulo(); return null; }));
+    // el tutorial de la primera vez: la partida espera un poco a quien lo está viendo
+    socket.on('tuto', (d) => { const s = this.salaDe(socket), id = socket.data.jugadorId; if (!s || !s.juego || !d) return; const antes = s.viendoTuto.size; if (d.viendo) { if (!s.tutoHecho) s.tutoHecho = new Set(); const k = `${s.modo}|${id}`; if (s.tutoHecho.has(k)) return; s.tutoHecho.add(k); s.viendoTuto.set(id, Date.now() + 23000); } else s.viendoTuto.delete(id); if (antes !== s.viendoTuto.size) s.enviarSala(); });
     socket.on('admin:pausa', comoAdmin((s, d) => { if (s.fase === 'partida') s.pausa = !!d.pausa; }));
     socket.on('admin:terminar', comoAdmin((s) => { s.terminar(); }));
     socket.on('admin:vestibulo', comoAdmin((s) => { s.volverAlVestibulo(); }));

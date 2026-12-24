@@ -28,7 +28,7 @@ export function modeloPatata() {
 
 export function iniciar(vista) {
   const B = D.iniciar(vista, {
-    construir: (E, mapa) => mapaPatata(E, mapa), dist: 5.4, alto: 1.9, incl: -0.2, limite: 0.9, fov: 68, dash: 'a', yAvisos: 0.38, botonesMirar: ['a'], raton: false,
+    construir: (E, mapa) => mapaPatata(E, mapa), dist: 5.4, alto: 1.9, incl: -0.2, limite: 0.9, fov: 68, dash: 'a', cristal: true, yAvisos: 0.38, botonesMirar: ['a'], raton: false,
     mult: null, fisica: { cdDash: 2.6 }, clave: (d) => (d.fa ? 'f' : 'v'), modelo: (v, d, i) => (d.fa ? D.fantasma(v, d, i) : null),
     antesDePaso: (v, p, e, yo) => { v.ban.op.fisica.cdDash = tengo(v) ? 1.7 : 2.6; void p; void e; void yo; },
     ver: (d, yo) => !(d.ca && !yo && d.v) || Math.random() < 0.12, sinNombre: (d) => !!d.ca, postura, despues, hud: pintarHud,

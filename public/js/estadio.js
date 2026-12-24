@@ -20,6 +20,9 @@ export const TEMAS = {
   champinon: { a: '#3d9650', b: '#49a75d', linea: 'rgba(255,255,255,0.92)', fuera: '#2f4a35', valla: '#e63946', hierba: 1, asiento: 0x35506b, arbol: 'bosque' },
   hielo: { a: '#4d9c86', b: '#5bad97', linea: 'rgba(255,255,255,0.95)', fuera: '#c9dcec', valla: '#2f7fd6', hierba: 1, asiento: 0x4d6f96, arbol: 'nieve', nieve: true },
   laberinto: { a: '#232c5c', b: '#2a356c', linea: '#7df9ff', fuera: '#120d28', valla: '#7a2fd0', hierba: 0.5, asiento: 0x3a2a6a, arbol: 'neon', neon: true },
+  playa: { a: '#ecd29a', b: '#e6c98c', linea: 'rgba(255,255,255,0.96)', fuera: '#e9cf98', valla: '#ff7a59', hierba: 0.35, asiento: 0x3fa7c4, arbol: 'playa', pista: '#dfbf82', marco: '#d9b777', gastado: 'rgba(170,125,60,A)', decor: 'playa' },
+  azotea: { a: '#3a6ea5', b: '#3f77b2', linea: 'rgba(255,255,255,0.95)', fuera: '#23263a', valla: '#ffb347', hierba: 0.18, asiento: 0x4a5068, arbol: 'ciudad', pista: '#8e949e', marco: '#2d5583', gastado: 'rgba(230,240,255,A)', decor: 'azotea', tarde: true },
+  barco: { a: '#b57b45', b: '#ad7340', linea: 'rgba(255,255,255,0.92)', fuera: '#1f7fa8', valla: '#8a4b22', hierba: 0, asiento: 0x8a4b22, arbol: 'mar', pista: '#8f5a2e', marco: '#7a4a25', gastado: 'rgba(60,30,10,A)', decor: 'barco', tablas: true },
   parque: { a: '#58ad57', b: '#64ba62', linea: 'rgba(255,255,255,0.55)', fuera: '#7dc46a', valla: '#c98a4b', hierba: 1, arbol: 'parque', parque: true },
 };
 const PIEL = [0xf2c9a4, 0xd9a07a, 0x8d5a3b, 0xffd9b8, 0x6b4429], PELO = [0x2b1a10, 0x5a3a1e, 0xd9b45a, 0x111111, 0x9a3b1e, 0xdadada];
@@ -71,7 +74,7 @@ export function hornearEstadio(op) {
   suelo2d(c, T, op, az);
   const sitios = [], capas = [];
   if (hayMunecos()) {
-    const E = escena(T.neon || T.nieve); (T.parque ? parque : gradas)(E.g, T, op, az, sitios); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(foto(E, x0, y0, x1, y1, k), 0, 0, cv.width, cv.height);
+    const E = escena(T.neon || T.nieve); (T.parque ? parque : T.decor ? DECOR[T.decor] : gradas)(E.g, T, op, az, sitios); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(foto(E, x0, y0, x1, y1, k), 0, 0, cv.width, cv.height);
     for (const euf of [0, 1]) for (const ft of [0, 1]) { if (!sitios.length) break; const P = escena(T.neon || T.nieve); publico(P.g, sitios, ft, euf); capas.push(foto(P, x0, y0, x1, y1, k)); }
   }
   // luz de los focos y sombra hacia los bordes
@@ -94,18 +97,20 @@ function suelo2d(c, T, op, az) {
   for (let i = 0; i < 260; i++) { const r = 20 + az() * 90; c.fillStyle = az() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)'; c.beginPath(); c.ellipse(x0 + az() * (x1 - x0), y0 + az() * (y1 - y0), r, r * 0.6, az() * 3, 0, 7); c.fill(); }
   const marco = (m, col, r = 16) => { c.fillStyle = col; c.beginPath(); c.roundRect(-m, -m, W + 2 * m, H + 2 * m, r); c.fill(); };
   if (!T.parque) { // pista de alrededor
-    c.fillStyle = T.neon ? '#1a1338' : T.nieve ? '#b04a3c' : '#a4492f'; c.beginPath(); c.roundRect(-F - 34, -52, W + 2 * F + 68, H + 104, 30); c.fill();
+    c.fillStyle = T.pista || (T.neon ? '#1a1338' : T.nieve ? '#b04a3c' : '#a4492f'); c.beginPath(); c.roundRect(-F - 34, -52, W + 2 * F + 68, H + 104, 30); c.fill();
     c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 2.5; for (const m of [12, 26]) { c.beginPath(); c.roundRect(-F - 34 + m, -52 + m, W + 2 * F + 68 - 2 * m, H + 104 - 2 * m, 26); c.stroke(); }
   }
-  marco(12, T.neon ? '#171c40' : '#2f6b3b', 10);
+  marco(12, T.marco || (T.neon ? '#171c40' : '#2f6b3b'), 10);
   // césped cortado a franjas (en los dos sentidos, como en los campos buenos)
   c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
   const n = 14; for (let i = 0; i < n; i++) { c.fillStyle = i % 2 ? T.a : T.b; c.fillRect(W / n * i, 0, W / n + 1, H); }
   const mh = 8; for (let i = 0; i < mh; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)'; c.fillRect(0, H / mh * i, W, H / mh + 1); }
   c.save(); c.globalAlpha = T.hierba; const pat = c.createPattern(ruidoHierba(), 'repeat'); c.fillStyle = pat; c.fillRect(0, 0, W, H); c.restore();
   // hierba gastada delante de las porterías y en el centro
-  if (!T.neon && !T.parque) for (const [x, y, rx, ry] of [[70, cy, 110, gI * 1.1], [W - 70, cy, 110, gD * 1.1], [W / 2, cy, 90, 70]]) for (let i = 0; i < 26; i++) { const a = az() * 6.28, q = Math.sqrt(az()); c.fillStyle = T.nieve ? `rgba(240,250,255,${0.05 + az() * 0.07})` : `rgba(150,130,70,${0.04 + az() * 0.07})`; c.beginPath(); c.ellipse(x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q, 14 + az() * 30, 8 + az() * 16, az() * 3, 0, 7); c.fill(); }
+  if (!T.neon && !T.parque) for (const [x, y, rx, ry] of [[70, cy, 110, gI * 1.1], [W - 70, cy, 110, gD * 1.1], [W / 2, cy, 90, 70]]) for (let i = 0; i < 26; i++) { const a = az() * 6.28, q = Math.sqrt(az()); c.fillStyle = T.gastado ? T.gastado.replace('A', String(0.03 + az() * 0.05)) : T.nieve ? `rgba(240,250,255,${0.05 + az() * 0.07})` : `rgba(150,130,70,${0.04 + az() * 0.07})`; c.beginPath(); c.ellipse(x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q, 14 + az() * 30, 8 + az() * 16, az() * 3, 0, 7); c.fill(); }
   if (T.nieve) for (let i = 0; i < 90; i++) { const b = az() < 0.5, x = b ? az() * W : (az() < 0.5 ? az() * 40 : W - az() * 40), y = b ? (az() < 0.5 ? az() * 34 : H - az() * 34) : az() * H; c.fillStyle = `rgba(250,253,255,${0.25 + az() * 0.35})`; c.beginPath(); c.ellipse(x, y, 20 + az() * 46, 9 + az() * 16, 0, 0, 7); c.fill(); }
+  if (T.tablas) { for (let y = 0; y < H; y += 26) { c.fillStyle = `rgba(${az() > 0.5 ? '255,220,170' : '50,20,0'},${0.03 + az() * 0.07})`; c.fillRect(0, y, W, 26); c.fillStyle = 'rgba(45,20,5,0.45)'; c.fillRect(0, y, W, 2); for (let x = az() * 260; x < W; x += 180 + az() * 160) { c.fillRect(x, y, 2, 26); c.fillStyle = 'rgba(30,14,4,0.5)'; c.fillRect(x - 6, y + 11, 3, 3); c.fillRect(x + 6, y + 11, 3, 3); c.fillStyle = 'rgba(45,20,5,0.45)'; } } }
+  if (T.decor === 'playa') for (let i = 0; i < 150; i++) { const x = az() * W, y = az() * H, r = 8 + az() * 20; c.fillStyle = az() > 0.5 ? 'rgba(255,245,215,0.20)' : 'rgba(150,105,45,0.13)'; c.beginPath(); c.ellipse(x, y, r, r * 0.4, 0, 0, 7); c.fill(); }
   if (T.neon) { c.strokeStyle = 'rgba(125,249,255,0.10)'; c.lineWidth = 2; for (let x = 0; x <= W; x += 50) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 0; y <= H; y += 50) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); } }
   // luz de los cuatro focos
   if (!T.parque) for (const [fx, fy] of [[0.18, 0.2], [0.82, 0.2], [0.18, 0.8], [0.82, 0.8]]) { const g = c.createRadialGradient(W * fx, H * fy, 0, W * fx, H * fy, H * 0.62); g.addColorStop(0, T.neon ? 'rgba(170,120,255,0.20)' : 'rgba(255,255,225,0.17)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
@@ -157,6 +162,79 @@ function parque(g, T, op, az) {
     const x = x0 + az() * (x1 - x0), z = y0 - 40 + az() * (y1 - y0 + 80); if (x > -75 && x < W + 75 && z > -64 && z < H + 78) continue;
     const q = az(); if (q < 0.42) arbol3d(g, x, z, 0.8 + az() * 0.6, 'parque', az); else if (q < 0.6) { for (let k = 0; k < 7; k++) pon(g, new THREE.SphereGeometry(5, 7, 6), mat([0xff5a8a, 0xffd23f, 0xffffff, 0xb388ff][(az() * 4) | 0]), x + (az() - 0.5) * 60, 9, z + (az() - 0.5) * 40); } else if (q < 0.7) { const p = pon(g, new THREE.DodecahedronGeometry(18, 0), mat(0x9aa3a8), x, 7, z); p.scale.y = 0.7; }
   }
+}
+// ---------- playa, azotea y barco: lo que hay alrededor en vez de gradas ----------
+const ropaDe = (az, lado) => (az() < 0.6 ? (lado < 0 ? 0xff4d6d : lado > 0 ? 0x4cc9f0 : 0xffffff) : [0xffd23f, 0x7ae582, 0xb388ff, 0xff9f1c][(az() * 4) | 0]);
+const alguien = (sitios, az, x, y, h, lado) => sitios.push({ x, y, h, ropa: ropaDe(az, lado), piel: PIEL[(az() * 5) | 0], pelo: PELO[(az() * 6) | 0], anima: az() < 0.35 });
+function palmera(g, x, z, k, az) {
+  const o = new THREE.Group(); o.position.set(x, 0, z); o.scale.setScalar(k); o.rotation.y = az() * 6; g.add(o); const tr = mat(0xa9753f), ho = [mat(0x3f9b48), mat(0x55b45c)]; let px = 0;
+  for (let i = 0; i < 9; i++) { pon(o, new THREE.CylinderGeometry(7.5 - i * 0.35, 9 - i * 0.35, 19, 9), tr, px, 9 + i * 17, 0, 0, 0, -0.05 - i * 0.012); px += 1.5 + i * 0.7; }
+  for (let i = 0; i < 9; i++) { const h = new THREE.Group(); h.position.set(px, 162, 0); h.rotation.y = i * 0.7; o.add(h); for (let q = 0; q < 5; q++) { const f = pon(h, new THREE.BoxGeometry(24, 2.5, 20 - q * 3), ho[i % 2], 13 + q * 20, 8 - q * q * 4.2, 0, 0, 0, 0.12 - q * 0.26); f.name = 'h'; } } for (let i = 0; i < 4; i++) pon(o, new THREE.SphereGeometry(7, 9, 8), mat(0x6b4226), px + Math.cos(i * 1.6) * 9, 154, Math.sin(i * 1.6) * 9);
+}
+function sombrilla(g, x, z, col, az) { const t = new THREE.Group(); t.position.set(x, 0, z); t.rotation.z = (az() - 0.5) * 0.2; g.add(t); pon(t, new THREE.CylinderGeometry(2.4, 2.4, 86, 8), mat(0xf4f4f4), 0, 43, 0); for (let i = 0; i < 8; i++) pon(t, new THREE.ConeGeometry(48, 22, 2, 1, false, i * PI / 4, PI / 4), mat(i % 2 ? col : 0xffffff, { side: THREE.DoubleSide }), 0, 90, 0); }
+const DECOR = {
+  playa(g, T, op, az, sitios) {
+    const { W, H, F, x0, y0, x1, y1 } = op, X = F + 34, cuer = mat(0xe8d9b5), pal = mat(0xb07a45), COLS = [0xff5a5f, 0x3ec1ff, 0xffd23f, 0x7ae582, 0xb388ff];
+    // valla de palos y cuerda
+    for (const z of [-60, H + 58]) { for (let x = -X; x <= W + X; x += 70) pon(g, new THREE.CylinderGeometry(5, 6, 34, 8), pal, x, 17, z); for (const h of [14, 28]) { const c = pon(g, new THREE.CylinderGeometry(2, 2, W + 2 * X, 6), cuer, W / 2, h, z, 0, 0, PI / 2); c.name = 'c'; } }
+    // tarima con público detrás de la publicidad y el mar al fondo
+    for (let f = 0; f < 2; f++) { caja(g, pal, W / 2, 0, -100 - f * 34, W + 2 * X - 60, 10 + f * 16, 32); for (let x = -X + 60; x < W + X - 60; x += 38) if (az() < 0.85) alguien(sitios, az, x + 17 * f, -98 - f * 34, 10 + f * 16, x < W * 0.4 ? -1 : x > W * 0.6 ? 1 : 0); }
+    const mar = pon(g, new THREE.PlaneGeometry(x1 - x0 + 600, 900), mat(0x2aa7c9), W / 2, 0.5, -178 - 450, -PI / 2); mar.name = 'mar'; pon(g, new THREE.PlaneGeometry(x1 - x0 + 600, 20), mat(0xffffff), W / 2, 1, -176, -PI / 2);
+    for (const s of [-1, 1]) {
+      const base = s < 0 ? -X - 40 : W + X + 40, ancho = Math.max(30, s < 0 ? base - x0 : x1 - base);
+      for (let k = 0; k < 7; k++) { const x = base + s * (20 + az() * ancho * 0.9), z = -40 + k * (H + 60) / 6; if (k % 3 === 0) palmera(g, x + s * 26, z, 0.95 + az() * 0.35, az); else { sombrilla(g, x, z, COLS[(az() * 5) | 0], az); caja(g, mat(COLS[(az() * 5) | 0]), x + s * 34, 0, z + 16, 34, 2, 72); alguien(sitios, az, x + s * 6, z + 26, 0, s); alguien(sitios, az, x - s * 24, z + 18, 0, s); } }
+      // caseta del socorrista
+      const cx = base + s * 60; for (const a of [-20, 20]) for (const b of [-16, 16]) caja(g, pal, cx + a, 0, H * 0.5 + b, 6, 66, 6); caja(g, mat(0xffffff), cx, 66, H * 0.5, 58, 44, 46); caja(g, mat(s < 0 ? 0xff4d6d : 0x4cc9f0), cx, 110, H * 0.5, 70, 8, 58); alguien(sitios, az, cx, H * 0.5 + 30, 66, s);
+    }
+    if (y1 > H + 80) for (let x = x0; x < x1; x += 150) { if (az() < 0.5) sombrilla(g, x, H + 120, COLS[(az() * 5) | 0], az); alguien(sitios, az, x + 60, H + 112, 0, x < W / 2 ? -1 : 1); }
+    for (let i = 0; i < 6; i++) { const x = W * (0.08 + i * 0.17), b = new THREE.Group(); b.position.set(x, 0, -250 - (i % 3) * 60); g.add(b); pon(b, new THREE.CapsuleGeometry(12, 50, 4, 10), mat(COLS[i % 5]), 0, 10, 0, 0, 0, PI / 2); pon(b, new THREE.CylinderGeometry(1.6, 1.6, 70, 6), mat(0xf4f4f4), 0, 45, 0); const v = new THREE.Shape(); v.moveTo(0, 0); v.lineTo(38, 0); v.lineTo(0, 58); pon(b, new THREE.ShapeGeometry(v), mat(0xffffff, { side: THREE.DoubleSide }), 2, 20, 0); }
+  },
+  azotea(g, T, op, az, sitios) {
+    const { W, H, F, x0, y0, x1, y1 } = op, X = F + 34, hor = mat(0x9aa0ab), osc = mat(0x4b5162), malla = new THREE.MeshBasicMaterial({ color: 0xcfd6e4, transparent: true, opacity: 0.16, side: THREE.DoubleSide }), VENT = (n, m) => textura(64, 64, (c) => { c.fillStyle = '#2b3047'; c.fillRect(0, 0, 64, 64); for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { c.fillStyle = az() < 0.45 ? '#ffd98a' : '#59618a'; c.fillRect(a * 16 + 3, b * 16 + 3, 10, 9); } }, [n, m]);
+    // antepecho y valla alta de malla
+    for (const [x, z, w, d] of [[W / 2, -60, W + 2 * X, 14], [W / 2, H + 58, W + 2 * X, 12], [-X, H / 2, 14, H + 118], [W + X, H / 2, 14, H + 118]]) { caja(g, hor, x, 0, z, w, 22, d); }
+    for (let x = -X; x <= W + X; x += (W + 2 * X) / 14) pon(g, new THREE.CylinderGeometry(3, 3, 120, 8), osc, x, 60, -60); pon(g, new THREE.PlaneGeometry(W + 2 * X, 96), malla, W / 2, 72, -60);
+    // público apoyado y trastos de azotea: aires, depósitos de agua, claraboyas
+    for (let x = -X + 40; x < W + X - 40; x += 46) if (az() < 0.8) alguien(sitios, az, x, -92, 6, x < W * 0.42 ? -1 : x > W * 0.58 ? 1 : 0); caja(g, hor, W / 2, 0, -100, W + 2 * X + 60, 6, 66);
+    // la calle, muy abajo, y los edificios de alrededor (con las ventanas encendidas)
+    for (let i = 0; i < 26; i++) { const w = 130 + az() * 150, x = x0 - 120 + i * (x1 - x0 + 240) / 25, h = 40 + az() * 170, m = mat(0xffffff, { map: VENT(Math.round(w / 40), Math.max(1, Math.round(h / 40))) }), te = mat([0x565d78, 0x6a5a68, 0x4d6478][(az() * 3) | 0]); const o = pon(g, new THREE.BoxGeometry(w, h, 110), [m, m, te, te, m, m], x, h / 2 - 20, -230 - az() * 90); o.name = 'e'; if (az() < 0.4) pon(g, new THREE.CylinderGeometry(1.5, 1.5, 60, 5), osc, x, h + 10, -230); }
+    for (const s of [-1, 1]) { const base = s < 0 ? -X - 30 : W + X + 30, an = Math.max(40, s < 0 ? base - x0 : x1 - base); caja(g, mat(0x70778a), base + s * (an / 2 + 40), 0, H / 2, an + 80, 4, H + 320);
+      for (let k = 0; k < 5; k++) { const x = base + s * (30 + (k % 2) * an * 0.4), z = 10 + k * H / 5; if (k % 2) { caja(g, mat(0xd7dce4), x, 4, z, 62, 40, 50); const v = pon(g, new THREE.CylinderGeometry(19, 19, 4, 20), osc, x, 45, z); v.name = 'v'; } else if (k === 2) { for (const [a, b] of [[-16, -16], [16, -16], [-16, 16], [16, 16]]) caja(g, osc, x + a, 0, z + b, 5, 46, 5); pon(g, new THREE.CylinderGeometry(30, 30, 58, 18), mat(0xa9713f), x, 75, z); pon(g, new THREE.ConeGeometry(34, 24, 18), mat(0x6f4a2a), x, 116, z); } else { alguien(sitios, az, x, z, 4, s); alguien(sitios, az, x + s * 34, z + 14, 4, s); alguien(sitios, az, x - s * 26, z + 24, 4, s); } } }
+    for (const [x, z] of [[-X, -60], [W + X, -60], [-X, H + 58], [W + X, H + 58]]) { pon(g, new THREE.CylinderGeometry(5, 7, 170, 9), osc, x, 85, z); const l = caja(g, new THREE.MeshBasicMaterial({ color: 0xfff1c4 }), x, 166, z, 54, 26, 10); l.name = 'l'; }
+    if (y1 > H + 70) for (let x = x0; x < x1; x += 90) if (az() < 0.6) alguien(sitios, az, x, H + 104, 0, x < W / 2 ? -1 : 1);
+  },
+  barco(g, T, op, az, sitios) {
+    const { W, H, F, x0, x1, y1 } = op, X = F + 34, ma = mat(0x9a5f30), os = mat(0x5e3517), do_ = mat(0xe2b13c), ve = mat(0xf6ead0, { side: THREE.DoubleSide });
+    // el casco: la cubierta asoma por encima del agua y tiene barandilla
+    caja(g, os, W / 2, -2, -58, W + 2 * X + 20, 14, 20); caja(g, os, W / 2, -2, H + 60, W + 2 * X + 20, 16, 14); for (const z of [-58, H + 60]) { for (let x = -X; x <= W + X; x += 44) pon(g, new THREE.CylinderGeometry(4, 5, 32, 8), ma, x, 26, z); caja(g, do_, W / 2, 40, z, W + 2 * X + 20, 6, 12); }
+    // proa y popa redondeadas a los lados
+    for (const s of [-1, 1]) { const x = s < 0 ? -X : W + X, f = new THREE.Shape(); f.moveTo(0, -H / 2 - 66); f.quadraticCurveTo(s * 250, -H * 0.2, s * 280, 0); f.quadraticCurveTo(s * 250, H * 0.2, 0, H / 2 + 66); const o = pon(g, new THREE.ExtrudeGeometry(f, { depth: 10, bevelEnabled: false }), mat(0xb57b45, { side: THREE.DoubleSide }), x, 0, H / 2, PI / 2); o.position.y = 10; for (let k = 0; k <= 16; k++) { const a = k / 16 * 2 - 1, px = x + s * 262 * (1 - a * a) ** 0.8, pz = H / 2 + a * (H / 2 + 60); pon(g, new THREE.CylinderGeometry(4, 5, 34, 8), ma, px, 26, pz); }
+      // cañones, barriles y la tripulación
+      for (let k = 0; k < 4; k++) { const z = H * (0.14 + k * 0.24), px = x + s * 60; if (k % 2) { caja(g, os, px, 10, z, 40, 16, 30); const c = pon(g, new THREE.CylinderGeometry(9, 13, 74, 14), mat(0x2f343f), px + s * 16, 36, z, 0, 0, -s * PI / 2); c.name = 'k'; } else for (let q = 0; q < 3; q++) { const b = pon(g, new THREE.CylinderGeometry(15, 15, 38, 14), mat(0x8d5426), px + (q % 2) * 32, 29, z + (q > 1 ? 30 : 0)); b.name = 'b'; } alguien(sitios, az, px + s * 74, z + 14, 10, s); alguien(sitios, az, px + s * 110, z + 46, 10, s); } }
+    // palos con velas al fondo y público en las jarcias
+    for (let x = -X + 50; x < W + X - 40; x += 44) if (az() < 0.8) alguien(sitios, az, x, -90, 4, x < W * 0.42 ? -1 : x > W * 0.58 ? 1 : 0); caja(g, ma, W / 2, 0, -100, W + 2 * X - 20, 6, 70);
+    for (const k of [0.12, 0.5, 0.88]) { const x = W * k, z = -150; pon(g, new THREE.CylinderGeometry(9, 13, 330, 12), ma, x, 165, z); for (const [h, w] of [[120, 250], [215, 180]]) { pon(g, new THREE.CylinderGeometry(4, 4, w + 24, 8), os, x, h + 44, z + 6, 0, 0, PI / 2); const v = pon(g, new THREE.CylinderGeometry(150, 150, w, 14, 1, true, -0.32, 0.64), ve, x, h + 4, z - 138, 0, 0, PI / 2); v.rotation.set(0, 0, PI / 2); v.scale.set(0.55, 1, 1); } const b = pon(g, new THREE.PlaneGeometry(54, 32), mat(k === 0.5 ? 0x1b1b2f : k < 0.5 ? 0xff4d6d : 0x4cc9f0, { side: THREE.DoubleSide }), x + 28, 320, z); b.name = 'bandera'; }
+    if (y1 > H + 90) for (let x = 40; x < W; x += 120) if (az() < 0.6) alguien(sitios, az, x, H + 96, 0, x < W / 2 ? -1 : 1); void x0; void x1;
+  },
+};
+// olas que se mueven alrededor del barco y de la playa (se pintan en cada fotograma: son cuatro rayas)
+export function olas(ctx, S, W, H, F, t) {
+  const T = TEMAS[S.tema]; if (!T || (T.decor !== 'barco' && T.decor !== 'playa')) return; const X = F + 34, barco = T.decor === 'barco'; ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 5;
+  for (let k = 0; k < 46; k++) {
+    const u = (k * 137.5) % 1000 / 1000, x = S.x0 + u * S.an, y = barco ? S.y0 + ((k * 71.3) % 1000) / 1000 * S.al : S.y0 + ((k * 53.7) % 1000) / 1000 * Math.max(0, -190 - S.y0); if (!barco && y > -190) continue; if (barco && x > -X - 270 && x < W + X + 270 && y > -260 && y < H + 74) continue;
+    const a = 0.16 + 0.24 * (0.5 + 0.5 * Math.sin(t * 1.4 + k)); ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.beginPath(); const dx = Math.sin(t * 0.8 + k) * 14; ctx.moveTo(x - 26 + dx, y); ctx.quadraticCurveTo(x + dx, y - 9, x + 26 + dx, y); ctx.stroke();
+  }
+  ctx.restore();
+}
+// el tiempo loco: lluvia, viento, nieve, tormenta… por encima del campo
+export function tiempoLoco(ctx, cl, S, t) {
+  if (!cl || cl.t === 'sol') return; const { x0, y0, an, al } = S; ctx.save(); ctx.lineCap = 'round';
+  if (cl.t === 'lluvia' || cl.t === 'tormenta') { ctx.fillStyle = cl.t === 'tormenta' ? 'rgba(10,14,40,0.36)' : 'rgba(20,40,80,0.16)'; ctx.fillRect(x0, y0, an, al); ctx.strokeStyle = 'rgba(205,228,255,0.62)'; ctx.lineWidth = 3; ctx.beginPath(); for (let k = 0; k < 130; k++) { const x = x0 + ((k * 193.7 + t * 260) % an), y = y0 + ((k * 97.3 + t * 1500) % al); ctx.moveTo(x, y); ctx.lineTo(x + 7, y + 36); } ctx.stroke(); for (let k = 0; k < 24; k++) { const p = (t * 1.7 + k * 0.37) % 1, x = x0 + ((k * 311 + Math.floor(t * 1.7 + k * 0.37) * 173) % an), y = y0 + ((k * 197 + Math.floor(t * 1.7 + k * 0.37) * 91) % al); ctx.strokeStyle = `rgba(230,244,255,${0.6 * (1 - p)})`; ctx.beginPath(); ctx.ellipse(x, y, 4 + p * 20, 2 + p * 9, 0, 0, 7); ctx.stroke(); } }
+  if (cl.t === 'nieve') { ctx.fillStyle = 'rgba(225,240,255,0.15)'; ctx.fillRect(x0, y0, an, al); nieve(ctx, x0, y0, an, al, t); }
+  if (cl.t === 'viento' || cl.t === 'tornado') { const v = Math.hypot(cl.x, cl.y) || 1, ux = cl.x / v, uy = cl.y / v, f = Math.min(1, v / 0.05); ctx.strokeStyle = `rgba(255,255,255,${0.2 + 0.34 * f})`; ctx.lineWidth = 5; for (let k = 0; k < 26; k++) { const l = 90 + (k % 5) * 40, d = (t * (500 + (k % 4) * 160) + k * 211) % (an + 400) - 200, q = ((k * 137) % 1000) / 1000, px = Math.abs(ux) > Math.abs(uy), x = px ? (ux > 0 ? x0 + d : x0 + an - d) : x0 + q * an, y = px ? y0 + q * al : (uy > 0 ? y0 + d : y0 + al - d); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - ux * l * 0.5 + uy * 12, y - uy * l * 0.5 + 12 * Math.sin(t * 5 + k), x - ux * l, y - uy * l); ctx.stroke(); } }
+  if (cl.t === 'niebla') { for (let k = 0; k < 9; k++) { const x = x0 + ((k * 0.13 * an + t * 40) % (an + 600)) - 300, y = y0 + (0.12 + (k * 0.37) % 0.8) * al, r = 330 + (k % 3) * 90, g = ctx.createRadialGradient(x, y, 20, x, y, r); g.addColorStop(0, 'rgba(236,242,248,0.62)'); g.addColorStop(1, 'rgba(236,242,248,0)'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); } }
+  if (cl.t === 'calor') { ctx.fillStyle = 'rgba(255,150,40,0.13)'; ctx.fillRect(x0, y0, an, al); }
+  ctx.restore();
 }
 function arbol3d(g, x, z, k, tipo, az) {
   const o = new THREE.Group(); o.position.set(x, 0, z); o.scale.setScalar(k); g.add(o); pon(o, new THREE.CylinderGeometry(8, 12, 44, 8), mat(0x7a4b26), 0, 22, 0); const v = [0x3f8f45, 0x4ea355, 0x357c3c];

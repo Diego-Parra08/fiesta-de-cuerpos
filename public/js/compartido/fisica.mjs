@@ -54,6 +54,7 @@ export function sueloEn(mapa, x, y) {
   let tipo = 'normal';
   let flecha = null;
   let trampolin = false;
+  if (mapa.mojado) tipo = 'hielo';      // llueve: todo el campo resbala
   for (const z of mapa.zonas || []) if (dentro(z, x, y)) tipo = z.tipo;
   for (const a of mapa.aceleradores || []) if (dentro(a, x, y)) flecha = { x: Math.cos(a.ang), y: Math.sin(a.ang) };
   for (const t of mapa.trampolines || []) if (dentro(t, x, y)) trampolin = true;

@@ -184,6 +184,8 @@ const alturaEn = (S, pl, x, y) => -m(x - pl.x) * Math.sin(S.inc[0] * 0.16) - m(y
 // ============================================================
 //  Los luchadores
 // ============================================================
+// cada luchador, con su planta: [ancho, alto]
+const CUERPO = { culazo: [1.06, 0.95], rafaga: [0.93, 1.1], roca: [1.1, 0.97], tifon: [1.0, 0.93], zarpas: [1.03, 1.02] };
 function luchador(vista, id, tipo) {
   const info = vista.jugadoresSala.get(id) || { color: '#cccccc', nombre: '?' };
   const g = M.crearPersonaje(info.color, info.nombre, id === vista.miId ? '#ffd23f' : '#ffffff', info.quien);
@@ -303,7 +305,7 @@ export function dibujarEspecial(ctx, vista, estado, dt, W, H) {
     const suelo = p.z < 0 ? 0 : alturaEn(S, pl, p.x, p.y), y = suelo + m(p.z);
     L.g.position.set(m(p.x), y, m(p.y)); L.g.rotation.set(0, -L.ang, 0);
     postura(L, p, d, vel, carga, dt, t);
-    const u = L.g.userData, ta = d.l === 'culazo' ? 1.06 : d.l === 'roca' ? (d.h === 'roca' ? 1.2 : 1.1) : 1.08; L.ta = (L.ta || ta) + (ta - (L.ta || ta)) * Math.min(1, dt * 12); const esc = L.ta + L.golpe * 0.25; L.g.scale.set(esc, L.ta - L.golpe * 0.3, esc);
+    const u = L.g.userData, ta = d.l === 'culazo' ? 1.06 : d.l === 'roca' ? (d.h === 'roca' ? 1.2 : 1.1) : 1.08; L.ta = (L.ta || ta) + (ta - (L.ta || ta)) * Math.min(1, dt * 12); const esc = L.ta + L.golpe * 0.25, cq = CUERPO[d.l] || CUERPO.culazo; L.g.scale.set(esc * cq[0], (L.ta - L.golpe * 0.3) * cq[1], esc * cq[0]);
     L.g.visible = y > AGUA - 1.4; L.sombra.visible = p.z >= 0 && sobrePlataforma(pl, p.x, p.y); L.sombra.position.set(m(p.x), suelo + 0.03, m(p.y)); L.sombra.scale.setScalar(Math.max(0.4, 1 - p.z / 500));
     L.disco.visible = L.sombra.visible && y > -0.5; L.disco.position.set(m(p.x), suelo + 0.035, m(p.y)); efectosHab(S, vista, L, p, d, datos, estado, dt, t, y);
     if (y < AGUA + 0.4 && !L.chof) { L.chof = true; salpicar(S, p.x, p.y); } if (p.z >= 0) L.chof = false;

@@ -7,6 +7,7 @@
 import * as THREE from './lib/three.module.min.js';
 import { construirMini, PIEZAS as PR, suelo, horizonte, porElBorde, matas, manchas, camino, arbol, lejos, agua, Obra, azarDe } from './mapas-royale3d.js';
 import { geoBlanda, geoRoca } from './obra3d.js';
+import { NUEVOS } from './mapas-nuevos3d.js';
 
 export const m = (px) => px / 40;
 const PI = Math.PI, tono = (c, k) => { const q = new THREE.Color(c); q.multiplyScalar(k); return q.getHex(); };
@@ -97,7 +98,7 @@ function fondoFeria(c) {
   // el techo del tiovivo y los caballitos (giran con el suelo; no estorban porque van por arriba)
   const t = new THREE.Group(), q = new Obra(), R = m(mapa.giros[0].r), hT = 5.3; for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; q.malla('liso:doble', new THREE.ConeGeometry(R * 1.02, 1.7, 1, 1, true, a, 6.283 / 14).toNonIndexed(), 0, hT + 0.85, 0, { color: k % 2 ? 0xffffff : 0xe63964 }); q.malla('liso:luz', esfera, Math.sin(a) * R, hT - 0.05, Math.cos(a) * R, { sx: 0.13, sy: 0.13, sz: 0.13, color: 0xffe27a }); } q.malla('liso', esfera, 0, hT + 1.9, 0, { sx: 0.3, sy: 0.3, sz: 0.3, color: 0xffd23f }); q.terminar({ mundo: t }, { sombra: false }); t.position.set(m(mapa.giros[0].x), 0, m(mapa.giros[0].y)); E.mundo.add(t); E.vivos.push((s) => { t.rotation.y = -s * mapa.giros[0].w; });
 }
-export function mapaPatata(E, mapa) { const fer = mapa.id === 'feria'; return construirMini(E, mapa, { piezas: fer ? FERIA : GRANJA, fondo: fer ? fondoFeria : fondoGranja, despues: (c) => extras(c) }); }
+export function mapaPatata(E, mapa) { const N = NUEVOS.patata[mapa.id]; if (N) return construirMini(E, mapa, { piezas: N.piezas, fondo: N.fondo, luz: N.luz, despues: (c) => extras(c, N.col) }); const fer = mapa.id === 'feria'; return construirMini(E, mapa, { piezas: fer ? FERIA : GRANJA, fondo: fer ? fondoFeria : fondoGranja, despues: (c) => extras(c) }); }
 
 // ============================================================
 //  Balón prisionero
@@ -148,7 +149,7 @@ function fondoPrisionero(c) {
   }
   pista(c, mapa, playa);
 }
-export function mapaPrisionero(E, mapa) { return construirMini(E, mapa, { piezas: mapa.id === 'playa' ? PLAYA : FABRICA, fondo: fondoPrisionero, despues: (c) => extras(c, { giro: ['#5a6470', '#ffd23f'] }) }); }
+export function mapaPrisionero(E, mapa) { const N = NUEVOS.prisionero[mapa.id]; if (N) return construirMini(E, mapa, { piezas: N.piezas, fondo: (c) => { N.fondo(c, pintaPista); pista(c, mapa, mapa.id === 'nieve'); }, luz: N.luz, despues: (c) => extras(c, { giro: ['#8fc4e0', '#ffffff'] }) }); return construirMini(E, mapa, { piezas: mapa.id === 'playa' ? PLAYA : FABRICA, fondo: fondoPrisionero, despues: (c) => extras(c, { giro: ['#5a6470', '#ffd23f'] }) }); }
 
 // ============================================================
 //  Escondite de objetos: los objetos (r.ob) y los dos mapas.
@@ -222,5 +223,5 @@ function fondoJardin(c) {
   const { E, mapa, W, H, az } = c, A = mapa.ancho, L = mapa.alto, e = mapa.escala; suelo(E, mapa, { hundido: true, tipo: 'hierba', color: 0xb8dd86, tam: 3, pinta: (p) => { manchas(p, az, 60, A, L, '70,120,40', 50, 180, 0.18); const G = 'rgba(236,218,178,0.96)', bo = 'rgba(150,130,90,0.35)'; camino(p, [[980 * e, 0], [980 * e, L]], 96 * e, G, az, bo); camino(p, [[0, 760 * e], [A, 760 * e]], 96 * e, G, az, bo); p.fillStyle = G; p.beginPath(); p.arc(980 * e, 760 * e, 220 * e, 0, 7); p.fill(); camino(p, [[300 * e, 760 * e], [300 * e, 440 * e], [640 * e, 400 * e]], 64 * e, G, az, bo); camino(p, [[1560 * e, 760 * e], [1500 * e, 1120 * e], [1250 * e, 1260 * e]], 64 * e, G, az, bo); } });
   const y = horizonte(E, mapa, { color: 0xb8dd86, color2: 0x8ab07a, alto: 13, semilla: 12 }); porElBorde(c, 2.2, 0.7, (x, z, ry) => { c.O.malla('hojas', geoBlanda(2.3, 2.3, 1.1, 0.25, 3), x, 1.15, z, { ry, color: tono(0x5f9a50, 0.92 + az() * 0.16), tam: 1.6, ao: 0.4 }); }); porElBorde(c, 6, 5, (x, z) => arbol(c, x + (az() - 0.5) * 3, z + (az() - 0.5) * 2, 1.1 + az() * 0.6, az, 1)); lejos(c, y, 34); matas(c, 260, 0xa2cf6c, { flores: [0xff8fc7, 0xffffff, 0xffd166] }); void H;
 }
-export function mapaEscondite(E, mapa) { const casa = mapa.id === 'mansion'; return construirMini(E, mapa, { piezas: casa ? CASA : JARDIN, fondo: casa ? fondoCasa : fondoJardin, despues: (c) => extras(c), luz: casa ? { fuerza: 1.5, ambiente: 2.5, color: 0xffe9c8, cieloC: 0xfff2dc, sueloC: 0xb09a80 } : {} }); }
+export function mapaEscondite(E, mapa) { const N = NUEVOS.escondite[mapa.id]; if (N) return construirMini(E, mapa, { piezas: { ...CASA, ...N.piezas }, fondo: N.fondo, luz: N.luz, despues: (c) => extras(c) }); const casa = mapa.id === 'mansion'; return construirMini(E, mapa, { piezas: casa ? CASA : JARDIN, fondo: casa ? fondoCasa : fondoJardin, despues: (c) => extras(c), luz: casa ? { fuerza: 1.5, ambiente: 2.5, color: 0xffe9c8, cieloC: 0xfff2dc, sueloC: 0xb09a80 } : {} }); }
 export { extras, rampa, GRANJA, FERIA, tono, esfera, toro, pintaBarro };

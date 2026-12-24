@@ -43,6 +43,8 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
   p.cdSalto = Math.max(0, (p.cdSalto || 0) - dt);
   p.girando = Math.max(0, (p.girando || 0) - dt);
   const enAire = p.z > 0.5;
+  // azotea: si te sales por el borde, te caes (y ya no hay vuelta atrás)
+  if (mapa.sinBordes && (p.cayendo || (p.z < 20 && (p.x < 0 || p.y < 0 || p.x > mapa.ancho || p.y > mapa.alto)))) { if (!p.cayendo) { p.cayendo = true; p.vz = Math.min(p.vz, 0); ev.push('cae'); } p.vz -= C.G * dt; p.z += p.vz * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.ang += 2.5 * dt; return ev; }
   const aceite = !enAire && ((mapa.aceite || []).some((a) => enCirculo(p, a)) || (mapa.aceiteDin || []).some((a) => enCirculo(p, a)));
   // rampas: si pasas rápido por encima, ¡a volar!
   if (!enAire) for (const r of mapa.rampas || []) if (enRect(p, r) && p.vx * Math.cos(r.ang) + p.vy * Math.sin(r.ang) > 150 && p.vz <= 0) { p.vz = 500; ev.push('rampa'); }
@@ -65,7 +67,7 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
     p.ang += giro * dt * (p.vel < -20 ? -1 : 1);
   }
   // la velocidad real va hacia donde apunta el coche (con más o menos agarre)
-  const agarre = enAire ? 0.6 : aceite ? 0.9 : 7;
+  const agarre = enAire ? 0.6 : aceite ? 0.9 : mapa.agarre || 7;
   const dx = Math.cos(p.ang) * p.vel, dy = Math.sin(p.ang) * p.vel;
   p.vx += (dx - p.vx) * Math.min(1, agarre * dt);
   p.vy += (dy - p.vy) * Math.min(1, agarre * dt);
@@ -75,10 +77,12 @@ export function pasoCoche(p, e, mapa, dt, t = 0) {
   // bordes de la pista: rebote acolchado
   const R = C.R;
   const rebote = (n) => { p.golpe = Math.max(p.golpe || 0, Math.abs(n === 'x' ? p.vx : p.vy)); ev.push('pared'); p.vel *= -0.25; if (n === 'x') p.vx *= -0.7; else p.vy *= -0.7; };
+  if (!mapa.sinBordes) {
   if (p.x < R) { p.x = R; if (p.vx < 0) rebote('x'); }
   if (p.x > mapa.ancho - R) { p.x = mapa.ancho - R; if (p.vx > 0) rebote('x'); }
   if (p.y < R) { p.y = R; if (p.vy < 0) rebote('y'); }
   if (p.y > mapa.alto - R) { p.y = mapa.alto - R; if (p.vy > 0) rebote('y'); }
+  }
   if (p.z < 40) {
     // setas de pinball: rebote fortísimo
     for (const c of mapa.setas || []) {

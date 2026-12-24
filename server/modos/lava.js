@@ -28,6 +28,8 @@ const info = {
   ajustes: [
     { clave: 'rondas', nombre: 'Rondas', tipo: 'opciones', defecto: 3,
       opciones: [{ v: 3, t: '3' }, { v: 5, t: '5' }] },
+    { clave: 'mapa', nombre: 'Mapa', tipo: 'opciones', defecto: 'azar',
+      opciones: [{ v: 'azar', t: 'Uno distinto cada ronda' }, { v: 'casa', t: 'La casa' }, { v: 'super', t: 'Supermercado' }, { v: 'cole', t: 'El colegio' }, { v: 'barco', t: 'Barco que se hunde' }] },
   ],
   tipo: 'individual',
   equipos() { return []; },
@@ -49,14 +51,28 @@ const MUEBLES = {
   piano: { w: 170, h: 90, z: 100 }, libros: { w: 72, h: 72, z: 140 }, banera: { w: 180, h: 92, z: 70 }, reloj: { w: 76, h: 76, z: 190 },
 };
 // Más muebles medianos que altísimos (si no, todo es un escalón imposible)
+const TEMAS_LAVA = {
+  super: {
+    m: { estante: { w: 230, h: 76, z: 150 }, cajera: { w: 180, h: 92, z: 72 }, carro: { w: 120, h: 84, z: 82 }, congelador: { w: 210, h: 104, z: 66 }, palet: { w: 124, h: 124, z: 46 }, latas: { w: 88, h: 88, z: 128 }, fruta: { w: 176, h: 116, z: 60 }, maquina: { w: 96, h: 86, z: 188 }, carne: { w: 200, h: 90, z: 94 }, cestas: { w: 80, h: 80, z: 104 } },
+    bajos: ['palet', 'palet', 'congelador', 'congelador', 'fruta', 'cajera', 'cajera', 'carro'], medios: ['carro', 'carne', 'carne', 'latas', 'latas', 'cestas', 'cestas'], altos: ['estante', 'estante', 'estante', 'maquina'],
+  },
+  cole: {
+    m: { pupitre: { w: 116, h: 88, z: 64 }, taquillas: { w: 170, h: 66, z: 176 }, mesaProfe: { w: 176, h: 96, z: 74 }, mochilas: { w: 96, h: 96, z: 44 }, potro: { w: 160, h: 78, z: 100 }, colchoneta: { w: 210, h: 126, z: 38 }, libros: { w: 76, h: 76, z: 140 }, banco: { w: 200, h: 66, z: 46 }, pizarra: { w: 170, h: 60, z: 160 }, plinto: { w: 120, h: 74, z: 116 }, esqueleto: { w: 78, h: 78, z: 180 } },
+    bajos: ['pupitre', 'pupitre', 'pupitre', 'colchoneta', 'colchoneta', 'banco', 'mochilas', 'mesaProfe'], medios: ['potro', 'potro', 'plinto', 'plinto', 'libros', 'mesaProfe'], altos: ['taquillas', 'taquillas', 'pizarra', 'esqueleto'],
+  },
+  barco: {
+    m: { barril: { w: 84, h: 84, z: 90 }, cajon: { w: 108, h: 108, z: 100 }, canon: { w: 164, h: 92, z: 62 }, bote: { w: 216, h: 112, z: 58 }, cofre: { w: 132, h: 86, z: 64 }, cofa: { w: 104, h: 104, z: 185 }, timon: { w: 110, h: 96, z: 140 }, cuerdas: { w: 96, h: 96, z: 42 }, jaula: { w: 96, h: 96, z: 122 }, hamaca: { w: 200, h: 90, z: 74 }, escotilla: { w: 150, h: 150, z: 44 } },
+    bajos: ['cofre', 'cofre', 'canon', 'bote', 'bote', 'cuerdas', 'escotilla', 'escotilla', 'hamaca'], medios: ['barril', 'barril', 'barril', 'cajon', 'cajon', 'jaula'], altos: ['cofa', 'cofa', 'timon'],
+  },
+};
 const BAJOS = ['sofa', 'sofa', 'sillon', 'mesita', 'cama', 'muebleTv', 'banera', 'mesa'], MEDIOS = ['mesa', 'lavadora', 'lavadora', 'cajas', 'cajas', 'piano', 'piano', 'libros'], ALTOS = ['estanteria', 'armario', 'nevera', 'reloj', 'libros'];
 
 // Tamaño de la casa según los jugadores
 function tamSalon(n) { return n <= 4 ? [1740, 1160] : n <= 6 ? [2030, 1450] : n <= 8 ? [2320, 1450] : [2610, 1740]; }
 const mezcla = (l) => { for (let k = l.length - 1; k > 0; k--) { const q = Math.floor(Math.random() * (k + 1)); [l[k], l[q]] = [l[q], l[k]]; } return l; };
 
-function construirSalon(n) {
-  const [W, H] = tamSalon(n);
+function construirSalon(n, tema = 'casa') {
+  const [W, H] = tamSalon(n), TL = TEMAS_LAVA[tema], MU = TL ? TL.m : MUEBLES, LB = TL ? TL.bajos : BAJOS, LM = TL ? TL.medios : MEDIOS, LA = TL ? TL.altos : ALTOS;
   const C = 290, cols = Math.floor(W / C), filas = Math.floor(H / C);
   const ocupado = new Set(), plats = [], barras = [], usa = (c, f) => ocupado.add(`${c},${f}`), libre = (c, f) => c >= 0 && f >= 0 && c < cols && f < filas && !ocupado.has(`${c},${f}`);
   // mesas grandes redondas con su barra giratoria (en el centro; 2 si la casa es grande)
@@ -88,7 +104,7 @@ function construirSalon(n) {
   // y en las demás casillas, un mueble normal: mitad bajos, luego medianos y algunos altísimos
   const resto = celdas(), nAltos = Math.max(3, Math.round(resto.length * 0.27)), nMedios = Math.round(resto.length * 0.36);
   resto.forEach(([c, f], k) => {
-    const tipo = elegir(k < nAltos ? ALTOS : k < nAltos + nMedios ? MEDIOS : BAJOS), m = MUEBLES[tipo], girado = Math.random() < 0.5;
+    const tipo = elegir(k < nAltos ? LA : k < nAltos + nMedios ? LM : LB), m = MU[tipo], girado = Math.random() < 0.5;
     const w = Math.min(girado ? m.h : m.w, C - 34), h = Math.min(girado ? m.w : m.h, C - 34);
     plats.push({ x: Math.round((c + 0.5) * C + azar(-1, 1) * (C - w - 34) / 2), y: Math.round((f + 0.5) * C + azar(-1, 1) * (C - h - 34) / 2), w, h, z: m.z, tipo });
   });
@@ -104,7 +120,7 @@ function construirSalon(n) {
     { x: 150, y: H / 2, w: 300, h: 500, dx: 1, dy: 0, f: 560, pared: 'izq' },
     { x: W - 150, y: H / 2, w: 300, h: 500, dx: -1, dy: 0, f: 560, pared: 'der' },
   ];
-  return { ancho: W, alto: H, plats, sacos, barras, vientos, geiseres, caidas: {} };
+  return { tema, ancho: W, alto: H, plats, sacos, barras, vientos, geiseres, caidas: {} };
 }
 
 const PREMIOS = ['triple', 'rapido', 'pluma'];
@@ -123,7 +139,8 @@ class Juego {
 
   nuevaRonda() {
     this.ronda++;
-    this.mapa = construirSalon(this.datos.length);
+    if (!this.ordenTemas) this.ordenTemas = mezcla(['casa', 'super', 'cole', 'barco']);
+    this.mapa = construirSalon(this.datos.length, this.ajustes.mapa && this.ajustes.mapa !== 'azar' ? this.ajustes.mapa : this.ordenTemas[(this.ronda - 1) % 4]);
     this.t = 0;
     this.fase = 'cuenta';
     this.tFase = 0;

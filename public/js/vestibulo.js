@@ -15,7 +15,8 @@
 //  cuando todos han dado a "¡TODO LISTO!" (lo decide el servidor).
 // ============================================================
 
-import { calidad, OPCIONES } from './calidad.js';
+import { calidad } from './calidad.js';
+import { abrirGraficos } from './graficos.js';
 import { SOMBREROS, CARAS, fotoCara } from './personaje.js';
 import { sonido } from './audio.js';
 import { EMOTES } from './emotes.js';
@@ -75,10 +76,13 @@ export class Vestibulo {
     });
     $('m-volver').addEventListener('click', () => { this.vistaModos = 'lista'; this.pintarModos(); sonido.clic(); });
     $('v-caras').addEventListener('click', () => this.socket.emit('admin:caras', { activo: !this.sala?.carasPandilla }));
+    $('v-nivel').addEventListener('click', () => { const l = ['facil', 'normal', 'dificil']; this.socket.emit('admin:nivel', { nivel: l[(l.indexOf(this.sala?.nivelBots) + 1) % 3] }); sonido.clic(); });
+    $('v-retos').addEventListener('click', () => { this.socket.emit('admin:retos', { activo: !this.sala?.conRetos }); sonido.clic(); });
+    $('to-empezar').addEventListener('click', () => this.socket.emit('admin:torneo', { accion: 'empezar' }, (r) => { if (r && !r.ok) this.app.toast(r.error); else this.cerrarCapa(); }));
     for (const id of ['v-aleatorio', 'v-aleatorio2']) $(id).addEventListener('click', () => { this.socket.emit('admin:aleatorio'); sonido.clic(); });
     // calidad del 3D: automática (se adapta al móvil) o fija
-    const pintaCal = () => { $('v-calidad').textContent = `✨ Calidad gráfica: ${OPCIONES.find((o) => o[0] === calidad.modo)?.[1] || 'Automática'}`; };
-    $('v-calidad').addEventListener('click', () => { const k = OPCIONES.findIndex((o) => o[0] === calidad.modo); calidad.poner(OPCIONES[(k + 1) % OPCIONES.length][0]); pintaCal(); this.visor.calidadGrafica?.(); sonido.clic(); }); pintaCal();
+    const pintaCal = () => { $('v-calidad').innerHTML = `✨ Gráficos: <b>${calidad.nombre}</b>`; $('v-graf').title = `Gráficos: ${calidad.nombre}`; }; pintaCal();
+    for (const id of ['v-calidad', 'v-graf']) $(id).addEventListener('click', () => { sonido.clic(); abrirGraficos(() => { pintaCal(); this.visor.calidadGrafica?.(); }); });
     $('v-listo').addEventListener('click', () => {
       const yo = this.yo(); if (!yo) return;
       this.socket.emit('listo', { listo: !yo.listo });
@@ -142,7 +146,8 @@ export class Vestibulo {
     this.visor.ponerJugadores([...sala.jugadores.map(espec), { ...espec(yo), id: '__yo__' }]);
 
     // ---- botones de la sala ----
-    $('v-caras').classList.toggle('oculto', !admin);
+    for (const id of ['v-nivel', 'v-retos', 'v-caras']) $(id).classList.toggle('oculto', !admin); $('to-empezar').classList.toggle('oculto', !admin); $('to-modo').textContent = sala.modoInfo.torneo ? `Se juega con el modo elegido: ${sala.modoInfo.nombre}` : `Con «${sala.modoInfo.nombre}» no se puede: elige otro modo`;
+    $('v-nivel').textContent = `🤖 Bots: ${{ facil: 'fáciles 😴', normal: 'normales', dificil: 'difíciles 🔥' }[sala.nivelBots] || 'normales'}`; $('v-retos').textContent = `🤫 Retos secretos: ${sala.conRetos ? 'SÍ' : 'NO'}`;
     $('v-caras').textContent = sala.carasPandilla ? '📸 Caras de la pandilla: SÍ' : '📸 Caras de la pandilla: NO';
     $('v-aleatorio2').classList.toggle('oculto', !admin || !sala.modoInfo.equipos.length);
     $('v-aleatorio').classList.toggle('oculto', !admin || !sala.modoInfo.equipos.length);

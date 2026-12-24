@@ -474,6 +474,18 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.6 — Nochebuena a lo grande
+
+- **Atraco**: cuatro golpes (museo, banco, casino y tren, `public/js/mapas-atraco3d.js`), cada uno con su botín, y **el plan** antes de cada ronda (rutas de los ladrones y sensores de los policías).
+- **Fútbol**: playa, azotea y barco que se inclina, y *tiempo loco* (viento, lluvia, niebla, nieve y rayos).
+- **Lava**: supermercado, colegio y barco. **Choques**: hielo, azotea sin bordes, desguace y equipos.
+- **Más mapas**: patata (nieve, parque acuático), prisionero (nieve, templo), escondite (súper, colegio), topo (barco), asedio (desierto). `public/js/mapas-nuevos3d.js`.
+- **Torneo** con eliminatorias en casi cualquier modo (`server/torneo.js`) y **retos secretos** con interruptor (`server/retos.js`).
+- **Bots** con nivel (fácil, normal, difícil), mote y personalidad (`server/bots/personas.js`).
+- **Gráficos** a elegir, de *muy bajos* (cualquier móvil) a *ultra* (`public/js/calidad.js`, `graficos.js`, `post3d.js`).
+- **Botones** que se mueven y agrandan, modo zurdos (`mandos.js`) y **tutorial** corto la primera vez (`tutorial.js`).
+- **Música propia** para 14 modos.
+
 ## Versión 5.5 — Asedio al castillo
 - **Asedio (3D, dos equipos):** los dos equipos construyen a la vez 90 s sobre un castillo ya empezado y luego se asaltan por turnos. Gana quien tarde menos en quitarle la corona al rey. `server/modos/asedio.js` + `asedio-mapas.js` (campo, patio y castillos de ejemplo), `public/js/modos/asedio.js`, `public/js/mapas-asedio3d.js` y `public/js/compartido/asedio.mjs` (piezas, objetos, armas, cuadrícula y tiros).
 - **La cuadrícula:** cada parcela es un texto de 324 letras (9 × 9 casillas × 4 pisos). Viaja en la foto de la partida y las dos partes montan con él las mismas cajas (`montar`). Un bloque sin apoyo a 2 casillas se cae (`firmes`).

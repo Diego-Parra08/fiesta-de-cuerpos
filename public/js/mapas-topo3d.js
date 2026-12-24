@@ -5,6 +5,7 @@
 //  · los muebles (cajas de ingredientes, isla, fogones, campana…)
 //  · el restaurante y el chiringuito por fuera
 // ============================================================
+import { NUEVOS } from './mapas-nuevos3d.js';
 import * as THREE from './lib/three.module.min.js';
 import { construirMini, suelo, horizonte, porElBorde, manchas, agua, Obra } from './mapas-royale3d.js';
 import { geoBlanda, geoRoca, azarDe } from './obra3d.js';
@@ -87,6 +88,7 @@ let _tra = null; function geoTrapecio() { if (_tra) return _tra; const g = new T
 // ============================================================
 function mesaCli(c, x, z, k) { const o = c.O, az = c.az, f = c.id === 'chiringuito'; o.cil('tela', x, 0.78, z, 0.95, 0.95, 0.06, { seg: 20, color: f ? 0xfff6e2 : 0xffffff }); o.cil('metal', x, 0, z, 0.07, 0.3, 0.78, { seg: 10, color: 0x5a4a3a }); o.cil(LI, x, 0.84, z, 0.1, 0.07, 0.2, { seg: 10, color: 0xe63946 }); const g = []; for (let q = 0; q < 3; q++) { const a = k + q * 2.09, X = x + Math.cos(a) * 1.45, Z = z + Math.sin(a) * 1.45, cc = [0xff5a7a, 0xffd23f, 0x4cc9f0, 0x7ae582, 0xb388ff, 0xff9f5a][az() * 6 | 0]; o.caja(TA, X, 0.4, Z, 0.6, 0.08, 0.6, { ry: -a, color: 0x9a6438, ao: 0 }); o.malla(LI, new THREE.CapsuleGeometry(0.23, 0.45, 3, 10), X, 0.95, Z, { color: cc }); o.malla(LI, esfera, X, 1.52, Z, { sx: 0.21, sy: 0.23, sz: 0.21, color: [0xf2c9a0, 0xc68a5e, 0x8a5a3a][az() * 3 | 0] }); o.malla(LI, new THREE.SphereGeometry(1, 12, 7, 0, 6.3, 0, PI * 0.55), X, 1.55, Z, { sx: 0.23, sy: 0.23, sz: 0.23, color: [0x2a1a10, 0x6a4020, 0xe0b050, 0x1b1b24][az() * 4 | 0] }); g.push([X, Z]); } return g; }
 function fondoCocina(c) {
+  if (c.id === 'barco') { NUEVOS.topo.barco.fondo(c, m(260 * c.mapa.escala) / 2 + 0.6); return; }
   const { E, mapa, W, H, az } = c, A = mapa.ancho, L = mapa.alto, ch = mapa.id === 'chiringuito', p = col(c), O = c.O, vz = m(mapa.est.find((e) => e.t === 'ventana').y), vd = m(260 * mapa.escala) / 2 + 0.6;
   suelo(E, mapa, { hundido: true, tipo: ch ? 'tierra' : 'hormigon', color: ch ? 0xffe6b4 : 0x9a8a80, tam: 3, fuera: ch ? 80 : 60, pinta: (q) => {
     if (ch) { for (let y = 0, f = 0; y < L; y += 24, f++) { q.fillStyle = ['#d2a06a', '#c89460', '#dcae78', '#c08a56'][(f * 7) % 4]; q.fillRect(0, y, A, 23); q.fillStyle = 'rgba(70,40,15,0.55)'; q.fillRect(0, y + 22, A, 2); for (let x = (f * 137) % 260; x < A; x += 260) q.fillRect(x, y, 2, 23); } manchas(q, az, 40, A, L, '255,240,200', 30, 110, 0.22); }
@@ -122,7 +124,7 @@ function modeloCampana() { const g = new THREE.Group(), o = new Obra(), pts = [[
 
 // Construye la cocina y deja en E.coc lo que se mueve: { cajas: [montón de cada caja], campana }
 export function mapaTopo(E, mapa) {
-  const s = construirMini(E, mapa, { piezas: MUEBLES, fondo: fondoCocina, luz: mapa.id === 'restaurante' ? { fuerza: 1.9, ambiente: 2.25 } : {} });
+  const s = construirMini(E, mapa, { piezas: MUEBLES, fondo: fondoCocina, luz: mapa.id === 'barco' ? NUEVOS.topo.barco.luz : mapa.id === 'restaurante' ? { fuerza: 1.9, ambiente: 2.25 } : {} });
   const C = (E.coc = { montones: {}, campana: modeloCampana() });
   for (const e of mapa.est) { if (e.t === 'caja') { const q = monton(e.ing), r = mapa.cajas.find((b) => b.t === 'cajaI' && b.x === e.x && b.y === e.y); q.position.set(m(e.x), 0.5, m(e.y)); if (r.h > r.w) q.rotation.y = PI / 2; q.scale.setScalar(m(Math.min(r.w, r.h)) / 1.95); E.mundo.add(q); C.montones[e.id] = q; } if (e.t === 'campana') { C.campana.position.set(m(e.x), 1.05, m(e.y)); E.mundo.add(C.campana); } }
   return s;

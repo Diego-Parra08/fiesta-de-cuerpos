@@ -13,6 +13,8 @@
 // ============================================================
 
 import * as THREE from './lib/three.module.min.js';
+import { mandos } from './mandos.js';
+import { renderizarConAcabado } from './post3d.js';
 import { ESCALA, ALTO_PARED, OJOS } from './compartido/fps.mjs';
 import { calidad } from './calidad.js';
 import { crearAvatar, vestirAvatar, animarAndar, cartelNombre, moverFalda, OUTFITS } from './avatar3d.js';
@@ -36,7 +38,7 @@ export function escena3d() {
   canvas.id = 'lienzo3d';
   const lienzo = document.getElementById('lienzo');
   lienzo.parentElement.insertBefore(canvas, lienzo);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: calidad.cfg.px > 0.6, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, calidad.cfg.px));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(72, 2, 0.05, 220);
@@ -51,7 +53,7 @@ export function escena3d() {
   const mano = new THREE.Group();     // arma en primera persona (va pegada a la cámara)
   camera.add(mano);
   unica = { canvas, renderer, scene, camera, mundo, mano, sol, hemi, vivos: [], adornos: [], quiereSombras: false, efectos: [], ancho: 0, alto: 0 };
-  calidad.aplicar = () => aplicarCalidad(unica);
+  calidad.aplicar = () => aplicarCalidad(unica); canvas.style.filter = calidad.cfg.color ? 'contrast(1.05) saturate(1.13)' : '';
   window.__escena3d = unica;   // (para las pruebas automáticas y las fotos de los mapas)
   return unica;
 }
@@ -64,7 +66,7 @@ function liberar(obj) {
 }
 
 export function limpiar(E) {
-  E.camSuave = null; E.vivos = []; E.adornos = []; E.quiereSombras = false; calidad.reiniciar(); if (E.camera.far !== 220) { E.camera.far = 220; E.camera.updateProjectionMatrix(); }
+  E.camSuave = null; E.resplandor = 1; E.contacto = 1; E.vineta = 0.42; E.vivos = []; E.adornos = []; E.quiereSombras = false; calidad.reiniciar(); if (E.camera.far !== 220) { E.camera.far = 220; E.camera.updateProjectionMatrix(); }
   // luz normal y sin sombras (los mapas que las quieren las encienden después)
   E.sol.castShadow = false; E.sol.color.set(0xffffff); E.sol.intensity = 1.3; E.sol.position.set(30, 60, 20); E.sol.target.position.set(0, 0, 0); E.sol.target.updateMatrixWorld();
   E.hemi.color.set(0xffffff); E.hemi.groundColor.set(0x556070); E.hemi.intensity = 1.25;
@@ -82,6 +84,7 @@ export function aplicarCalidad(E) {
     if (on && s.shadow.mapSize.x !== c.sombras) { s.shadow.mapSize.set(c.sombras, c.sombras); s.shadow.map?.dispose(); s.shadow.map = null; }
     E.renderer.shadowMap.needsUpdate = true;
   }
+  E.canvas.style.filter = c.color ? 'contrast(1.05) saturate(1.13)' : '';
   for (const o of E.adornos) { if (o.isInstancedMesh) { o.count = Math.round(o.userData.total * c.adornos); o.visible = o.count > 0; } else o.visible = c.adornos >= (o.userData.desde ?? 0.5); }
 }
 
@@ -95,7 +98,7 @@ export function renderizar(E, W, H) {
     E.camera.aspect = W / Math.max(1, H);
     E.camera.updateProjectionMatrix();
   }
-  E.renderer.render(E.scene, E.camera);
+  if (!(calidad.cfg.acabado && renderizarConAcabado(E, calidad.cfg))) { E.renderer.setRenderTarget(null); E.renderer.render(E.scene, E.camera); }
 }
 
 // Cámara en primera persona en (x,y) del mundo, mirando a "giro" e "incl"
@@ -570,7 +573,7 @@ export function controlMirar(vista, mira, opciones = {}) {
     const puedeMirarDesdeBoton = boton && (opciones.botonesMirar || ['a']).includes(boton.dataset.boton);
     if (boton && !puedeMirarDesdeBoton) return;
     if (opciones.raton && e.pointerType === 'mouse' && !boton) return;            // con ratón: ver más abajo
-    if (!boton && e.clientX < window.innerWidth * 0.55) return;   // ahí va el joystick
+    if (!boton && mandos.ladoMover(e.clientX)) return;   // ahí va el joystick
     dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
   };
   const mover = (e) => {

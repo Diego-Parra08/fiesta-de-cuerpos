@@ -13,6 +13,8 @@
 //    Shift/K = botón B,  L = botón C,  U = botón D
 // ============================================================
 
+import { mandos } from './mandos.js';
+
 const RADIO_JOY = 55;     // px que puede alejarse el pomo
 const ZONA_MUERTA = 0.12;  // movimientos muy pequeños no cuentan
 
@@ -70,6 +72,7 @@ export class Controles {
     raiz.addEventListener('touchmove', (e) => e.preventDefault(), opc);
     raiz.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    this.modo = '';
     window.addEventListener('keydown', (e) => this.alTecla(e, true));
     window.addEventListener('keyup', (e) => this.alTecla(e, false));
     window.addEventListener('blur', () => this.soltarTodo());
@@ -81,7 +84,7 @@ export class Controles {
    *   alterna: true -> un toque lo pone y otro lo quita
    *  op = { teclas: { Space: 'b' }, raton: true } — teclas propias del modo y si se juega con ratón */
   configurar(botones, op = {}) {
-    this.botonera.innerHTML = '';
+    this.botonera.innerHTML = ''; this.modo = op.modo || ''; this.raiz.classList.toggle('zurdo', mandos.zurdo); const L = mandos.zurdo ? 'left' : 'right', N = mandos.zurdo ? 'right' : 'left';
     this.raiz.querySelectorAll('.boton-izq').forEach((el) => el.remove());
     this.teclasModo = op.teclas || {}; this.raton = !!op.raton;
     this.conVolante = !!op.volante; this.volante.classList.toggle('oculto', !this.conVolante); this.palanca.classList.toggle('oculto', !this.conVolante); this.ponerMarcha(1); this.girarVolante(0);
@@ -110,7 +113,7 @@ export class Controles {
       el.textContent = b.texto;
       const s = sitios[i];
       Object.assign(el.style, {
-        right: s.right + 'px', bottom: s.bottom + 'px',
+        [L]: s.right + 'px', [N]: 'auto', bottom: s.bottom + 'px',
         width: s.tam + 'px', height: s.tam + 'px',
         backgroundColor: COLORES_BOTON[i],
         fontSize: (b.texto.length > 6 ? 13 : 16) + 'px',
@@ -118,6 +121,17 @@ export class Controles {
       this.textosBoton[b.id] = b.texto;
       this.botonera.appendChild(el);
       this.estado.b[b.id] = false;
+    });
+    this.aplicarMandos();
+  }
+
+  /** Coloca los botones donde los ha puesto cada uno (ver mandos.js) */
+  aplicarMandos() {
+    this.raiz.querySelectorAll('[data-boton]').forEach((el) => {
+      const p = mandos.de(this.modo, el.dataset.boton), k = (p?.k || 1) * mandos.tam;
+      el.style.translate = p ? `${p.x}px ${p.y}px` : ''; el.style.scale = k !== 1 ? String(k) : '';
+      // el tamaño general crece hacia dentro de la pantalla, no hacia fuera
+      el.style.transformOrigin = p ? 'center' : mandos.zurdo ? '0% 100%' : '100% 100%';
     });
   }
 
@@ -151,12 +165,14 @@ export class Controles {
     }
   }
 
+  /** tras cambiar los botones en mitad de la partida */
+  reponer() { const z = mandos.zurdo; this.raiz.classList.toggle('zurdo', z); this.botonera.querySelectorAll('.boton-juego').forEach((el) => { const d = el.style.right !== 'auto' ? el.style.right : el.style.left; el.style.right = z ? 'auto' : d; el.style.left = z ? d : 'auto'; }); this.aplicarMandos(); }
   activar() { this.activo = true; this.pista.classList.remove('oculto'); }
   desactivar() { this.activo = false; this.soltarTodo(); }
 
   // ---------- dedos ----------
   alBajar(e) {
-    if (!this.activo) return;
+    if (!this.activo || this.editor) return;
     const boton = e.target.closest && e.target.closest('[data-boton]');
     if (this.raton && e.pointerType === 'mouse' && !boton) return;      // con ratón se apunta (motor3d.js)
     e.preventDefault();
@@ -170,13 +186,13 @@ export class Controles {
     }
     if (this.conVolante) {
       if (e.target.closest && e.target.closest('.palanca')) { this.ponerMarcha(-this.marcha); if (this.volId !== null) this.ponerEje(this.estado.x, -this.marcha); return; }
-      if (this.volId !== null || e.clientX > window.innerWidth * 0.5) return;
+      if (this.volId !== null || !mandos.ladoMover(e.clientX)) return;
       // mientras el pulgar está en el volante, el coche acelera hacia donde diga la palanca
       this.volId = e.pointerId; this.raiz.setPointerCapture?.(e.pointerId); this.volAnt = this.anguloDedo(e); this.pista.classList.add('oculto'); this.volante.classList.add('cogido');
       this.ponerEje(this.estado.x, -this.marcha);
       return;
     }
-    if (this.joyId === null && e.clientX < window.innerWidth * 0.55) {
+    if (this.joyId === null && mandos.ladoMover(e.clientX)) {
       this.joyId = e.pointerId;
       this.raiz.setPointerCapture?.(e.pointerId);
       this.joyCentro = { x: e.clientX, y: e.clientY };
@@ -251,7 +267,7 @@ export class Controles {
   // ---------- teclado ----------
   alTecla(e, abajo) {
     const accion = this.teclasModo[e.code] || TECLAS[e.code];
-    if (!accion || !this.activo) return;
+    if (!accion || !this.activo || this.editor) return;
     if (e.target && e.target.tagName === 'INPUT') return;
     e.preventDefault();
     if (abajo && e.repeat) return;

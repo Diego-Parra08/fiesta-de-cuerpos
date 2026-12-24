@@ -17,13 +17,13 @@ export function modeloLanzador() { if (!_arma) { const g = new THREE.Group(), L 
 
 export function iniciar(vista) {
   const op = {
-    construir: (E, mapa) => mapaEscondite(E, mapa), dist: 4.4, alto: 1.3, lado: 0, incl: -0.22, limite: 1.0, fov: 66, botonesMirar: ['a'], raton: true, yAvisos: 0.37, sens: 0.0064, dentro: true,
+    construir: (E, mapa) => mapaEscondite(E, mapa), dist: 4.4, alto: 1.3, lado: 0, incl: -0.22, limite: 1.0, fov: 66, botonesMirar: ['a'], raton: true, yAvisos: 0.37, sens: 0.0064, dentro: true, cristal: true, cristalYo: true, sube: 3.4, subeM: 2.1, subeG: 0.6,
     clave: (d) => `${d.bu}|${d.ob}|${busco(vista) ? 1 : 0}`, modelo: (v, d) => { if (d.bu || !d.ob) return null; const g = modeloCosa(d.ob); if (!busco(vista) && d.id !== vista.miId) { const n = M.cartelNombre(D.nombreDe(vista, d.id), '#9fe8ff'); n.scale.multiplyScalar(0.62); n.position.y = m(altoObj(d.ob)) + 0.5; g.add(n); g.userData.nombreSp = n; } return g; },
     mira: (d, yo, B) => (d.bu ? (yo ? B.mira.giro : d.r) : d.ag), ver: (d) => !(d.bu && d.fu), siempre: (d) => !d.bu, postura, antes, despues, hud: pintarHud, alQuitar: (v, g) => { if (g.userData.lanz) v.ban.E.mundo.remove(g.userData.lanz); },
   };
   const B = D.iniciar(vista, op); B.pistas = []; B.manchas = []; B.manchados = 0;
 }
-function antes(vista, f, yo, yoD) { const op = vista.ban.op, b = !!(yoD && yoD.bu); op.lado = b ? TIRO.LADO : 0; op.alto = b ? TIRO.ALTO : 1.35; op.dist = b ? 3.7 : 4.4; }
+function antes(vista, f, yo, yoD) { const op = vista.ban.op, b = !!(yoD && yoD.bu); op.lado = b ? TIRO.LADO : 0; op.alto = b ? TIRO.ALTO : 1.35; op.dist = b ? 3.7 : 4.4; op.sube = b ? 0 : 3.4; op.cristalYo = !b; }
 
 const _h = new THREE.Vector3();
 function postura(vista, g, p, d, dt, t, soyYo) {

@@ -193,7 +193,7 @@ function vistaMundo(ctx, vista, e, nave, W, H, dt, op) {
 
   if (op.fondo) N3.espacio(ctx, centro, vista.mapa, W, H, z, t);
   else if (op.rotar) { // holograma azul
-    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, H * 0.55); g.addColorStop(0, '#0f4a7a'); g.addColorStop(1, '#04101f'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(20, H * 0.55)); g.addColorStop(0, '#0f4a7a'); g.addColorStop(1, '#04101f'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(110,220,255,0.22)'; ctx.lineWidth = 1.2; for (let k = 1; k < 5; k++) { ctx.beginPath(); ctx.arc(cx, cy, RADIO_CERCA * z * k / 4, 0, 7); ctx.stroke(); } for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * W, cy + Math.sin(a) * W); ctx.stroke(); }
   } else miraArtillero(ctx, W, H, t);
 
@@ -222,7 +222,7 @@ function vistaMundo(ctx, vista, e, nave, W, H, dt, op) {
   if (op.peligros === 'cerca' && !op.rotar) { // piloto con escudos: solo ve de cerca (el resto, en penumbra)
     const r = RADIO_CERCA * z;
     ctx.strokeStyle = 'rgba(110,220,255,0.35)'; ctx.lineWidth = 2; ctx.setLineDash([8, 10]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-    const g = ctx.createRadialGradient(cx, cy, r * 0.95, cx, cy, r * 1.5);
+    const g = ctx.createRadialGradient(cx, cy, Math.max(1, r * 0.95), cx, cy, Math.max(2, r * 1.5));
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(5,5,15,0.5)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
@@ -238,7 +238,7 @@ function barrera(ctx, ancho, alto, t) {
 }
 // fondo del artillero: casi a oscuras, con la retícula de tiro
 function miraArtillero(ctx, W, H, t) {
-  const cx = W / 2, cy = H / 2, g = ctx.createRadialGradient(cx, cy, 20, cx, cy, W * 0.6); g.addColorStop(0, '#2a1a3d'); g.addColorStop(0.6, '#140b22'); g.addColorStop(1, '#07040d'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const cx = W / 2, cy = H / 2, g = ctx.createRadialGradient(cx, cy, 20, cx, cy, Math.max(30, W * 0.6)); g.addColorStop(0, '#2a1a3d'); g.addColorStop(0.6, '#140b22'); g.addColorStop(1, '#07040d'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   for (let k = 0; k < 60; k++) { ctx.fillStyle = `rgba(255,255,255,${0.12 + 0.12 * Math.sin(t * 2 + k)})`; ctx.fillRect((k * 379.7) % W, (k * 211.3) % H, 1.3, 1.3); }
   ctx.strokeStyle = 'rgba(255,181,46,0.16)'; ctx.lineWidth = 1.2; for (const r of [0.2, 0.36, 0.52, 0.72]) { ctx.beginPath(); ctx.arc(cx, cy, H * r, 0, 7); ctx.stroke(); }
   for (let k = 0; k < 72; k++) { const a = k / 72 * Math.PI * 2, r0 = H * 0.36, l = k % 6 ? 5 : 12; ctx.strokeStyle = k % 6 ? 'rgba(255,181,46,0.25)' : 'rgba(255,181,46,0.6)'; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * (r0 + l), cy + Math.sin(a) * (r0 + l)); ctx.stroke(); }
@@ -502,7 +502,7 @@ function vistaRadar(ctx, vista, e, nave, W, H, dt, conArtillero, conDeberes) {
   const calidad = conDeberes && rd ? rd.ca : 1;
   const apagado = conDeberes && rd && rd.ap > 0;
   ctx.save(); ctx.beginPath(); ctx.roundRect(pan.x, pan.y, pan.w, pan.h, pan.r); ctx.clip();
-  const fg = ctx.createRadialGradient(ox + pan.w / 2, oy + pan.h / 2, 10, ox + pan.w / 2, oy + pan.h / 2, pan.w * 0.62); fg.addColorStop(0, '#0a4a2c'); fg.addColorStop(1, '#01150b'); ctx.fillStyle = fg; ctx.fillRect(ox, oy, pan.w, pan.h);
+  const fg = ctx.createRadialGradient(ox + pan.w / 2, oy + pan.h / 2, 10, ox + pan.w / 2, oy + pan.h / 2, Math.max(20, pan.w * 0.62)); fg.addColorStop(0, '#0a4a2c'); fg.addColorStop(1, '#01150b'); ctx.fillStyle = fg; ctx.fillRect(ox, oy, pan.w, pan.h);
   ctx.translate(ox, oy); ctx.scale(s, s);
   ctx.strokeStyle = 'rgba(46,230,140,0.13)'; ctx.lineWidth = 1 / s;
   for (let x = 200; x < ancho; x += 200) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, alto); ctx.stroke(); }
@@ -615,7 +615,7 @@ function vistaVillano(ctx, vista, e, W, H, dt) {
 
   // la mesa de guerra: el espacio en un holograma rojo
   ctx.save(); ctx.beginPath(); ctx.roundRect(pan.x, pan.y, pan.w, pan.h, 10); ctx.clip(); ctx.save(); ctx.translate(ox, oy); N3.espacio(ctx, { x: ancho / 2, y: alto / 2 }, vista.mapa, pan.w, pan.h, 0.25, t); ctx.restore();
-  const fg = ctx.createRadialGradient(ox + pan.w / 2, oy + pan.h / 2, 10, ox + pan.w / 2, oy + pan.h / 2, pan.w * 0.6); fg.addColorStop(0, 'rgba(120,10,30,0.35)'); fg.addColorStop(1, 'rgba(40,0,8,0.75)'); ctx.fillStyle = fg; ctx.fillRect(ox, oy, pan.w, pan.h);
+  const fg = ctx.createRadialGradient(ox + pan.w / 2, oy + pan.h / 2, 10, ox + pan.w / 2, oy + pan.h / 2, Math.max(20, pan.w * 0.6)); fg.addColorStop(0, 'rgba(120,10,30,0.35)'); fg.addColorStop(1, 'rgba(40,0,8,0.75)'); ctx.fillStyle = fg; ctx.fillRect(ox, oy, pan.w, pan.h);
   ctx.translate(ox, oy); ctx.scale(s, s);
   ctx.strokeStyle = 'rgba(255,77,109,0.14)'; ctx.lineWidth = 1 / s;
   for (let x = 200; x < ancho; x += 200) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, alto); ctx.stroke(); }

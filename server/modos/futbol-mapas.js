@@ -42,6 +42,23 @@ const MAPAS = {
     aceleradores: [{ x: 0.35, y: 0.5, w: 64, h: 150, ang: -Math.PI / 2 }],
     trampolines: [{ x: 0.08, y: 0.1, r: 40 }],
   },
+  playa: {
+    nombre: 'Playa',
+    desc: 'Fútbol en la arena: charcos que frenan, castillos de arena en medio y brisa del mar.',
+    zonas: [{ tipo: 'barro', x: 0.3, y: 0.24, w: 0.13, h: 0.2 }, { tipo: 'barro', x: 0.16, y: 0.72, w: 0.1, h: 0.18 }],
+    cajas: [{ x: 0.42, y: 0.72, w: 64, h: 64 }], setas: [{ x: 0.27, y: 0.55, r: 38 }], trampolines: [{ x: 0.5, y: 0.1, r: 42 }], brisa: 0.018,
+  },
+  azotea: {
+    nombre: 'Azotea',
+    desc: 'En lo alto de un rascacielos: respiraderos que empujan, flechas y viento a rachas.',
+    aceleradores: [{ x: 0.26, y: 0.12, w: 180, h: 60, ang: 0 }, { x: 0.36, y: 0.5, w: 62, h: 150, ang: Math.PI / 2 }],
+    cajas: [{ x: 0.2, y: 0.5, w: 58, h: 58 }], muros: [{ x: 0.5, y: 0.26, w: 150, h: 26, eje: 'x', amplitud: 170, periodo: 6 }], trampolines: [{ x: 0.08, y: 0.88, r: 38 }], brisa: 0.026,
+  },
+  barco: {
+    nombre: 'Barco pirata',
+    desc: 'La cubierta se inclina con las olas: el balón y vosotros os vais hacia el lado que baja.',
+    cajas: [{ x: 0.36, y: 0.2, w: 62, h: 62 }], setas: [{ x: 0.24, y: 0.78, r: 36 }], zonas: [{ tipo: 'hielo', x: 0.5, y: 0.5, w: 0.16, h: 0.34, centro: true }], inclina: 0.05,
+  },
 };
 
 // Tamaños del campo según el formato
@@ -78,7 +95,7 @@ function construirMapa(id, tam) {
 
   return {
     id,
-    nombre: def.nombre,
+    nombre: def.nombre, inclina: def.inclina || 0, brisa: def.brisa || 0,
     ancho: W,
     alto: H,
     setas: conEspejo(def.setas, px),

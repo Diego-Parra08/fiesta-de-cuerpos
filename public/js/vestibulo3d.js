@@ -108,7 +108,7 @@ export class Visor3D {
   }
 
   // resolución de los muñecos según la calidad elegida (o la que haya aguantado el móvil en la partida)
-  calidadGrafica() { const n = calidad.modo === 'alta' ? 2 : calidad.modo === 'baja' ? 1 : calidad.modo === 'media' ? 1.5 : calidad.paso >= 4 ? 1.1 : calidad.paso >= 2 ? 1.5 : 2; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, n)); this.canvas.width = 0; }
+  calidadGrafica() { const n = [2, 2, 2, 1.5, 1.4, 1.1, 0.8][calidad.paso] ?? 1.5; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, n)); this.canvas.width = 0; }
 
   mostrar() { if (!this.ok) return; this.calidadGrafica(); this.visible = true; this.canvas.classList.remove('oculto'); this.ultimo = performance.now(); requestAnimationFrame(this.bucle); }
   ocultar() { this.visible = false; if (this.canvas) this.canvas.classList.add('oculto'); }

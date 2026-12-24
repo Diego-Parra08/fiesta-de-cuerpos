@@ -25,7 +25,7 @@ class Bots {
   actualizar(dt) {
     const l = [...this.J.jugadores.values()].filter((j) => j.bot && j.muerto <= 0); if (!l.length) return;
     this.turno++;
-    l.forEach((j, k) => { const c = j.ia || (j.ia = { t: Math.random(), giro: j.giro, camino: null, i: 0, x: j.x, y: j.y, parado: 0, lado: 1, err: 0, habil: 0.55 + Math.random() * 0.45, visto: null, tVisto: 9 }); c.t -= dt; if (c.t <= 0 && (this.turno + k) % 3 === 0) { c.t = 0.35 + Math.random() * 0.25; this.pensar(j, c); } this.mover(j, c, dt); });
+    l.forEach((j, k) => { const c = j.ia || (j.ia = { t: Math.random(), giro: j.giro, camino: null, i: 0, x: j.x, y: j.y, parado: 0, lado: 1, err: 0, habil: this.J.ajustes?.nivelBots === 'facil' ? 0.1 + Math.random() * 0.25 : this.J.ajustes?.nivelBots === 'dificil' ? 1 : 0.55 + Math.random() * 0.45, visto: null, tVisto: 9 }); c.t -= dt; if (c.t <= 0 && (this.turno + k) % 3 === 0) { c.t = 0.35 + Math.random() * 0.25; this.pensar(j, c); } this.mover(j, c, dt); });
   }
 
   ve(j, o) { const J = this.J, dx = o.x - j.x, dy = o.y - j.y, dz = o.z + 46 - j.z - BAN.OJO, d = Math.hypot(dx, dy, dz) || 1; if (d > 1250 || (o.pot.invisible > 0 && d > 160)) return false; if (d > 500 && Math.abs(env(Math.atan2(dy, dx) - j.giro)) > 1.5) return false; return J.rayo(j.x, j.y, j.z + BAN.OJO, { x: dx / d, y: dy / d, z: dz / d }, d, j) >= d - 34; }
