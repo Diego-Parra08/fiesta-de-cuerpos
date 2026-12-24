@@ -547,7 +547,7 @@ socket.on('sala', (sala) => {
 
 socket.on('inicio', (init) => {
   mostrar('juego');
-  document.body.dataset.modo = init.modo;
+  document.body.dataset.modo = init.modo; document.querySelector('#v-graficos .gr-x')?.click(); // si estabas en el menú de gráficos, se cierra al empezar
   controles.configurar(init.botones, { teclas: init.teclas, raton: init.raton, volante: init.volante, modo: init.modo });
   controles.activar(); $('reto')?.remove(); cerrarTutorial();
   if (tutorial.toca(init.modo) && !(app.sala?.torneo && init.participantes && !init.participantes.includes(app.miId))) { socket.emit('tuto', { viendo: true }); verTutorial(init, app.sala?.modoInfo?.nombre || '', () => socket.emit('tuto', { viendo: false })); }

@@ -47,7 +47,7 @@ function despues(vista, f, yo, yoD, dt, t, estado) {
 
 function pintarHud(ctx, vista, f, yo, yoD, W, H, dt, t) {
   const u = Math.min(W, H), g = f.j.find((q) => q.ga), J = vista.init.mapa.jaula, presos = f.j.filter((q) => q.pr).length;
-  D.caras(ctx, vista, [...f.j].sort((a, b) => b.ga - a.ga).map((q) => ({ id: q.id, fuera: !!q.pr, marca: q.ga ? '🐱' : q.pr ? '🔒' : q.ll ? '🧀' : q.pe ? '🥒' : '' })), W, 58, W < 700 ? 11 : 13);
+  D.caras(ctx, vista, [...f.j].sort((a, b) => b.ga - a.ga).map((q) => ({ id: q.id, fuera: !!q.pr, marca: q.ga ? '🐱' : q.pr ? '🔒' : q.ll ? '🧀' : q.pe ? '🥒' : '' })), W, 74, W < 700 ? 11 : 13);
   // el queso que falta
   const w = Math.min(230, W * 0.3), x = W / 2 - w / 2, y = 92; ctx.fillStyle = 'rgba(20,16,30,0.62)'; ctx.beginPath(); ctx.roundRect(x - 4, y - 4, w + 8, 22, 11); ctx.fill(); ctx.fillStyle = '#ffd95a'; ctx.beginPath(); ctx.roundRect(x, y, Math.max(12, w * Math.min(1, f.h / f.me)), 14, 7); ctx.fill(); M.rotulo(ctx, `🧀 ${f.h} / ${f.me}`, W / 2, y + 7, 12, '#ffffff');
   if (f.f === 'cuenta' && yoD && g) { M.rotulo(ctx, yoD.ga ? '🐱 ¡ERES EL GATO!' : `🐭 Eres un ratón · El gato es ${D.nombreDe(vista, g.id)}`, W / 2, H * 0.66, u * 0.07, yoD.ga ? '#ffb03a' : '#ffffff'); M.rotulo(ctx, yoD.ga ? 'Caza a los ratones antes de que se lleven el queso' : 'Roba queso y llévalo a la ratonera. ¡Que no te pille!', W / 2, H * 0.75, u * 0.042, '#ffe27a'); }
