@@ -35,7 +35,7 @@ const T_PAPEL = 6, T_REUNION = 45, T_VEREDICTO = 6, CD_SAB = 17, CD_CAMPANA = 20
 class JuegoTopo extends Base3D {
   constructor(ajustes, jugadores) {
     super(ajustes); this.n = jugadores.length; const ids = Object.keys(MAPAS); this.mapa = construirMapa(ajustes.mapa === 'azar' || !MAPAS[ajustes.mapa] ? azar(ids) : ajustes.mapa, this.n); this.T = ajustes.tiempo || 270; this.tCocina = 0;
-    this.est = this.mapa.est.map((e) => ({ ...e, it: null, p: 0, t0: 0, oculta: 0, mosca: false })); this.meta = Math.max(3, Math.round((this.T / 60) * (0.55 + this.n * 0.29) * (ajustes.dificultad || 1))); this.hechos = 0; this.luz = 1; this.tLuz = 0; this.charcos = []; this.pendientes = []; this.cdCampana = 12; this.votos = new Map(); this.pistas = []; this.fase = 'papel';
+    this.est = this.mapa.est.map((e) => ({ ...e, it: null, p: 0, t0: 0, oculta: 0, mosca: false })); this.meta = Math.max(3, Math.round((this.T / 60) * (2.3 + this.n * 0.17) * (ajustes.dificultad || 1))); this.hechos = 0; this.luz = 1; this.tLuz = 0; this.charcos = []; this.pendientes = []; this.cdCampana = 12; this.votos = new Map(); this.pistas = []; this.fase = 'papel';
     const s = sitios(this.mapa, jugadores.length, 40); jugadores.forEach((d, k) => { this.anadirJugador(d); const j = this.jugadores.get(d.id); this.colocar(j, s[k][0], s[k][1], 0, Math.atan2(this.mapa.reunion.y - s[k][1], this.mapa.reunion.x - s[k][0])); });
     const nt = this.n >= 8 ? 2 : 1; for (const j of barajar([...this.jugadores.values()]).slice(0, nt)) j.topo = true; for (const e of this.est) if (e.t === 'mesa') this.nuevoPedido(e); this.secretoNuevo = true;
   }
@@ -49,7 +49,7 @@ class JuegoTopo extends Base3D {
   cerca(j, alc = COCINA.ALC, f = null) { let m = null, md = 1e9; for (const e of this.est) { if (f && !f(e)) continue; const dx = e.x - j.x, dy = e.t === 'ventana' ? Math.max(0, Math.abs(e.y - j.y) - 90) : e.y - j.y, d = Math.hypot(dx, dy); if (d > alc + (e.t === 'mesa' ? 8 : 0)) continue; const q = d - ((dx * Math.cos(j.dirV || 0) + dy * Math.sin(j.dirV || 0)) / (d || 1)) * 24; if (q < md) { md = q; m = e; } } return m; }
   // ¿qué hace el botón A aquí? -> [acción, estación]
   contexto(j) {
-    if (j.fan && j.topo) return ['', null]; const h = j.mano, cand = this.est.filter((e) => { const dy = e.t === 'ventana' ? Math.max(0, Math.abs(e.y - j.y) - 90) : e.y - j.y; return Math.hypot(e.x - j.x, dy) <= COCINA.ALC + (e.t === 'mesa' ? 8 : 0); }).sort((a, b) => Math.hypot(a.x - j.x, a.y - j.y) - Math.hypot(b.x - j.x, b.y - j.y));
+    if (j.fan && j.topo) return ['', null]; const h = j.mano, peso = (e) => { const dx = e.x - j.x, dy = e.t === 'ventana' ? 0 : e.y - j.y, d = Math.hypot(dx, dy) || 1; return d - (dx * Math.cos(j.dirV || 0) + dy * Math.sin(j.dirV || 0)) / d * 24; }, cand = this.est.filter((e) => { const dy = e.t === 'ventana' ? Math.max(0, Math.abs(e.y - j.y) - 90) : e.y - j.y; return Math.hypot(e.x - j.x, dy) <= COCINA.ALC + (e.t === 'mesa' ? 8 : 0); }).sort((a, b) => peso(a) - peso(b));
     for (const e of cand) {
       if (!h) { if (e.t === 'caja' && !e.oculta) return ['coger', e]; if (e.t === 'tabla' && e.it) return [e.it.e === 0 ? 'cortar' : 'recoger', e]; if (e.t === 'fogon' && e.it && e.it.e >= 2) return ['recoger', e]; if (e.t === 'mesa') { if (e.mosca) return ['limpiar', e]; if (this.lista(e)) return ['plato', e]; } if (e.t === 'luz' && !this.luz) return ['luz', e]; if (e.t === 'campana' && !j.fan && j.campanas > 0 && !this.cdCampana) return ['campana', e]; }
       else if (h.plato) { if (e.t === 'ventana') return ['entregar', e]; if (e.t === 'basura') return ['tirar', e]; }
@@ -113,15 +113,20 @@ class JuegoTopo extends Base3D {
   }
   cercanos(x, y) { return this.activos().filter((j) => Math.hypot(j.x - x, j.y - y) < 330).map((j) => j.id); }
   // pista para la reunión: qué ha pasado y quién estaba cerca (siempre con algún inocente)
-  pista(txt, x, y, topoId, quien = null) { let l = [...new Set(quien || this.cercanos(x, y))]; if (topoId && !l.includes(topoId)) l.push(topoId); const o = barajar(this.activos().map((j) => j.id).filter((q) => !l.includes(q))); while (l.length < Math.min(3, this.activos().length)) l.push(o.pop()); l = l.filter(Boolean); if (l.length > 4) l = [...(topoId ? [topoId] : []), ...barajar(l.filter((q) => q !== topoId)).slice(0, topoId ? 3 : 4)]; this.pistas.push({ txt, l: barajar(l) }); if (this.pistas.length > 3) this.pistas.shift(); for (const j of this.jugadores.values()) if (j.bot) for (const q of l) if (q !== j.id) this.sospecha(j, q, 0.1); }
+  pista(txt, x, y, topoId, quien = null) { let l = [...new Set(quien || this.cercanos(x, y))]; const des = topoId && this.activos().length > 4 && Math.random() < 0.25; if (des) l = l.filter((q) => q !== topoId); else if (topoId && !l.includes(topoId)) l.push(topoId); if (des) topoId = null; const o = barajar(this.activos().map((j) => j.id).filter((q) => !l.includes(q))); while (l.length < Math.min(3, this.activos().length)) l.push(o.pop()); l = l.filter(Boolean); if (l.length > 4) l = [...(topoId ? [topoId] : []), ...barajar(l.filter((q) => q !== topoId)).slice(0, topoId ? 3 : 4)]; this.pistas.push({ txt, l: barajar(l) }); if (this.pistas.length > 3) this.pistas.shift(); for (const j of this.jugadores.values()) if (j.bot) for (const q of l) if (q !== j.id) this.sospecha(j, q, 0.08); }
   sospecha(j, id, k) { j.sos = j.sos || {}; j.sos[id] = (j.sos[id] || 0) + k; }
-  testigos(j, s) { for (const q of this.activos()) { if (q === j || !q.bot || q.topo) continue; const dx = j.x - q.x, dy = j.y - q.y, d = Math.hypot(dx, dy); if (d < 330 && comp.rayoMapa(this.mapa, q.x, q.y, q.z + 70, { x: dx / d, y: dy / d, z: 0 }, d) >= d - 30 && Math.random() < (this.luz ? 0.4 : 0.1) * (s === 'aceite' ? 0.6 : 1)) this.sospecha(q, j.id, 0.75); } }
+  testigos(j, s) { for (const q of this.activos()) { if (q === j || !q.bot || q.topo) continue; const dx = j.x - q.x, dy = j.y - q.y, d = Math.hypot(dx, dy); if (d < 330 && comp.rayoMapa(this.mapa, q.x, q.y, q.z + 70, { x: dx / d, y: dy / d, z: 0 }, d) >= d - 30 && Math.random() < (this.luz ? 0.26 : 0.06) * (s === 'aceite' ? 0.6 : 1)) this.sospecha(q, j.id, 0.5); } }
 
   // ---------- reunión ----------
   reunion(j) {
     this.quien = j.id; this.poner('reunion'); this.votos.clear(); const v = [...this.jugadores.values()], R = this.mapa.reunion; v.sort((a, b) => (a.fan ? 1 : 0) - (b.fan ? 1 : 0)).forEach((q, k) => { const a = k / v.length * 6.283, r = 118; q.voto = null; q.uso = 0; q.dicho = 0; this.colocar(q, R.x + Math.cos(a) * r, R.y + Math.sin(a) * r, 0, a + Math.PI); }); this.eventos.push({ t: 'reunion', id: j.id });
   }
-  accion(id, d) { const j = this.jugadores.get(id); if (!j || this.fase !== 'reunion' || j.fan || d.t !== 'voto' || j.voto !== null) return; if (d.v !== 'nadie' && (!this.jugadores.get(d.v) || this.jugadores.get(d.v).fan)) return; j.voto = d.v; this.eventos.push({ t: 'vota', id }); }
+  accion(id, d) {
+    const j = this.jugadores.get(id); if (!j || !d || this.fase !== 'reunion' || j.fan) return;
+    // frases rápidas (para quien no esté hablando con los demás)
+    if (d.t === 'frase') { const q = topo.FRASES[d.v | 0]; if (!q || (j.tFrase || 0) > this.tiempo) return; j.tFrase = this.tiempo + 1.5; let txt = q; if (q.includes('{x}')) { const o = this.jugadores.get(d.a); if (!o || o === j) return; txt = q.replace('{x}', o.nombre); if (!j.topo || Math.random() < 0.5) for (const b of this.activos()) if (b.bot && b !== o && b !== j) this.sospecha(b, o.id, 0.12); } this.eventos.push({ t: 'dice', id, txt }); return; }
+    if (d.t !== 'voto' || j.voto !== null) return; if (d.v !== 'nadie' && (!this.jugadores.get(d.v) || this.jugadores.get(d.v).fan)) return; j.voto = d.v; this.eventos.push({ t: 'vota', id });
+  }
   contar() {
     const c = {}; for (const j of this.activos()) { const v = j.voto || 'nadie'; c[v] = (c[v] || 0) + 1; } const l = Object.entries(c).sort((a, b) => b[1] - a[1]), g = l[0], empate = l[1] && l[1][1] === g[1], q = !empate && g[0] !== 'nadie' ? this.jugadores.get(g[0]) : null;
     for (const j of this.activos()) if (j.voto && j.voto !== 'nadie' && this.jugadores.get(j.voto)?.topo && !j.topo) { j.stats.votosBien++; this.sumar(j.id, 3); } this.cuenta = l; this.expulsado = q ? q.id : null; this.eraTopo = q ? !!q.topo : null; this.votosDe = this.activos().map((j) => [j.id, j.voto || 'nadie']); this.poner('veredicto'); this.pistas = [];
@@ -140,7 +145,7 @@ class JuegoTopo extends Base3D {
   }
   resultados() {
     const g = this.gana || 'topo', js = [...this.jugadores.values()], T = js.filter((j) => j.topo), C = js.filter((j) => !j.topo), n = T.map((j) => j.nombre).join(' y ');
-    return { titulo: g === 'topo' ? `¡Gana el topo: ${n}!` : `¡Ganan los cocineros! El topo era ${n}`, premios: this.premios([['👨‍🍳 Chef', 'ingredientes', (v) => pl(v, 'ingrediente puesto', 'ingredientes puestos')], ['🛎️ Camarero del mes', 'platos', (v) => pl(v, 'plato entregado', 'platos entregados')], ['🐀 Rata de cocina', 'sabotajes', (v) => pl(v, 'sabotaje', 'sabotajes')], ['🕵️ Olfato', 'votosBien', (v) => `Ha votado al topo ${pl(v, 'vez', 'veces')}`], ['🧈 Patinador', 'caidas', (v) => pl(v, 'resbalón', 'resbalones'), true]]), ranking: (g === 'topo' ? [T, C] : [C, T]).map((l) => l.map((j) => j.id)).filter((l) => l.length) };
+    return { titulo: g === 'topo' ? (T.length > 1 ? `¡Ganan los topos: ${n}!` : `¡Gana el topo: ${n}!`) : `¡Ganan los cocineros! ${T.length > 1 ? 'Los topos eran' : 'El topo era'} ${n}`, premios: this.premios([['👨‍🍳 Chef', 'ingredientes', (v) => pl(v, 'ingrediente puesto', 'ingredientes puestos')], ['🛎️ Camarero del mes', 'platos', (v) => pl(v, 'plato entregado', 'platos entregados')], ['🐀 Rata de cocina', 'sabotajes', (v) => pl(v, 'sabotaje', 'sabotajes')], ['🕵️ Olfato', 'votosBien', (v) => `Ha votado al topo ${pl(v, 'vez', 'veces')}`], ['🧈 Patinador', 'caidas', (v) => pl(v, 'resbalón', 'resbalones'), true]]), ranking: (g === 'topo' ? [T, C] : [C, T]).map((l) => l.map((j) => j.id)).filter((l) => l.length) };
   }
 }
 module.exports = { info, Juego: JuegoTopo };

@@ -58,7 +58,7 @@ export function iniciar(vista) {
 const lado = (i) => (i ? 1 : -1), suave = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 export function postura(vista, g, p, d, dt, t, soyYo) {
   const u = g.userData, J = u.J, c = u.canon; if (!J || !c) return; const inc = Math.max(-0.7, Math.min(0.6, soyYo ? vista.ban.mira.incl : d.p));
-  if (d.ko) { u.tKo = (u.tKo || 0) + dt; J.raiz.rotation.z = Math.min(1.5, u.tKo * 5); J.raiz.position.y = Math.max(-0.72, -u.tKo * 2.4); J.hombroI.rotation.set(1.6, 0, 0.6); J.hombroD.rotation.set(-1.6, 0, 0.6); c.visible = u.tKo < 0.15; return; } u.tKo = 0; J.raiz.rotation.z = 0; J.cadera.rotation.z = 0; c.visible = true;
+  if (d.ko) { u.tKo = (u.tKo || 0) + dt; J.raiz.rotation.z = Math.min(1.5, u.tKo * 5); J.raiz.position.y = Math.min(0.16, u.tKo * 0.6); J.hombroI.rotation.set(1.6, 0, 0.6); J.hombroD.rotation.set(-1.6, 0, 0.6); c.visible = u.tKo < 0.15; return; } u.tKo = 0; J.raiz.rotation.z = 0; J.cadera.rotation.z = 0; c.visible = true;
   const ca = soyYo ? Math.max(d.ca, vista.ban.miCarga || 0) : d.ca; u.ret = d.ti ? 1 : Math.max(0, (u.ret || 0) - dt * 5); const te = ca > 0 ? Math.sin(t * 60) * 0.008 * ca : 0, X = 0.42 - ca * 0.07 - u.ret * 0.15 + te, Y = -0.2;
   J.torso.rotation.y = 0; J.torso.rotation.z = 0.06 + ca * 0.1 + u.ret * 0.14; let ag = 0, D0 = null;
   // recoger del suelo: agacharse, coger la bola con la derecha y meterla por la boca

@@ -40,6 +40,7 @@ const MODOS = {
   patata,
   prisionero,
   escondite,
+  topo,
 };
 
 // Lo que ve el admin en el vestíbulo (los no disponibles salen en gris)
@@ -74,6 +75,8 @@ const CATALOGO = [
     desc: 'Dos equipos y balones volando: si te dan, a la cárcel. ¡Atrápalo y cae él!' },
   { id: 'escondite', nombre: 'Escondite de objetos (3D)', disponible: true,
     desc: 'Conviértete en silla, planta o cubo y que no te pillen. ¡O busca al mueble impostor!' },
+  { id: 'topo', nombre: 'El topo (3D)', disponible: true,
+    desc: 'Sacad los platos entre todos… pero uno es el topo y sabotea la cocina. ¿Quién?' },
 ];
 
 module.exports = { MODOS, CATALOGO };

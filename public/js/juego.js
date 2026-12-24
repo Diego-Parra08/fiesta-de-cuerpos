@@ -39,12 +39,13 @@ import * as modoBandera from './modos/bandera.js';
 import * as modoRoyale from './modos/royale.js';
 import * as modoAtraco from './modos/atraco.js';
 import * as modoLava from './modos/lava.js';
+import * as modoTopo from './modos/topo.js';
 import * as modoPatata from './modos/patata.js';
 import * as modoPrisionero from './modos/prisionero.js';
 import * as modoEscondite from './modos/escondite.js';
 import * as modoChoques from './modos/choques.js';
 
-const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, royale: modoRoyale, atraco: modoAtraco, lava: modoLava, choques: modoChoques, patata: modoPatata, prisionero: modoPrisionero, escondite: modoEscondite };
+const MODOS_CLIENTE = { pruebas: modoPruebas, futbol: modoFutbol, nave: modoNave, marioneta: modoMarioneta, sumo: modoSumo, infectado: modoInfectado, carrera: modoCarrera, bandera: modoBandera, royale: modoRoyale, atraco: modoAtraco, lava: modoLava, choques: modoChoques, patata: modoPatata, prisionero: modoPrisionero, escondite: modoEscondite, topo: modoTopo };
 const RETRASO = 80;          // ms de interpolación para los demás
 const PASO_MS = 1000 / 60;   // la predicción va a 60 pasos/s, como el servidor
 

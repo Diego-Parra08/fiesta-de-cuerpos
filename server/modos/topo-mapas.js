@@ -9,8 +9,8 @@ const B = (x, y, w, h, t, z1, z0 = 0, mas = {}) => ({ x, y, w, h, t, z0, z1, ...
 function cocina(ing) {
   const l = [], E = [], est = (t, x, y, mas = {}) => E.push({ id: E.length, t, x, y, ...mas });
   // despensa: cajas de ingredientes
-  [180, 330, 490, 640].forEach((y, k) => { l.push(B(62, y, 92, 100, 'cajaI', 38, 0, { v: ing[k], l: 'o' })); est('caja', 62, y, { ing: ing[k] }); });
-  [300, 460, 620, 780].forEach((x, k) => { l.push(B(x, H - 62, 104, 92, 'cajaI', 38, 0, { v: ing[4 + k], l: 's' })); est('caja', x, H - 62, { ing: ing[4 + k] }); });
+  [180, 330, 480, 630].forEach((y, k) => { l.push(B(62, y, 92, 126, 'cajaI', 38, 0, { v: ing[k], l: 'o' })); est('caja', 62, y, { ing: ing[k] }); });
+  [300, 455, 610, 765].forEach((x, k) => { l.push(B(x, H - 62, 130, 92, 'cajaI', 38, 0, { v: ing[4 + k], l: 's' })); est('caja', x, H - 62, { ing: ing[4 + k] }); });
   // isla con las tablas de cortar y los fogones pegados a la pared
   l.push(B(720, 560, 420, 104, 'isla', 42)); for (const x of [580, 720, 860]) est('tabla', x, 560);
   for (const x of [560, 710, 860, 1010]) { l.push(B(x, 62, 126, 92, 'fogon', 42)); est('fogon', x, 62); }

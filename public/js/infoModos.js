@@ -176,6 +176,20 @@ export const INFO_MODOS = {
       'Dos mapas: una mansión de noche y un jardín con setos. Los objetos cambian de sitio en cada ronda.',
     ],
   },
+  topo: {
+    resumen: 'Todos cocináis juntos para sacar los platos a tiempo… pero uno es el topo y sabotea la cocina a escondidas.',
+    puntos: [
+      'Al empezar, tu móvil te dice en secreto si eres cocinero o el topo (dos topos si sois 8 o más). ¡Que no te vean la pantalla!',
+      'Coge un ingrediente de su caja. Si lleva 🔪 se corta en una tabla (mantén pulsado) y si lleva 🔥 se fríe en un fogón.',
+      'Ponlo en una mesa que lo pida. Con el plato completo, cógelo y llévalo a la ventana de los camareros.',
+      'No te olvides de los fogones: si lo dejas demasiado, se quema y va a la basura.',
+      'El topo SABOTEA según dónde esté: quema la comida, echa una mosca, esconde ingredientes, roba de las tablas, apaga la luz o tira aceite. El efecto tarda un poco, para que pueda irse.',
+      'La 🔔 campana (una vez cada uno) lo para todo: veis las pistas, habláis 45 segundos y votáis a quién echáis.',
+      'Si echáis a un inocente, se convierte en fantasma: puede seguir cocinando, pero ya no vota.',
+      'Ganan los cocineros si sacan todos los platos o echan al topo. Si se acaba el tiempo, gana el topo.',
+      'Dos cocinas: el restaurante y el chiringuito de la playa.',
+    ],
+  },
   patata: {
     resumen: 'Uno lleva una patata bomba en la cabeza. Pásala tocando a otro: ¡al que le explote, fuera! Gana el último en pie.',
     puntos: [

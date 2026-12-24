@@ -474,6 +474,12 @@ Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
 - **El suelo es lava, dificultad progresiva:** 0–30 s FÁCIL (la lava no sube, obstáculos lentos), 30–50 s NORMAL (la lava sube dos escalones, obstáculos a velocidad normal) y desde 50 s MUY DIFÍCIL (la lava sube sin parar, sacos, barras y ventiladores van rapidísimo y caen bolas de fuego con un círculo rojo de aviso). Nadie empieza en la zona de los ventiladores ni encima de las barras.
 - **Coches de choque, pista muy movida:** molino central con dos brazos que barren, cuatro setas de pinball que te lanzan, barreras acolchadas que se deslizan por los lados, carriles rápidos arriba y abajo (flecha de turbo → rampa → flecha), aceite y cajas sorpresa (ladrón: escudo, turbo o soltar aceite; policía: súper turbo o un pulso que frena a los ladrones cercanos). Todo sale en el radar.
 
+## Versión 5.4 — El topo
+- **El topo (3D, 4-10):** todos cocinan y sacan platos; uno (dos si son 8 o más) sabotea. `server/modos/topo.js` + `topo-mapas.js` (las cocinas y sus «estaciones»), `public/js/modos/topo.js`, `public/js/mapas-topo3d.js` (muebles y comida en 3D) y `public/js/compartido/topo.mjs` (ingredientes, platos, tiempos y frases).
+- **Quién es el topo no va nunca en el estado de la partida:** el servidor se lo manda solo a su móvil con el mensaje `secreto` (función `secretos()` del modo, `enviarEstado` en `rooms.js`).
+- **La reunión:** pistas de lo que ha pasado y de quién estaba cerca (no siempre sale el topo), frases rápidas y votación de 45 segundos. Con empate no se echa a nadie.
+- **Bots:** cocinan, sospechan de lo que ven, hablan y votan; el bot topo procura sabotear cuando no lo miran. Equilibrio medido con partidas entre bots (`meta` en `topo.js` es cuántos platos hay que sacar).
+
 ## Versión 5.3 — Balón prisionero con cañones
 - **Cañones de mano:** cada uno elige uno de 5 (Cañonazo, Tirador, Trabuco, Mortero y Rebotador) antes de empezar y puede cambiarlo cuando está en la cárcel. Se llevan con las dos manos, apoyados en la barriga. La tabla está en `public/js/compartido/prisionero.mjs` (`CANONES`): potencia, alcance y rapidez, compensados con partidas entre bots.
 - **Puntería:** la bola sale hacia donde marca la mira (el servidor corrige el lado de la cámara). Botón de zoom, y con el dedo la mira se frena un poco al pasar por encima de un rival. Al que apuntan le sale un aviso, para que le dé tiempo a atrapar la bola.
